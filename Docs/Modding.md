@@ -18,7 +18,7 @@ manager that can, before you copy the folder to the device. A zip of a computer'
 everything in them, each file in its place. The mods and packs on the device are listed below with their sizes, and
 you can remove any of them there. Adding a texture pack turns on **External assets**, which loads texture packs and
 other replacements. Adding Perfect Works turns it on; restart Weltall to use it. To export and edit game files,
-use the Windows or Linux version. Exports aren't available on Android.
+use the Windows, Linux or Mac version. Exports aren't available on Android.
 
 Restart Weltall after replacing or removing Perfect Works Build as well.
 

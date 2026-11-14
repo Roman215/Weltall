@@ -97,8 +97,13 @@ namespace Weltall::DiscAssets
 
 namespace Weltall
 {
-	TResult<bool> PublishAssetFile(const std::filesystem::path& Root, const std::filesystem::path& Relative, std::span<const uint8> Bytes)
+	TResult<bool> PublishAssetFile(const std::filesystem::path& GivenRoot, const std::filesystem::path& Relative, std::span<const uint8> Bytes)
 	{
+		// The folder is resolved once, as FDiscAssetStore::Open does: a folder reached through a link in its parents (macOS keeps
+		// /var and /tmp behind one) is the same folder. Links inside it are still refused.
+		std::error_code ResolveError;
+		const std::filesystem::path Root = std::filesystem::weakly_canonical(GivenRoot, ResolveError);
+		if (ResolveError || Root.empty()) return MakeError("cannot resolve asset folder");
 		const auto Ready = DiscAssets::PrepareFolder(Root, Relative);
 		if (!Ready) return Ready.Error();
 		std::error_code Error;

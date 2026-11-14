@@ -27,6 +27,11 @@ __pycache__/
 !/Build/Android/
 /Build/Android/*
 !/Build/Android/res/
+!/Build/Mac/
+/Build/Mac/*
+!/Build/Mac/Resources/
+/Build/Mac/Resources/*
+!/Build/Mac/Resources/Assets.xcassets/
 
 # IDE and generated project files
 .vs/

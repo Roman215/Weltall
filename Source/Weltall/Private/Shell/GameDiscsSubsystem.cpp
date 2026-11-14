@@ -8,6 +8,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Shell/FolderDialog.h"
+#include "Shell/PlayerFolders.h"
 #include "Shell/PlayerSettingsSubsystem.h"
 #include "WeltallLog.h"
 
@@ -46,6 +47,10 @@ FString UGameDiscsSubsystem::GamesFolder()
 	// Nothing lies beside an app the player can reach: its own folder on the shared storage, which a computer sees over
 	// USB as Android/data/<package>/files.
 	const FString Beside = FPlatformMisc::GamePersistentDownloadDir();
+#elif PLATFORM_MAC
+	// A downloaded app runs from a read-only place of the system's choosing, and nobody looks inside an app bundle: the
+	// discs, and the Mods and Assets folders beside them, lie with the player's settings.
+	const FString Beside = PlayerSettingsFolder();
 #else
 	// A packaged game's root holds its executable; the project's folder lies a level below it.
 	const FString Beside = FPlatformProperties::RequiresCookedData() ? FPaths::RootDir() : FPaths::ProjectDir();
@@ -74,6 +79,10 @@ void UGameDiscsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			Rescan();
 		}
 	});
+#endif
+#if PLATFORM_MAC
+	// The player finds the folder made for the discs, and puts them in it.
+	IFileManager::Get().MakeDirectory(*GamesFolder(), true);
 #endif
 	Scanned = ChosenFolder();
 	Discs = ScanFolders();
