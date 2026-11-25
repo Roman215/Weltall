@@ -3,6 +3,8 @@
 #include "Media/GameFileIndex.h"
 #include "Media/GameLibrary.h"
 #include "Media/PsxExecutable.h"
+#include "Menu/MenuResources.h"
+#include "Menu/MenuSpriteSheet.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameText.h"
 #include "Text/MesWindow.h"
@@ -13,7 +15,9 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 
 using namespace Weltall;
@@ -38,6 +42,28 @@ namespace
 		{EDiscRelease::UndubDisc1, 1, "Xenogears (French translation, Japanese voices) Disc 1", 8, 92},
 		{EDiscRelease::UndubDisc2, 2, "Xenogears (French translation, Japanese voices) Disc 2", 3, 54},
 	}};
+
+	/** A piece of the port's "Options": the label and the part it comes from, its columns there, its place from the O's. */
+	struct FOptionsPiece
+	{
+		int32 Label;
+		std::size_t Part;
+		int32 FirstColumn;
+		int32 Width;
+		int32 X;
+		int32 Y;
+	};
+
+	/** The O of "Objets", the p of "Aptitudes", the ti and the on of "Continuer", the s of "Objets". */
+	constexpr std::array<FOptionsPiece, 5> OptionsPieces{{
+		{0x12D, 0, 0, 7, 0, 0},
+		{0x12E, 1, 0, 6, 6, 0},
+		{0x124, 1, 10, 8, 11, 0},
+		{0x124, 1, 0, 11, 18, 0},
+		{0x12D, 1, 0, 6, 28, 2},
+	}};
+	/** The port's "Options" on the title and on the Normal Menu: where their O stands. */
+	constexpr std::array<std::pair<int32, std::pair<int32, int32>>, 2> OptionsPlaces{{{0x200, {-85, 49}}, {0x202, {-145, -71}}}};
 }
 
 TEST_CASE("The French translation's discs are their releases, patched, with the undub's index and their own movie subtitles", "[Media][Content]")
@@ -72,6 +98,53 @@ TEST_CASE("The French translation's discs are their releases, patched, with the 
 			CHECK(FMovieSubtitles::Load(Disc->Image(), *Index, Movie));
 		}
 		CHECK(Lines == French.SubtitleLines);
+	}
+}
+
+TEST_CASE("The French Menu's letters spell the port's Options", "[Menu][Content]")
+{
+	for (const FFrenchDisc& French : FrenchDiscs)
+	{
+		INFO(French.Title);
+		REQUIRE_PATCHED_DISC(Disc, French.Release);
+		const auto Executable = ReadBootExecutable(*Disc);
+		REQUIRE(Executable);
+		const auto Index = FGameFileIndex::Read(*Executable);
+		REQUIRE(Index);
+		const auto Resources = FMenuResources::Load(Disc->Image(), *Index, *Executable);
+		REQUIRE(Resources);
+		CHECK(Resources->IsFrench());
+
+		const FMenuSpriteSheet& Sheet = Resources->Sheet();
+		for (const auto& [Frame, Place] : OptionsPlaces)
+		{
+			INFO("frame " << Frame);
+			const std::span<const FMenuSpritePart> Options = Sheet.Frame(Frame);
+			REQUIRE(Options.size() == OptionsPieces.size());
+			for (std::size_t Number = 0; Number < Options.size(); ++Number)
+			{
+				INFO("piece " << Number);
+				const FOptionsPiece& Piece = OptionsPieces[Number];
+				const std::span<const FMenuSpritePart> Label = Sheet.Frame(Piece.Label);
+				REQUIRE(Label.size() > Piece.Part);
+				CHECK(Options[Number].U == Label[Piece.Part].U + Piece.FirstColumn);
+				CHECK(Options[Number].V == Label[Piece.Part].V);
+				CHECK(Options[Number].Width == Piece.Width);
+				CHECK(Options[Number].X == Place.first + Piece.X);
+				CHECK(Options[Number].Y == Place.second + Piece.Y);
+				CHECK(Options[Number].Picture < 0);
+			}
+		}
+		// The raised title label is the same word, moved as one.
+		const std::span<const FMenuSpritePart> Title = Sheet.Frame(0x200);
+		const std::span<const FMenuSpritePart> Raised = Sheet.Frame(0x209);
+		REQUIRE(Raised.size() == Title.size());
+		for (std::size_t Number = 0; Number < Raised.size(); ++Number)
+		{
+			CHECK(Raised[Number].U == Title[Number].U);
+			CHECK(Raised[Number].X - Raised[0].X == Title[Number].X - Title[0].X);
+			CHECK(Raised[Number].Y - Raised[0].Y == Title[Number].Y - Title[0].Y);
+		}
 	}
 }
 

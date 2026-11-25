@@ -59,6 +59,27 @@ namespace Weltall
 			{GearOptionLabel, 0, "346c1adf2c8674c76ebea0256d444249ba09f52b"},
 			{GearOptionLabel, 3, "415d047f5f8e40dc30addd074c5995bae6c7cbae"},
 		};
+		/**
+		 * The French translation's letters of "Options" (FrenchOptionsWord's parts' texels) by SHA-1: it has no label that
+		 * names an options screen.
+		 */
+		constexpr std::string_view FrenchOptionsLetters = "c2a4c7db58f95932ac4b161fdbf427a394715dcf";
+		/** Its labels the letters come from: "Continuer" ("ontin" its second part), "Objets" ("Objet", then "s") and "Aptitudes" ("ptitude" its second part). */
+		constexpr int32 ContinueLabel = 0x124;
+		constexpr int32 ItemsLabel = 0x12D;
+		constexpr int32 AbilitiesLabel = 0x12E;
+		/** The columns of each piece of the French word in its part, outlines included: the word's letters share theirs. */
+		constexpr int16 FrenchOWidth = 7;
+		constexpr int16 FrenchPWidth = 6;
+		constexpr int32 FrenchTi = 10;
+		constexpr int16 FrenchTiWidth = 8;
+		constexpr int16 FrenchOnWidth = 11;
+		constexpr int32 FrenchPAfterO = 6;
+		constexpr int32 FrenchTiAfterO = 11;
+		constexpr int32 FrenchOnAfterO = 18;
+		constexpr int32 FrenchSAfterO = 28;
+		/** The s's part is of the small letters' rows only. */
+		constexpr int32 FrenchSDrop = 2;
 		/** The typed word's cell from the O's place: its outline a pixel up and left of the body. */
 		constexpr int32 TypedWordX = -1;
 		constexpr int32 TypedWordY = -1;
@@ -88,6 +109,29 @@ namespace Weltall
 			S.Width = LetterSWidth;
 			return {Placed(GearOption[2], X, Y), Placed(GearOption[0], X + PAfterO, Y + PDrop), Placed(GearOption[1], X + TionAfterO, Y),
 				Placed(S, X + SAfterO, Y)};
+		}
+
+		/** Part's Width columns from its column First. */
+		FMenuSpritePart Columns(FMenuSpritePart Part, int32 First, int16 Width)
+		{
+			Part.U = static_cast<uint16>(Part.U + First);
+			Part.Width = Width;
+			return Part;
+		}
+
+		/** "Options" in the French translation's letters, its O at (X, Y) from the frame's origin; none where the sheet lacks the pieces. */
+		std::vector<FMenuSpritePart> FrenchOptionsWord(const FMenuSpriteSheet& Sheet, int32 X, int32 Y)
+		{
+			const std::span<const FMenuSpritePart> Continue = Sheet.Frame(ContinueLabel);
+			const std::span<const FMenuSpritePart> Items = Sheet.Frame(ItemsLabel);
+			const std::span<const FMenuSpritePart> Abilities = Sheet.Frame(AbilitiesLabel);
+			if (Continue.size() < 2 || Items.size() < 2 || Abilities.size() < 2)
+			{
+				return {};
+			}
+			return {Placed(Columns(Items[0], 0, FrenchOWidth), X, Y), Placed(Columns(Abilities[1], 0, FrenchPWidth), X + FrenchPAfterO, Y),
+				Placed(Columns(Continue[1], FrenchTi, FrenchTiWidth), X + FrenchTiAfterO, Y),
+				Placed(Columns(Continue[1], 0, FrenchOnWidth), X + FrenchOnAfterO, Y), Placed(Items[1], X + FrenchSAfterO, Y + FrenchSDrop)};
 		}
 
 		/** VRAM's unit at (X, Y) as the archive leaves it, the image last over it; none where it lies in none. */
@@ -190,6 +234,15 @@ namespace Weltall
 			}
 			return Result;
 		}
+
+		/** The port's three "Options" frames, each as Word makes it from the place of its O. */
+		template <typename TWord>
+		void SetOptionsFrames(FMenuSpriteSheet& Sheet, const FMenuMainTables& Tables, const TWord& Word)
+		{
+			Sheet.SetFrame(MenuPortFrame::TitleOptions, Word(TitleOptionsX, TitleOptionsY));
+			Sheet.SetFrame(MenuPortFrame::Options, Word(OptionsX, OptionsY));
+			Sheet.SetFrame(MenuPortFrame::RaisedTitleOptions, Word(TitleOptionsX + Tables.ArcX[1] - Tables.ArcX[0], TitleOptionsY + Tables.ArcY[1] - Tables.ArcY[0]));
+		}
 	}
 
 	void AddMenuPortFrames(FMenuSpriteSheet& Sheet, const FMenuMainTables& Tables)
@@ -257,12 +310,17 @@ namespace Weltall
 				Top = std::min<int32>(Top, Part.Y);
 			}
 			const auto At = [&Label, Left, Top](int32 X, int32 Y) { return Moved(Label, X - Left, Y - Top); };
-			Sheet.SetFrame(MenuPortFrame::TitleOptions, At(TitleOptionsX, TitleOptionsY));
-			Sheet.SetFrame(MenuPortFrame::Options, At(OptionsX, OptionsY));
-			Sheet.SetFrame(MenuPortFrame::RaisedTitleOptions, At(TitleOptionsX + Tables.ArcX[1] - Tables.ArcX[0], TitleOptionsY + Tables.ArcY[1] - Tables.ArcY[0]));
+			SetOptionsFrames(Sheet, Tables, At);
 			return true;
 		}
-		return false;
+		const std::vector<uint8> French = PartTexels(FrenchOptionsWord(Sheet, 0, 0), Archive);
+		if (French.empty() || FSha1::ToHex(FSha1::Hash(French)) != FrenchOptionsLetters)
+		{
+			return false;
+		}
+		const std::vector<FMenuSpritePart> Word = FrenchOptionsWord(Sheet, 0, 0);
+		SetOptionsFrames(Sheet, Tables, [&Word](int32 X, int32 Y) { return Moved(Word, X, Y); });
+		return true;
 	}
 
 	void TypeMenuPortWords(FMenuSpriteSheet& Sheet, const FMenuMainTables& Tables, const FMesFont& Font, std::span<const FVramImage> Archive)
@@ -276,8 +334,6 @@ namespace Weltall
 		{
 			return std::vector<FMenuSpritePart>{Placed(Part, X + TypedWordX, Y + TypedWordY)};
 		};
-		Sheet.SetFrame(MenuPortFrame::TitleOptions, At(TitleOptionsX, TitleOptionsY));
-		Sheet.SetFrame(MenuPortFrame::Options, At(OptionsX, OptionsY));
-		Sheet.SetFrame(MenuPortFrame::RaisedTitleOptions, At(TitleOptionsX + Tables.ArcX[1] - Tables.ArcX[0], TitleOptionsY + Tables.ArcY[1] - Tables.ArcY[0]));
+		SetOptionsFrames(Sheet, Tables, At);
 	}
 }
