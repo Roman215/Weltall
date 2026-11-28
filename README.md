@@ -172,6 +172,9 @@ Open the downloaded disk image and drag `Weltall.app` to Applications, or wherev
 **Go → Go to Folder**). Mods and Assets folders are beside it. Settings and saves are in the same
 `Weltall` folder, which holds everything you'd copy to move the game to another Mac.
 
+In a window the mouse pointer stays free: hold the right button and drag to turn the view. In full screen, moving the
+mouse turns it, as on other computers.
+
 The app is not signed by an Apple developer or notarized, so macOS blocks it the first time. On macOS 14, Control-click
 `Weltall.app`, choose **Open**, then **Open** again. On macOS 15 and later, try to open it once, then choose **Open
 Anyway** under **System Settings → Privacy & Security**. From a terminal, `xattr -dr com.apple.quarantine Weltall.app`
