@@ -69,6 +69,30 @@ namespace
 		return -1;
 	}
 
+	/** The computer's folder dialog as the test plays it: each opening counted, the dialog's end and choice set by the test. */
+	class FFakeDiscFolder final : public IMenuDiscFolder
+	{
+	public:
+		bool bDialog = true;
+		bool bOpen = false;
+		int32 Opened = 0;
+		std::string Chosen;
+
+		bool CanChoose() const override { return bDialog; }
+		bool Choose() override
+		{
+			if (!bDialog || bOpen)
+			{
+				return false;
+			}
+			bOpen = true;
+			++Opened;
+			return true;
+		}
+		bool IsChoosing() const override { return bOpen; }
+		std::string Folder() const override { return Chosen; }
+	};
+
 	/** The device's file picker as the test plays it: each transfer started is recorded, its status set by the test. */
 	class FFakeDeviceFiles final : public IMenuDeviceFiles
 	{
@@ -392,6 +416,60 @@ TEST_CASE("Where files go through the device's picker, the Saves page adds discs
 	CHECK_FALSE(Pages.Back());
 }
 
+TEST_CASE("On a computer, the Saves page's Disc folder row opens the folder dialog and shows the folder chosen", "[Menu][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const auto Executable = ReadBootExecutable(*Disc);
+	REQUIRE(Executable);
+	const auto Index = FGameFileIndex::Read(*Executable);
+	REQUIRE(Index);
+	const auto Resources = FMenuResources::Load(Disc->Image(), *Index, *Executable);
+	REQUIRE(Resources);
+	FScratchFolder Scratch("WeltallDiscFolderRow");
+	FSaveStore Store(Scratch.Path / "Saves");
+
+	FFakeDiscFolder Dialog;
+	FMenuSavePages Pages(Store, *Resources, nullptr, &Dialog);
+	std::vector<FSettingsRow> Rows = Pages.Rows();
+	REQUIRE(Rows.size() == 3);
+	const int32 Row = RowNamed(Rows, Text::DiscFolder.Label);
+	REQUIRE(Row == 2);
+	CHECK(Rows[2].Value == Text::NoDiscFolder);
+	CHECK(Rows[2].Help == OptionsText::Fill(Text::DiscFolder.Help));
+	CHECK_FALSE(Pages.Refresh());
+
+	CHECK(Pages.Activate(Row));
+	CHECK(Dialog.Opened == 1);
+	CHECK_FALSE(Pages.Activate(Row));
+	CHECK(Dialog.Opened == 1);
+	CHECK(Pages.Refresh());
+	CHECK(Pages.Rows()[2].Help == OptionsText::Fill(Text::ChoosingDiscFolder));
+
+	Dialog.bOpen = false;
+	Dialog.Chosen = "D:/Games/PS1_Discs/Xenogears";
+	CHECK(Pages.Refresh());
+	Rows = Pages.Rows();
+	CHECK(Rows[2].Value == "Xenogears");
+	CHECK(Rows[2].Help == std::array<std::string, 3>{"D:/Games/PS1 Discs/Xenogears", "", ""});
+	CHECK_FALSE(Pages.Refresh());
+#ifdef _WIN32
+	// The font has no backslash: Windows' own separators are shown as slashes.
+	Dialog.Chosen = "D:\\Games\\Xenogears\\";
+	CHECK(Pages.Refresh());
+	CHECK(Pages.Rows()[2].Value == "Xenogears");
+	CHECK(Pages.Rows()[2].Help[0] == "D:/Games/Xenogears/");
+#endif
+
+	// Without a dialog, the row says what to do instead.
+	Dialog.bDialog = false;
+	CHECK(Pages.Rows()[2].Help == OptionsText::Fill(Text::NoFolderDialog));
+	CHECK_FALSE(Pages.Activate(Row));
+
+	// Where the device's picker copies discs in, the row is not there.
+	FFakeDeviceFiles Files;
+	CHECK(RowNamed(FMenuSavePages(Store, *Resources, &Files, &Dialog).Rows(), Text::DiscFolder.Label) == -1);
+}
+
 TEST_CASE("Everything the saves pages tell is in the game's font and fits the help", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
@@ -425,5 +503,8 @@ TEST_CASE("Everything the saves pages tell is in the game's font and fits the he
 	Told.push_back({"", "", OptionsText::Fill(Text::BackedUp, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
 	Told.push_back({"", "", OptionsText::Fill(Text::Restored, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
 	Told.push_back({"", "", OptionsText::Fill(Text::CardSaved, {"Card 8.mcr"})});
+	Told.push_back({std::string(Text::DiscFolder.Label), "Xenogears 12", OptionsText::Fill(Text::DiscFolder.Help)});
+	Told.push_back({std::string(Text::DiscFolder.Label), std::string(Text::NoDiscFolder), OptionsText::Fill(Text::ChoosingDiscFolder)});
+	Told.push_back({"", "", OptionsText::Fill(Text::NoFolderDialog)});
 	CHECK(Testing::OptionsRowsFit(Told, Resident.Font));
 }

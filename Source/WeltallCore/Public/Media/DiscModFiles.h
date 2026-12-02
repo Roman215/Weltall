@@ -2,6 +2,7 @@
 
 #include "Foundation/Result.h"
 #include "Foundation/Types.h"
+#include "Game/GameBalance.h"
 
 #include <filesystem>
 #include <memory>
@@ -29,14 +30,6 @@ namespace Weltall
 		std::shared_ptr<const std::vector<uint8>> Bytes{};
 	};
 
-	/** Perfect Works Build's rebalance of the Battling arena: none, its Basic mode, or its Expert mode (Basic's with tweaks for two players). */
-	enum class EPerfectWorksArena : uint8
-	{
-		Original,
-		Basic,
-		Expert,
-	};
-
 	/** Changes a mod made to the game's code that the port makes in its own where the mod's files in use need them. */
 	struct FModProgramChanges
 	{
@@ -45,7 +38,7 @@ namespace Weltall
 		/** Perfect Works Build's rebalance: its rules of battle and of the menus' items and parts, which its party and items need. */
 		bool bPerfectWorksRebalance = false;
 		/** Perfect Works Build's arena: its rules of the fight and of the computer, which its gears and gear table need. */
-		EPerfectWorksArena PerfectWorksArena = EPerfectWorksArena::Original;
+		EArenaRules PerfectWorksArena = EArenaRules::Original;
 
 		bool operator==(const FModProgramChanges&) const = default;
 	};

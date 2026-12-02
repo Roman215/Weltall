@@ -87,7 +87,8 @@ namespace Weltall::Testing
 		std::vector<uint8> KeptBytes;
 	};
 
-	FMenuRun RunMenuScenario(const FIso9660& Disc, const FMenuScenario& Scenario);
+	using FMenuFrameObserver = std::function<void(const FMenuFrame&, const std::vector<uint8>& Effects, const std::vector<uint8>& SystemSounds)>;
+	FMenuRun RunMenuScenario(const FIso9660& Disc, const FMenuScenario& Scenario, IMenuSettings* Settings = nullptr, const FMenuFrameObserver& Observe = {});
 
 	/** Digests joined by spaces, a run of equal ones written once with its length ("a*3"), as the oracle prints them. */
 	std::string JoinedDigests(const std::vector<std::string>& Digests);

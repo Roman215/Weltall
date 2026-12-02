@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace Weltall
 {
@@ -244,6 +245,9 @@ namespace Weltall
 		FCharacterLooks Looks;
 		EClearGame Clear = EClearGame::None;
 	};
+
+	/** The disc's new-game file as it lies on the disc: the state block, its names in the disc's own glyphs. */
+	WELTALLCORE_API TResult<std::vector<uint8>> ReadNewGameFile(const FCdImage& Image, const FGameFileIndex& Index);
 
 	/** The new game's state from the disc, loaded as the kernel loads it when New Game is chosen. */
 	WELTALLCORE_API TResult<FGameState> LoadNewGameState(const FCdImage& Image, const FGameFileIndex& Index, const FMesNameTables& NameTables);

@@ -7,25 +7,36 @@ namespace Weltall
 {
 	uint32 RewardAt(uint32 Amount, ERewardRate Rate)
 	{
-		uint64 Halves = 2;
+		uint64 Quarters = 4;
 		switch (Rate)
 		{
+		case ERewardRate::None:
+			return 0;
+		case ERewardRate::Quarter:
+			Quarters = 1;
+			break;
+		case ERewardRate::Half:
+			Quarters = 2;
+			break;
+		case ERewardRate::ThreeQuarters:
+			Quarters = 3;
+			break;
 		case ERewardRate::Original:
 			return Amount;
 		case ERewardRate::OneAndAHalf:
-			Halves = 3;
+			Quarters = 6;
 			break;
 		case ERewardRate::Double:
-			Halves = 4;
+			Quarters = 8;
 			break;
 		case ERewardRate::Triple:
-			Halves = 6;
+			Quarters = 12;
 			break;
 		case ERewardRate::Quadruple:
-			Halves = 8;
+			Quarters = 16;
 			break;
 		}
-		return static_cast<uint32>(std::min<uint64>(uint64{Amount} * Halves / 2, std::numeric_limits<uint32>::max()));
+		return static_cast<uint32>(std::min<uint64>(uint64{Amount} * Quarters / 4, std::numeric_limits<uint32>::max()));
 	}
 
 	int32 EncounterPeriodAt(int32 Period, EEncounterRate Rate)

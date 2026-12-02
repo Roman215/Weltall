@@ -182,8 +182,8 @@ namespace Weltall
 			}
 		}
 
-		/** Perfect Works' rebalance after a landed hit: the weapon's status, then the command's own, or its dispel, or its status on the actor. */
-		void ApplyPerfectWorksHitEffects(FBattleContext& Context, uint16 Flags)
+		/** The rebalance after a landed hit: the weapon's status, then the command's own, or its dispel, or its status on the actor. */
+		void ApplyRebalancedHitEffects(FBattleContext& Context, uint16 Flags)
 		{
 			if ((Flags & BattleCommandFlags::WeaponStatus) != 0)
 			{
@@ -197,7 +197,7 @@ namespace Weltall
 			{
 				BattleSteps::DispelBuffs(Context);
 			}
-			else if ((Flags & BattleCommandFlags::PerfectWorksSelfStatus) != 0)
+			else if ((Flags & BattleCommandFlags::RebalancedSelfStatus) != 0)
 			{
 				// The actor takes the target's place for it, its turns counted on its own slot.
 				FBattleAction& Action = Context.Action;
@@ -358,9 +358,9 @@ namespace Weltall
 				}
 				Handlers[Handler](Context);
 				ApplyTargetEffects(Context);
-				if (Action.Results[Action.TargetSlot] == BattleResults::HpDamage && Context.bPerfectWorksRebalance)
+				if (Action.Results[Action.TargetSlot] == BattleResults::HpDamage && Context.Rebalanced())
 				{
-					ApplyPerfectWorksHitEffects(Context, BattleRules::Command(Context).Flags);
+					ApplyRebalancedHitEffects(Context, BattleRules::Command(Context).Flags);
 				}
 				else if (Action.Results[Action.TargetSlot] == BattleResults::HpDamage)
 				{

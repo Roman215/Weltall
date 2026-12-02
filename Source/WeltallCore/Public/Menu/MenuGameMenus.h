@@ -12,6 +12,7 @@ namespace Weltall
 	class IMenuKeys;
 	class IMenuAssets;
 	class IMenuDeviceFiles;
+	class IMenuDiscFolder;
 	struct FPlayerSettings;
 	class FPsxExecutable;
 
@@ -47,6 +48,8 @@ namespace Weltall
 		void SetAssets(IMenuAssets* InAssets) { Assets = InAssets; }
 		/** The device's file picker, for the Saves page; none where the game browses the computer's folders itself. It must outlive the menus. */
 		void SetDeviceFiles(IMenuDeviceFiles* InFiles) { DeviceFiles = InFiles; }
+		/** The computer's folder dialog for the disc folder, a row of the Saves page; none: no such row. It must outlive the menus. */
+		void SetDiscFolder(IMenuDiscFolder* InDiscFolder) { DiscFolder = InDiscFolder; }
 		/** The mods the game has found, asked as the options screen's Modding page lists them; none: none found. */
 		void SetMods(std::function<FMenuMods()> InMods) { Mods = std::move(InMods); }
 		/** Copies the game's example scenes into the Mods folder, over a copy there with its argument; none: the game has none. */
@@ -69,6 +72,7 @@ namespace Weltall
 		IMenuKeys* Keys = nullptr;
 		IMenuAssets* Assets = nullptr;
 		IMenuDeviceFiles* DeviceFiles = nullptr;
+		IMenuDiscFolder* DiscFolder = nullptr;
 		std::function<FMenuMods()> Mods;
 		std::function<EExampleScenesCopy(bool)> ExampleScenes;
 		std::function<FDisplayModes()> DisplayModes;

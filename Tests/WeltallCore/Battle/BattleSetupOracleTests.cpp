@@ -237,7 +237,9 @@ namespace
 			Context->GameState = &Drawn.State;
 			Context->Random = &Random;
 			Context->Program = &*Program;
-			Context->bPerfectWorksRebalance = bRebalance;
+			Context->Balance.BattleRules = bRebalance ? EBattleRules::Rebalanced : EBattleRules::Original;
+			// The oracle's rebalanced Battle (0.11.4's) gives Weltall's records 21, its new game's own.
+			Context->NewGameWeltallMultipliers = bRebalance ? std::array<uint8, 2>{21, 21} : std::array<uint8, 2>{10, 10};
 			const FBattleFormation Formation = FBattleFormation::FromRecord(Drawn.Formation);
 			SetUpBattle(*Context, Formation, *Tables, Scenes[Formation.Scene], Stages[Formation.Stage]);
 			FinishBattlePartySetup(*Context);

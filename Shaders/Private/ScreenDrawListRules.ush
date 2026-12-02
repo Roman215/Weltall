@@ -1,0 +1,55 @@
+// The 2D draw list's rules for one pixel, shared by every frontend's draw-list shader: which pixels a primitive's clip
+// keeps, which texel a pixel takes, which texels each pass keeps, and how a texel meets the primitive's colour.
+
+#pragma once
+
+#define DRAW_LIST_NO_TEXTURE 0xFFFF
+#define DRAW_LIST_FLAG_MODULATE 1
+
+// Which pixels a draw keeps (Weltall::EDrawListPass).
+#define PASS_OPAQUE 0
+#define PASS_PLAIN_TEXELS 1
+#define PASS_SEMI_TRANSPARENT_TEXELS 2
+#define PASS_BLEND_ALL 3
+
+// The GPU's drawing area: a pixel outside the primitive's clip rectangle (left, top, right, bottom; Screen and Clip in
+// game-screen pixels) is not written.
+bool DrawListClipped(float2 Screen, float4 Clip)
+{
+	return any(Screen < Clip.xy) || any(Screen >= Clip.zw);
+}
+
+// Whether a primitive's texels wrap round its page's edge: it then has no bounds, its first texel after its last.
+bool DrawListUnbounded(uint TexelBounds)
+{
+	return (TexelBounds & 0xFF) > ((TexelBounds >> 16) & 0xFF);
+}
+
+// The texel a pixel takes: rounding can put a pixel on the primitive's very edge a hair past its last texel.
+int2 DrawListTexel(float2 TexCoord, uint TexelBounds)
+{
+	const int2 First = int2(TexelBounds & 0xFF, (TexelBounds >> 8) & 0xFF);
+	const int2 Last = int2((TexelBounds >> 16) & 0xFF, TexelBounds >> 24);
+	return DrawListUnbounded(TexelBounds) ? int2(floor(TexCoord)) & 255 : clamp(int2(floor(TexCoord)), First, Last);
+}
+
+// The pixel's texel coordinates held within the primitive's texels, for a replacement picture finer than them.
+float2 DrawListBoundedCoord(float2 TexCoord, uint TexelBounds)
+{
+	const float2 First = float2(TexelBounds & 0xFF, (TexelBounds >> 8) & 0xFF);
+	const float2 Last = float2((TexelBounds >> 16) & 0xFF, TexelBounds >> 24);
+	return DrawListUnbounded(TexelBounds) ? TexCoord : clamp(TexCoord, First, Last + 0.99999);
+}
+
+// Whether a pass draws a texel: never a transparent one; the plain texels' pass only those without bit 15, the
+// semi-transparent texels' pass only those with it.
+bool DrawListKeepsTexel(uint DrawPass, bool bTransparent, bool bSemiTransparent)
+{
+	return !(bTransparent || (DrawPass == PASS_PLAIN_TEXELS && bSemiTransparent) || (DrawPass == PASS_SEMI_TRANSPARENT_TEXELS && !bSemiTransparent));
+}
+
+// A texel as the primitive draws it: multiplied by its colour (0-255, 128 leaving it unchanged), or as it is.
+float3 DrawListTexelColor(float3 Texel, float3 Color, uint Flags)
+{
+	return (Flags & DRAW_LIST_FLAG_MODULATE) != 0 ? saturate(Texel * Color / 128.0) : Texel;
+}

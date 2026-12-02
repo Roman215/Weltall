@@ -107,12 +107,7 @@ namespace Weltall
 		{
 			return MenuProgram.Error();
 		}
-		TResult<FGearPartTables> Tables = Parse(*GameData, *MenuProgram);
-		if (Tables)
-		{
-			Tables->SetPerfectWorksRules(Image.ModChanges().bPerfectWorksRebalance);
-		}
-		return Tables;
+		return Parse(*GameData, *MenuProgram);
 	}
 
 	std::span<const uint8> FGearPartTables::Frame(uint8 Id) const

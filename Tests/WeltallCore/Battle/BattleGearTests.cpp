@@ -1,5 +1,6 @@
 #include "Battle/BattleAction.h"
 #include "Battle/BattleContext.h"
+#include "Battle/BattleSetup.h"
 #include "Battle/BattleTables.h"
 #include "Battle/BattleTurn.h"
 #include "Battle/BattleWaits.h"
@@ -107,6 +108,49 @@ TEST_CASE("A gear's turn start shows its costs, Charge and chances, and runs Inf
 		PrepareGearTurn(Context, 0);
 		CHECK(Context.GearTurn.InfinityChance == 99);
 	}
+}
+
+TEST_CASE("A gear's Booster lamp shows the booster where the rules keep it: the rebalance's in the permanent buffs", "[Battle]")
+{
+	FGearDuel Duel;
+	FBattleContext& Context = *Duel.Context;
+	FBattleCombatant& Fei = Context.Combatants[0];
+	Fei.GearPart.MaxFuel = 800;
+	Fei.GearPart.Fuel = 400;
+	Fei.GearPart.PermanentBuffs = 0x8000;
+	PrepareGearTurn(Context, 0);
+	CHECK_FALSE(Context.GearTurn.bBooster);
+	Context.Balance.BattleRules = EBattleRules::Rebalanced;
+	PrepareGearTurn(Context, 0);
+	CHECK(Context.GearTurn.bBooster);
+	// The original's booster lives in the gear's buffs, which the rebalance's lamp no longer reads.
+	Fei.GearPart.PermanentBuffs = 0;
+	Fei.GearPart.Buffs = 0x8000;
+	PrepareGearTurn(Context, 0);
+	CHECK_FALSE(Context.GearTurn.bBooster);
+	Context.Balance.BattleRules = EBattleRules::Original;
+	PrepareGearTurn(Context, 0);
+	CHECK(Context.GearTurn.bBooster);
+}
+
+TEST_CASE("Early in the story the rebalance gives Weltall's records the new game's own multiplier, the original 10", "[Battle]")
+{
+	constexpr std::size_t Multiplier = 0x74;
+	const auto MultiplierOf = [](const FGameState& State, std::size_t Gear) { return State.Block()[0x978 + Gear * 0xA4 + Multiplier]; };
+	FGameState State;
+	auto Context = std::make_unique<FBattleContext>();
+	Context->GameState = &State;
+	Context->NewGameWeltallMultipliers = {16, 17};
+	FinishBattlePartySetup(*Context);
+	CHECK(MultiplierOf(State, 0) == 10);
+	CHECK(MultiplierOf(State, 1) == 10);
+	Context->Balance.BattleRules = EBattleRules::Rebalanced;
+	FinishBattlePartySetup(*Context);
+	CHECK(MultiplierOf(State, 0) == 16);
+	CHECK(MultiplierOf(State, 1) == 17);
+	// The later records keep the original's early values under either rules.
+	CHECK(MultiplierOf(State, 11) == 9);
+	CHECK(MultiplierOf(State, 15) == 12);
 }
 
 TEST_CASE("An enemy in a gear in the last three slots cannot mark ether records for the whole party", "[Battle]")

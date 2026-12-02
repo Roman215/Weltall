@@ -17,8 +17,8 @@ namespace Weltall
 		/** Def DOWN in the statuses' word, and the battle messages' "Def DOWN". */
 		constexpr uint16 DefDown = 0x0100;
 		constexpr uint8 DefDownMessage = 6;
-		/** The messages Perfect Works' rebalance gives its status 40h and its mental 800h (Can't use Ether): its own, and Block ETH effects'. */
-		constexpr uint8 PerfectWorksDefDownMessage = 0x28;
+		/** The messages the rebalance gives its status 40h and its mental 800h (Can't use Ether): its own, and Block ETH effects'. */
+		constexpr uint8 RebalancedDefDownMessage = 0x28;
 		constexpr uint8 BlockEtherMessage = 13;
 
 		/** Which duration counter a status's bits have: only these exact values have one. */
@@ -45,10 +45,10 @@ namespace Weltall
 		}
 
 		/**
-		 * Perfect Works' rebalance's counters: Can't use Ether and Def UP have none, and an element change counts by
+		 * The rebalance's counters: Can't use Ether and Def UP have none, and an element change counts by
 		 * any of its guard's or its attack's bits.
 		 */
-		uint8 PerfectWorksDurationIndex(uint8 Group, uint16 Bits)
+		uint8 RebalancedDurationIndex(uint8 Group, uint16 Bits)
 		{
 			switch (Group)
 			{
@@ -63,7 +63,7 @@ namespace Weltall
 		uint16 DurationCounters(const FBattleContext& Context, uint8 Group, uint16 Bits)
 		{
 			const bool bEveryBuffExpires = Context.RuleOptions.bEveryBuffExpires;
-			const uint8 Index = Context.bPerfectWorksRebalance ? PerfectWorksDurationIndex(Group, Bits) : DurationIndex(Group, Bits);
+			const uint8 Index = Context.Rebalanced() ? RebalancedDurationIndex(Group, Bits) : DurationIndex(Group, Bits);
 			uint16 Counters = Index == NoDuration ? 0 : static_cast<uint16>(1u << Index);
 			if (Group == 5 && bEveryBuffExpires)
 			{
@@ -133,7 +133,7 @@ namespace Weltall
 		/** Citan's ether records and his gear's, which the target-all ether marks. */
 		constexpr std::array<int32, 10> FootEtherCommands{22, 24, 25, 26, 27, 28, 29, 30, 31, 32};
 		constexpr std::array<int32, 7> GearEtherCommands{21, 23, 24, 25, 26, 27, 28};
-		/** Perfect Works' rebalance: Bart's records the target-all ether marks, the first four reset to 2000h and the others to 4000h. */
+		/** The rebalance: Bart's records the target-all ether marks, the first four reset to 2000h and the others to 4000h. */
 		constexpr std::array<int32, 4> BartEtherCommands{28, 29, 30, 31};
 		constexpr std::array<int32, 2> BartOtherCommands{25, 26};
 		constexpr uint8 Bart = 3;
@@ -163,10 +163,10 @@ namespace Weltall
 		}
 
 		/**
-		 * Perfect Works' rebalance marks the records on foot in a gear too, and Bart's own: Targeting, and for the
+		 * The rebalance marks the records on foot in a gear too, and Bart's own: Targeting, and for the
 		 * mark's end (2000h) Bart's other records 4000h.
 		 */
-		void SetPerfectWorksEtherTargeting(FBattleContext& Context, uint8 Slot, uint16 Targeting)
+		void SetRebalancedEtherTargeting(FBattleContext& Context, uint8 Slot, uint16 Targeting)
 		{
 			if (Context.Combatants[Slot].Character != Bart)
 			{
@@ -370,10 +370,10 @@ namespace Weltall
 
 		void SetStatusMessage(FBattleContext& Context, uint8 Group, uint16 Bits)
 		{
-			// Perfect Works' rebalance's own: its status 40h, which lowers defense, and Can't use Ether shown as Block ETH effects.
-			if (Context.bPerfectWorksRebalance && ((Group == 0 && Bits == 0x40) || (Group == 2 && Bits == 0x800)))
+			// The rebalance's own: its status 40h, which lowers defense, and Can't use Ether shown as Block ETH effects.
+			if (Context.Rebalanced() && ((Group == 0 && Bits == 0x40) || (Group == 2 && Bits == 0x800)))
 			{
-				Context.Action.Message = Group == 0 ? PerfectWorksDefDownMessage : BlockEtherMessage;
+				Context.Action.Message = Group == 0 ? RebalancedDefDownMessage : BlockEtherMessage;
 				return;
 			}
 			// The table's message 6, which the original's status table leaves out.
@@ -400,9 +400,9 @@ namespace Weltall
 			{
 				return;
 			}
-			if (Context.bPerfectWorksRebalance)
+			if (Context.Rebalanced())
 			{
-				SetPerfectWorksEtherTargeting(Context, Slot, 1);
+				SetRebalancedEtherTargeting(Context, Slot, 1);
 				return;
 			}
 			SetEtherTargeting(Context, Slot, bGear, 1);
@@ -420,9 +420,9 @@ namespace Weltall
 			{
 				return;
 			}
-			if (Context.bPerfectWorksRebalance)
+			if (Context.Rebalanced())
 			{
-				SetPerfectWorksEtherTargeting(Context, Slot, 0x2000);
+				SetRebalancedEtherTargeting(Context, Slot, 0x2000);
 				Combatant.EtherBuffs &= 0xFBFF;
 				return;
 			}

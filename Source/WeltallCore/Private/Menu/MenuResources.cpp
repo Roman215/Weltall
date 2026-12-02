@@ -563,7 +563,6 @@ namespace Weltall
 		{
 			return Resources;
 		}
-		Resources->GearPartTables.SetPerfectWorksRules(Image.ModChanges().bPerfectWorksRebalance);
 		Resources->bFrench = IsMainModule(Index, *Module, FrenchMainModule);
 		Resources->bKilograms = Resources->bFrench || IsMainModule(Index, *Module, ItalianMainModule);
 		if (Resources->bFrench)

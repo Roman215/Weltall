@@ -157,7 +157,8 @@ TEST_CASE("With Perfect Works' files battle events run as the mod's code runs th
 	constexpr std::string_view Version = "0.11.4";
 	constexpr const char* PerfectWorksDigest = "632b4dc89505a21ad4dcb6c9b1822fb17605a214";
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
+	const auto Folder = std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks";
+	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(Folder);
 	if (!Release || Release->Version() != Version)
 	{
 		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
@@ -168,7 +169,19 @@ TEST_CASE("With Perfect Works' files battle events run as the mod's code runs th
 	REQUIRE(Index);
 	FPerfectWorksOptions Options;
 	Options.bEnabled = true;
-	const std::vector<FModFile> Files = Release->Files(Options, 1);
-	const FModFilesGiven Given(*Disc, FDiscModFiles::Make(*Index, 1, Files, Release->Changes(Options, Files)));
+	std::vector<FModFile> Files = Release->Files(Options, 1);
+	FModProgramChanges Changes;
+	SECTION("Loaded from the Mods folder")
+	{
+		Changes = Release->Changes(Options, Files);
+	}
+	SECTION("The disc supplies the revised program and scripts without a mod setting")
+	{
+		FModFile Program;
+		Program.Record = 3087;
+		Program.Path = Folder / "gamefiles" / "script1" / "3087";
+		Files.push_back(std::move(Program));
+	}
+	const FModFilesGiven Given(*Disc, FDiscModFiles::Make(*Index, 1, Files, Changes));
 	CHECK(DigestCases(*Disc, *Index) == PerfectWorksDigest);
 }

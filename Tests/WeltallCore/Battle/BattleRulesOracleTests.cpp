@@ -30,7 +30,7 @@ namespace
 	/** The same cases on Perfect Works Build's bug-fix Battle (`battle_rules_digests --perfect-works`). */
 	constexpr const char* PerfectWorksDigest = "aa705ad48dc71a45ce2d4e8f1865d28308dff29f";
 	/** The same cases on its rebalanced party's Battle (`battle_rules_digests --perfect-works-rebalance`). */
-	constexpr const char* RebalanceDigest = "de27b4008c1238dd2e332ff842fb73755ab6d042";
+	constexpr const char* RebalanceDigest = "6b8678796a6cf065895eb18ea28786fc00f132cb";
 
 	/** Whose rules a case is played by: the original's, or Perfect Works Build's bug-fix or rebalanced party's Battle. */
 	enum class ERules
@@ -173,7 +173,7 @@ namespace
 	{
 		FGameState State;
 		FPsxRandom Random(Testing::DrawBattleState(G, Context, State));
-		Context.bPerfectWorksRebalance = Rules == ERules::Rebalance;
+		Context.Balance.BattleRules = Rules == ERules::Rebalance ? EBattleRules::Rebalanced : EBattleRules::Original;
 		if (Rules == ERules::PerfectWorks)
 		{
 			Testing::DrawPerfectWorksData(G, Context, true);

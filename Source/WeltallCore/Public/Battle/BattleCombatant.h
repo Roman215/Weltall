@@ -113,7 +113,7 @@ namespace Weltall
 
 		std::array<FBattleWeaponSlot, 4> Weapons{};
 		/**
-		 * Perfect Works' rebalance: what its equipment and items add besides to attack, defense, ether, ether defense and
+		 * The rebalance: what its equipment and items add besides to attack, defense, ether, ether defense and
 		 * agility (record 20h-24h). Only its rules read them, so they lie outside the layout of the original's.
 		 */
 		std::array<uint8, 5> ExtraBonuses{};

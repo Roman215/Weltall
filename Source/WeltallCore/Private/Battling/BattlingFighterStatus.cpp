@@ -18,6 +18,8 @@ namespace Weltall::BattlingFightOps
 		constexpr int16 AttackCooldown = 15;
 		constexpr int16 KnockDownTicks = 60;
 		constexpr int16 KnockDownStun = 0x28;
+		/** The knock-down stun at which a hit knocks down: the original's test is past 25h. */
+		constexpr int32 KnockDownThreshold = 0x26;
 		constexpr int32 FirstMoveAnimation = 0x12;
 
 		enum : uint8
@@ -97,12 +99,14 @@ namespace Weltall::BattlingFightOps
 		}
 
 		/**
-		 * Perfect Works' arena's push or knock-down: a hit knocks down once the knock-down stun reaches the hitter's gear's
+		 * The rebalanced arena's push or knock-down: a hit knocks down once the knock-down stun reaches the hitter's gear's
 		 * threshold, a high hit (kind 2) too; otherwise at the fourth hit in a row (Basic's: the fifth after a swing).
 		 */
 		void ArenaHitReaction(FBattlingFight& Fight, FBattlingFighter& Fighter, uint32 Kind, int32 Angle, int32& Vibration)
 		{
-			const bool bOverThreshold = Opponent(Fight, Fighter).Stats->ArenaKnockDown <= Fighter.DownStun;
+			const FBattlingGearStats& Hitter = *Opponent(Fight, Fighter).Stats;
+			const int32 Threshold = Hitter.HasArenaFields() ? Hitter.ArenaKnockDown : KnockDownThreshold;
+			const bool bOverThreshold = Threshold <= Fighter.DownStun;
 			if (Kind == 3 || (Kind == 2 && bOverThreshold))
 			{
 				KnockDown(Fight, Fighter, Angle, 11, 0x80);
@@ -147,7 +151,7 @@ namespace Weltall::BattlingFightOps
 		void HitReaction(FBattlingFight& Fight, FBattlingFighter& Fighter)
 		{
 			int32 Vibration = 4;
-			// Perfect Works' Expert arena counts the hits in a row as its projectiles land (CheckHits), not here.
+			// The Expert arena counts the hits in a row as its projectiles land (CheckHits), not here.
 			if (!ExpertRules(Fight))
 			{
 				++Fighter.HitsInRow;
@@ -202,7 +206,7 @@ namespace Weltall::BattlingFightOps
 			{
 				KnockDown(Fight, Fighter, Angle, 11, 0x80);
 			}
-			else if (0x25 < Fighter.DownStun || 3 < Fighter.HitsInRow)
+			else if (KnockDownThreshold <= Fighter.DownStun || 3 < Fighter.HitsInRow)
 			{
 				KnockDown(Fight, Fighter, Angle, 10, 0xA0);
 				Vibration = 15;
@@ -217,7 +221,7 @@ namespace Weltall::BattlingFightOps
 		}
 
 		/**
-		 * Perfect Works' arena's stuns each tick: the knock-down stun falls only while the stun is 0 (Basic's by 2; Expert's by 1,
+		 * The rebalanced arena's stuns each tick: the knock-down stun falls only while the stun is 0 (Basic's by 2; Expert's by 1,
 		 * 2 then), then the stun, capped at 15 while guarding, 20 otherwise.
 		 */
 		void TickArenaStuns(const FBattlingFight& Fight, FBattlingFighter& Fighter)
@@ -236,7 +240,7 @@ namespace Weltall::BattlingFightOps
 			Fighter.Stun = std::min(Fighter.Stun, Cap) - 1;
 		}
 
-		/** The power of the chain state's move: its strength, by the gear's percentage but in Perfect Works' arena. */
+		/** The power of the chain state's move: its strength, by the gear's percentage but in the rebalanced arena. */
 		int32 AttackPower(const FBattlingFight& Fight, const FBattlingFighter& Fighter)
 		{
 			const int32 Strength = Fighter.Stats->StrengthOfState(Fighter.Chain);
@@ -321,7 +325,7 @@ namespace Weltall::BattlingFightOps
 		{
 			return true;
 		}
-		// Perfect Works' arena takes the excess's 3/64 (/ 21 1/3).
+		// The rebalanced arena takes the excess's 3/64 (/ 21 1/3).
 		const int32 Damage = ArenaRules(Fight) ? (Total - MaximumHeat) * 3 / 64 : (Total - MaximumHeat) / OverheatDivisor;
 		if (Fighter.Hp <= Damage)
 		{
@@ -475,7 +479,7 @@ namespace Weltall::BattlingFightOps
 		}
 		if (Fighter.Heat != 0 && ArenaRules(Fight))
 		{
-			// Perfect Works' arena: 6 moving, 8 standing; 1 more on sand, 1 less in water but for a desert gear.
+			// The rebalanced arena: 6 moving, 8 standing; 1 more on sand, 1 less in water but for a desert gear.
 			const EBattlingGround Ground = Fighter.Ground();
 			const int32 Terrain = Ground == EBattlingGround::Sand ? 1 : (Ground == EBattlingGround::Water && (Fighter.Kind & 4) == 0 ? -1 : 0);
 			const int16 Cooled = static_cast<int16>(Fighter.Heat - Terrain - ((Fighter.Movement & BattlingMovement::Moving) != 0 ? 6 : 8));
@@ -755,7 +759,7 @@ namespace Weltall::BattlingFightOps
 			break;
 		}
 
-		// Perfect Works' arena runs by the gear table's speed scale, not the one the motion speed scales.
+		// The rebalanced arena runs by the gear table's speed scale, not the one the motion speed scales.
 		const int16 RunScale = ArenaRules(Fight) ? Fighter.RunScale : static_cast<int16>(Fighter.SpeedScale);
 		Fighter.GroundSpeed = Fighter.Stick * static_cast<int16>(Fighter.MoveScale) * RunScale >> 16;
 		if ((Fighter.Flags & BattlingFlags::DashInput) == 0)
@@ -800,16 +804,22 @@ namespace Weltall::BattlingFightOps
 		Fighter.EtherHeat = EtherBulletHeat;
 		if (ArenaRules(Fight))
 		{
-			// Perfect Works' arena: each gear's own HP, Ether heat, stick, running speed and dash heat.
+			// The rebalanced arena: each gear's own HP, Ether heat, stick, running speed and dash heat where its row gives
+			// them; a row without them (the discs') keeps the original's, running at its gear's own speed.
 			const FBattlingGearStats& Stats = *Fighter.Stats;
-			Fighter.Acceleration = Stats.ArenaAcceleration;
-			Fighter.Deceleration = Stats.ArenaDeceleration;
-			Fighter.Hp = Stats.ArenaHp;
-			Fighter.DrawnHp = Stats.ArenaHp;
-			Fighter.MaxHp = Stats.ArenaHp;
-			Fighter.EtherHeat = static_cast<int16>(Stats.ArenaEtherHeat * 8);
-			Fighter.RunScale = Stats.Power;
-			Fighter.DashHeat = Stats.ArenaDashHeat;
+			Fighter.RunScale = Fighter.File->SpeedScale;
+			Fighter.DashHeat = DashHeat;
+			if (Stats.HasArenaFields())
+			{
+				Fighter.Acceleration = Stats.ArenaAcceleration;
+				Fighter.Deceleration = Stats.ArenaDeceleration;
+				Fighter.Hp = Stats.ArenaHp;
+				Fighter.DrawnHp = Stats.ArenaHp;
+				Fighter.MaxHp = Stats.ArenaHp;
+				Fighter.EtherHeat = static_cast<int16>(Stats.ArenaEtherHeat * 8);
+				Fighter.RunScale = Stats.Power;
+				Fighter.DashHeat = Stats.ArenaDashHeat;
+			}
 		}
 		Fighter.GaugeFlash = 0xF0;
 		Fighter.Yaw = 0;
@@ -819,7 +829,7 @@ namespace Weltall::BattlingFightOps
 		Fighter.OverheatDamage = 0;
 		Fighter.AlarmTimer = 0;
 		Fighter.HpGauge = 0x7F;
-		// Perfect Works' arena writes the two gauges as one halfword.
+		// The rebalanced arena writes the two gauges as one halfword.
 		Fighter.PreviousHpGauge = ArenaRules(Fight) ? uint8{0} : uint8{0x7F};
 		Fighter.Damage = 0;
 		Fighter.Chain = 0;

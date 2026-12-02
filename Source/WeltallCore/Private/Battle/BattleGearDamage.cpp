@@ -177,9 +177,9 @@ namespace Weltall
 			{
 				const FBattleGearPart& Gear = ActorGear(Context);
 				uint32 Amplifier = Gear.EtherAmplifier;
-				if (Context.bPerfectWorksRebalance)
+				if (Context.Rebalanced())
 				{
-					// Perfect Works' rebalance halves the amplifier for the status, then keeps it at 4 at least.
+					// The rebalance halves the amplifier for the status, then keeps it at 4 at least.
 					Amplifier = std::max<uint32>((Gear.Status & 0x100) != 0 ? Amplifier >> 1 : Amplifier, 4);
 				}
 				else if ((Gear.Status & 0x100) != 0 || Amplifier == 0)
@@ -217,8 +217,8 @@ namespace Weltall
 				{
 					Defense += EtherDefense;
 				}
-				// Perfect Works' rebalance moves the buff to 80h.
-				if (((Gear.Buffs | Gear.PermanentBuffs) & (Context.bPerfectWorksRebalance ? 0x80 : 0x20)) != 0)
+				// The rebalance moves the buff to 80h.
+				if (((Gear.Buffs | Gear.PermanentBuffs) & (Context.Rebalanced() ? 0x80 : 0x20)) != 0)
 				{
 					Defense = Defense + ((Defense & 0xFFFF) >> 1);
 				}
@@ -240,9 +240,9 @@ namespace Weltall
 			uint16 Attack = GearCalcAttack(Context);
 			uint16 Defense = GearCalcDefense(Context);
 			ApplyElement(Context, Attack, Defense, Hit);
-			// Perfect Works' rebalance reads the buffs without their permanent halves and moves the tenths taken off to
+			// The rebalance reads the buffs without their permanent halves and moves the tenths taken off to
 			// 10h and 20h.
-			const bool bRebalance = Context.bPerfectWorksRebalance;
+			const bool bRebalance = Context.Rebalanced();
 			const uint16 GearBuffs = bRebalance ? Gear.Buffs : static_cast<uint16>(Gear.Buffs | Gear.PermanentBuffs);
 			if ((GearBuffs & 8) != 0) Attack = static_cast<uint16>(Attack + Attack / 5);
 			if ((GearBuffs & 2) != 0) Attack = static_cast<uint16>(Attack + Attack / 10);
@@ -349,7 +349,7 @@ namespace Weltall
 			}
 			if (Action.bEtherFailed && bEther && Damage != 0)
 			{
-				// Perfect Works' rebalance: Elly's critical hit doubles it.
+				// The rebalance: Elly's critical hit doubles it.
 				Damage = bRebalance ? Damage * 2 : Damage / 3;
 			}
 			Action.Amounts[Action.TargetSlot] = static_cast<uint32>(std::clamp(Damage, 0, 9999));

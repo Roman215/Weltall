@@ -37,7 +37,6 @@ void AWeltallPlayerController::BeginPlay()
 		Input->AddMappingContext(Pad->Mapping(), 0);
 	}
 	SettingsChanged = Settings->OnSettingsChanged.AddUObject(this, &AWeltallPlayerController::FollowBindings);
-	SetInputMode(FInputModeGameOnly());
 }
 
 void AWeltallPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)

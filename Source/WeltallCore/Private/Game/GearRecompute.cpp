@@ -83,9 +83,9 @@ namespace Weltall
 			constexpr std::size_t EtherDefense = 0x0E;
 			constexpr std::size_t Special = 0x15;
 			constexpr std::size_t SpecialValue = 0x16;
-			/** Perfect Works' rebalance: which of the Deathblow tiers a Deathblow part gives, bits 1, 2 and 4. */
+			/** The rebalance: which of the Deathblow tiers a Deathblow part gives, bits 1, 2 and 4. */
 			constexpr std::size_t DeathblowTiers = 0x17;
-			/** Perfect Works' rebalance's defenses, as words. */
+			/** The rebalance's defenses, as words. */
 			constexpr std::size_t DefenseWord = 0x0C;
 			constexpr std::size_t EtherDefenseWord = 0x0E;
 			constexpr std::size_t DamageReduction = 0x1A;
@@ -150,14 +150,14 @@ namespace Weltall
 			return static_cast<int16>(Penalty) < 0 ? 0 : static_cast<uint8>(Penalty);
 		}
 
-		void ApplySpecial(std::span<uint8> Record, std::span<const uint8> Part, std::span<uint8> Block, std::size_t DeathblowsAt, bool bPerfectWorksRules)
+		void ApplySpecial(std::span<uint8> Record, std::span<const uint8> Part, std::span<uint8> Block, std::size_t DeathblowsAt, bool bRebalancedRules)
 		{
 			const uint16 Value = ReadU16(Part, PartField::SpecialValue);
 			const uint8 ValueByte = Part[PartField::SpecialValue];
 			const uint8 Special = Part[PartField::Special];
-			if (bPerfectWorksRules && Special >= static_cast<uint8>(EPartSpecial::DeathblowTier1) && Special <= static_cast<uint8>(EPartSpecial::DeathblowTier3))
+			if (bRebalancedRules && Special >= static_cast<uint8>(EPartSpecial::DeathblowTier1) && Special <= static_cast<uint8>(EPartSpecial::DeathblowTier3))
 			{
-				// Perfect Works' rebalance: one case for the three, each tier given by a flag of the part, then on into the
+				// The rebalance: one case for the three, each tier given by a flag of the part, then on into the
 				// flags' and the multiplier's cases.
 				for (std::size_t Tier = 0; Tier < DeathblowGrants.size(); ++Tier)
 				{
@@ -343,11 +343,11 @@ namespace Weltall
 		const uint16 Cleared = Copy == EGearPartsCopy::Menu ? GrantedDeathblows : ShopClearedDeathblows;
 		WriteU16(Block, DeathblowsAt, static_cast<uint16>(ReadU16(Block, DeathblowsAt) & ~Cleared));
 
-		const bool bPerfectWorksRules = Tables.UsesPerfectWorksRules();
+		const bool bRebalancedRules = Tables.UsesRebalancedRules();
 		for (const std::span<const uint8> Part : Parts)
 		{
-			AddU16(Record, GearField::PartsDefense, bPerfectWorksRules ? ReadU16(Part, PartField::DefenseWord) : Part[PartField::Defense]);
-			AddU16(Record, GearField::PartsEtherDefense, bPerfectWorksRules ? ReadU16(Part, PartField::EtherDefenseWord) : Part[PartField::EtherDefense]);
+			AddU16(Record, GearField::PartsDefense, bRebalancedRules ? ReadU16(Part, PartField::DefenseWord) : Part[PartField::Defense]);
+			AddU16(Record, GearField::PartsEtherDefense, bRebalancedRules ? ReadU16(Part, PartField::EtherDefenseWord) : Part[PartField::EtherDefense]);
 			AddU16(Record, GearField::PartsWeight, ReadU16(Part, PartField::Weight));
 			for (const FByteField Field : PartField::SummedBytes)
 			{
@@ -356,7 +356,7 @@ namespace Weltall
 					Record[Field.To] += Part[Field.From];
 				}
 			}
-			ApplySpecial(Record, Part, Block, DeathblowsAt, bPerfectWorksRules);
+			ApplySpecial(Record, Part, Block, DeathblowsAt, bRebalancedRules);
 		}
 
 		Record[GearField::OverweightPenalty] = OverweightPenalty(Record);

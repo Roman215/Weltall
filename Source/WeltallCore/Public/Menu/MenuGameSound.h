@@ -18,6 +18,7 @@ namespace Weltall
 		WELTALLCORE_API FMenuGameSound(FGameSoundSystem& InSound, const FSoundEffectFile& InEffects);
 
 		WELTALLCORE_API void PlaySystemEffect(uint8 Effect) override;
+		WELTALLCORE_API void PlayEffect(uint8 Effect) override;
 		WELTALLCORE_API void Pause() override;
 		WELTALLCORE_API void Resume() override;
 		WELTALLCORE_API int32 OutputMode() const override;

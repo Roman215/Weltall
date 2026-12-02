@@ -485,8 +485,9 @@ FVector4f FieldScreenPlacement(FIntPoint Size)
 uint8 FieldSceneSampleCount(EFieldAntiAliasing AntiAliasing, FStringView AndroidAdapterName)
 {
 	// Android Vulkan reports the adapter name with this suffix and does not set GRHIDeviceId.
-	const bool bAdreno610 = AndroidAdapterName.Equals(TEXT("Adreno (TM) 610 Vulkan"), ESearchCase::IgnoreCase);
-	return AntiAliasing == EFieldAntiAliasing::Msaa && !bAdreno610 ? MsaaSamples : 1;
+	const bool bAvoidMsaa = AndroidAdapterName.Equals(TEXT("Adreno (TM) 610 Vulkan"), ESearchCase::IgnoreCase)
+		|| AndroidAdapterName.Equals(TEXT("Adreno (TM) 650 Vulkan"), ESearchCase::IgnoreCase);
+	return AntiAliasing == EFieldAntiAliasing::Msaa && !bAvoidMsaa ? MsaaSamples : 1;
 }
 
 void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const FFieldSceneDraw& Draw,

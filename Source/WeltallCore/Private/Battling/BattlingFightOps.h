@@ -19,15 +19,15 @@ namespace Weltall::BattlingFightOps
 		return Fight.Settings.Mode == EBattlingMode::Practice || Fight.Settings.Mode == EBattlingMode::Demonstration;
 	}
 
-	/** The fight plays by Perfect Works Build's arena's rules, Basic's or Expert's. */
+	/** The fight plays by the rebalanced arena's rules, Basic's or Expert's. */
 	inline bool ArenaRules(const FBattlingFight& Fight)
 	{
-		return Fight.Settings.Rules != EBattlingRules::Original;
+		return Fight.Settings.Rules != EArenaRules::Original;
 	}
 
 	inline bool ExpertRules(const FBattlingFight& Fight)
 	{
-		return Fight.Settings.Rules == EBattlingRules::PerfectWorksExpert;
+		return Fight.Settings.Rules == EArenaRules::Expert;
 	}
 
 	// The command queue.

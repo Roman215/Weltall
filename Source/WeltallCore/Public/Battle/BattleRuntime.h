@@ -45,10 +45,10 @@ namespace Weltall
 		FBattleEventOptions EventOptions;
 		/** The fixes of the battle rules' broken effects in use. */
 		FBattleRuleOptions RuleOptions;
-		/** Perfect Works Build's rebalance in play: its rules of battle in place of the original's. */
-		bool bPerfectWorksRebalance = false;
-		/** The player's changes to the balance: how much experience and gold the battle gives. */
+		/** The player's changes to the balance: how much experience and gold the battle gives, and its rules. */
 		FGameBalance Balance;
+		/** Weltall's two gear records' attack multiplier in the new game's state (FBattleContext::NewGameWeltallMultipliers). */
+		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
 		/** The player's auto-advancing text, which the battle events' messages follow. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
 	};

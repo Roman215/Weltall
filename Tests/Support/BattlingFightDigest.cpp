@@ -63,7 +63,7 @@ namespace Weltall::Testing
 			return Value < 0 ? static_cast<uint8>(0xFF) : static_cast<uint8>(Value);
 		}
 
-		void Fighter(FBytes& B, const FBattlingFighter& F, EBattlingRules Rules)
+		void Fighter(FBytes& B, const FBattlingFighter& F, EArenaRules Rules)
 		{
 			B.Point(F.Position);
 			B.Point(F.Velocity);
@@ -113,7 +113,7 @@ namespace Weltall::Testing
 				B.I32(V.Id);
 				B.U8(Index8(V.MoveState));
 			}
-			if (Rules != EBattlingRules::Original)
+			if (Rules != EArenaRules::Original)
 			{
 				B.I16(F.RunScale);
 				B.I32(F.DashHeat);

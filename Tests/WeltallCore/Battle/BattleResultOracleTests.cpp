@@ -187,6 +187,10 @@ TEST_CASE("The player's balance multiplies the battle's EXP and gold, the gold s
 	CHECK(Half.Exp == 13);
 	CHECK(Half.Gold == 151);
 	CHECK(Half.Purse == 201);
+	const FRewards Low = Rewards({ERewardRate::None, ERewardRate::Half}, 50);
+	CHECK(Low.Exp == 0);
+	CHECK(Low.Gold == 50);
+	CHECK(Low.Purse == 100);
 	const FRewards Gold = Rewards({ERewardRate::Original, ERewardRate::Quadruple}, 50);
 	CHECK(Gold.Exp == 9);
 	CHECK(Gold.Gold == 404);
@@ -196,4 +200,44 @@ TEST_CASE("The player's balance multiplies the battle's EXP and gold, the gold s
 	CHECK(Full.Exp == 27);
 	CHECK(Full.Gold == 303);
 	CHECK(Full.Purse == 9999999);
+}
+
+TEST_CASE("Without Deathblow levels, practice alone teaches the next Deathblow, up to the list's unused entries", "[Battle][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const auto Executable = ReadBootExecutable(*Disc);
+	REQUIRE(Executable);
+	const auto Index = FGameFileIndex::Read(*Executable);
+	REQUIRE(Index);
+	const auto Growth = FBattleGrowthTable::Load(Disc->Image(), *Index);
+	REQUIRE(Growth);
+	constexpr std::size_t FeiLevels = 0x100;
+	constexpr std::size_t FeiRecord = 0x26C;
+	constexpr std::size_t FeiDeathblows = 0x16C0;
+	// Fei at level 1 with every counter full and his first Deathblows learned up to Learned; the next one needs a higher level.
+	const auto LearnedAfter = [&](bool bLevels, uint16 Learned)
+	{
+		FGameState State;
+		FPsxRandom Random(1);
+		auto Context = std::make_unique<FBattleContext>();
+		Context->GameState = &State;
+		Context->Random = &Random;
+		Context->Balance.bDeathblowLevels = bLevels;
+		Context->PartyCharacters = {0, 0xFF, 0xFF};
+		Context->InBattle[0] = true;
+		Context->Combatants[0].Character = 0;
+		Context->Combatants[0].DeathblowCounters.fill(0xFFFF);
+		const std::span<uint8> Block = State.Block();
+		Block[FeiRecord + 0x62] = 1;
+		LittleEndian::WriteU16(Block, FeiDeathblows, Learned);
+		GiveBattleRewards(*Context, *Growth);
+		REQUIRE(Context->Fault == EBattleFault::None);
+		return LittleEndian::ReadU16(Block, FeiDeathblows);
+	};
+	REQUIRE(Growth->Bytes()[FeiLevels + 3] > 1);
+	REQUIRE(Growth->Bytes()[FeiLevels + 3] != 0xFF);
+	CHECK(LearnedAfter(true, 0xE000) == 0xE000);
+	CHECK(LearnedAfter(false, 0xE000) == 0xF000);
+	// One Deathblow a battle, as with levels.
+	CHECK(LearnedAfter(false, 0) == 0x8000);
 }

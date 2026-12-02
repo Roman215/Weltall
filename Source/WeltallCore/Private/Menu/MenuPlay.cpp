@@ -1,5 +1,6 @@
 #include "Menu/MenuPlay.h"
 
+#include "Game/PlayerSettings.h"
 #include "Media/PsxExecutable.h"
 
 #include <utility>
@@ -31,6 +32,7 @@ namespace Weltall
 		{
 			return Resources.Error();
 		}
+		Resources->SetRebalancedRules(Settings != nullptr && Settings->Settings().Balance.BattleRules == EBattleRules::Rebalanced);
 		TResult<FGameState> Game = LoadNewGameState(Image, *Index, Text->NameTables);
 		if (!Game)
 		{

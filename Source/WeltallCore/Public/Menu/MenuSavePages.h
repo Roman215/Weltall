@@ -3,6 +3,7 @@
 #include "Foundation/Types.h"
 #include "Game/OriginalSave.h"
 #include "Menu/MenuDeviceFiles.h"
+#include "Menu/MenuDiscFolder.h"
 #include "Menu/MenuFileBrowser.h"
 #include "Menu/MenuSettingsPages.h"
 
@@ -35,15 +36,19 @@ namespace Weltall
 	 * card image saved where the player chooses, and the device's rows follow: disc images added, every save backed up
 	 * to one file and restored from one (a second Confirm first), and the log saved. A transfer's progress, then its
 	 * end, is told on its row while the page is open.
+	 *
+	 * On a computer with a folder dialog the page also chooses the disc folder, the game's second place for disc images.
 	 */
 	class FMenuSavePages
 	{
 	public:
 		/**
 		 * Browsing starts in the folder last imported from, else in the user's home. Files: the device's file picker, none
-		 * where the game browses the computer's folders itself. All must outlive the pages.
+		 * where the game browses the computer's folders itself. DiscFolder: the computer's folder dialog, none for no Disc
+		 * folder row (it has one only where Files is none). All must outlive the pages.
 		 */
-		WELTALLCORE_API FMenuSavePages(FSaveStore& InSaves, const FMenuResources& InResources, IMenuDeviceFiles* InFiles = nullptr);
+		WELTALLCORE_API FMenuSavePages(FSaveStore& InSaves, const FMenuResources& InResources, IMenuDeviceFiles* InFiles = nullptr,
+			IMenuDiscFolder* InDiscFolder = nullptr);
 
 		ESavesPage Page() const { return Shown; }
 		/** Counts the pages and folders shown: a new one shows its rows from the top. */
@@ -59,7 +64,10 @@ namespace Weltall
 		WELTALLCORE_API bool Back();
 		/** The cursor left its row: what the last action told is gone, and a replacement asked about is not done. */
 		WELTALLCORE_API void CursorMoved();
-		/** Follows the device's transfer: true when the rows changed, the page shown too where a file to import came in. */
+		/**
+		 * Follows the device's transfer and the disc folder's dialog: true when the rows changed, the page shown too where
+		 * a file to import came in.
+		 */
 		WELTALLCORE_API bool Refresh();
 
 	private:
@@ -77,10 +85,16 @@ namespace Weltall
 		std::string ReplacedNumbers(int32 Store) const;
 		bool HoldsSave(int32 Store, const FOriginalSave& Save) const;
 		void Tell(int32 Row, std::array<std::string, 3> Lines);
+		bool HasDiscFolderRow() const { return DiscFolder != nullptr && Files == nullptr; }
+		FSettingsRow DiscFolderRow() const;
 
 		FSaveStore& Saves;
 		const FMenuResources& Resources;
 		IMenuDeviceFiles* Files = nullptr;
+		IMenuDiscFolder* DiscFolder = nullptr;
+		/** The disc folder and its dialog's state as the rows last showed them. */
+		std::string ShownDiscFolder;
+		bool bShownChoosing = false;
 		/** The transfer the page started or saw run, whose end it tells; the status's revision last followed. */
 		std::optional<EDeviceTransfer> Followed;
 		uint64 SeenRevision = 0;

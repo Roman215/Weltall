@@ -62,11 +62,11 @@ namespace Weltall
 		}
 
 		/**
-		 * Perfect Works' rebalance's formula 2: the command's power added to x/20, which it takes as the high word of
+		 * The rebalance's formula 2: the command's power added to x/20, which it takes as the high word of
 		 * x × 66670000h, then an eighth of that. A physical command with its ether flag takes the actor's ether for its
 		 * weapons.
 		 */
-		uint16 PerfectWorksFormula2(const FBattleCommand& Command, const FBattleCombatant& Actor, uint32 Weapon, uint32 Base, uint32 Ether)
+		uint16 RebalancedFormula2(const FBattleCommand& Command, const FBattleCombatant& Actor, uint32 Weapon, uint32 Base, uint32 Ether)
 		{
 			constexpr uint32 Twentieth = 0x66670000;
 			uint32 Product = 0;
@@ -76,7 +76,7 @@ namespace Weltall
 			}
 			else
 			{
-				const uint32 Powered = (Command.Flags & BattleCommandFlags::PerfectWorksEtherPowered) != 0 ? Actor.Ether : Weapon & 0xFFFF;
+				const uint32 Powered = (Command.Flags & BattleCommandFlags::RebalancedEtherPowered) != 0 ? Actor.Ether : Weapon & 0xFFFF;
 				Product = (Powered + (Base & 0xFFFF)) * Command.Power;
 			}
 			return static_cast<uint16>((ProductHigh(Product, Twentieth) + Command.Power) >> 3);
@@ -252,9 +252,9 @@ namespace Weltall
 				{
 					Weapon = static_cast<uint32>(static_cast<int32>(Weapon * 6) / 10);
 				}
-				if (Context.bPerfectWorksRebalance)
+				if (Context.Rebalanced())
 				{
-					Attack = PerfectWorksFormula2(Command, Actor, Weapon, Base, Ether);
+					Attack = RebalancedFormula2(Command, Actor, Weapon, Base, Ether);
 				}
 				else if (!bEther)
 				{
@@ -325,16 +325,16 @@ namespace Weltall
 			{
 				const FBattleGearPart& Gear = TargetGear(Context);
 				Armor = Gear.Defense;
-				// Perfect Works' rebalance halves a gear's armor for its buff 2000h.
-				if (Context.bPerfectWorksRebalance && ((Gear.Buffs | Gear.PermanentBuffs) & 0x2000) != 0)
+				// The rebalance halves a gear's armor for its buff 2000h.
+				if (Context.Rebalanced() && ((Gear.Buffs | Gear.PermanentBuffs) & 0x2000) != 0)
 				{
 					Armor -= Armor >> 1;
 				}
 			}
 			uint32 EtherDefense = Target.EtherDefense;
-			if (Context.bPerfectWorksRebalance)
+			if (Context.Rebalanced())
 			{
-				// Perfect Works' rebalance scales a defense by quarters: two more for Def UP (Eth Def UP), two fewer for its
+				// The rebalance scales a defense by quarters: two more for Def UP (Eth Def UP), two fewer for its
 				// status 40h (the mental word's 200h, which its Deathblows give).
 				if (bEther)
 				{
@@ -468,9 +468,9 @@ namespace Weltall
 					Block();
 				}
 			}
-			// Perfect Works' rebalance adds weak points without a block, in the word's 10h (fire), 20h (water), 40h (wind)
+			// The rebalance adds weak points without a block, in the word's 10h (fire), 20h (water), 40h (wind)
 			// and 80h (earth).
-			const uint32 WeakPoints = Context.bPerfectWorksRebalance ? Guard | ((GuardWord & 0xF0) >> 4) : Guard;
+			const uint32 WeakPoints = Context.Rebalanced() ? Guard | ((GuardWord & 0xF0) >> 4) : Guard;
 			uint32 Opposite = 0;
 			switch (Element)
 			{
@@ -489,9 +489,9 @@ namespace Weltall
 				Scale = 1;
 			}
 			Attack = static_cast<uint16>(static_cast<int32>(Attack) * static_cast<int8>(Scale) / 10);
-			// Perfect Works' rebalance scales an element's defense by tenths too: up for the target's ether buff 800h (a
+			// The rebalance scales an element's defense by tenths too: up for the target's ether buff 800h (a
 			// gear's buff 100h), down for 400h (a gear's 4000h).
-			if (Context.bPerfectWorksRebalance && Element != 0)
+			if (Context.Rebalanced() && Element != 0)
 			{
 				const bool bGear = InGear(Context, Context.Action.TargetSlot);
 				const uint16 Buffs = bGear ? TargetGear(Context).Buffs : Target.EtherBuffs;
@@ -529,8 +529,8 @@ namespace Weltall
 				Power = static_cast<uint16>(Power + Pinches * (Power >> 1));
 			}
 			const FBattleCombatant& Actor = BattleRules::Actor(Context);
-			// Perfect Works' rebalance: 25 and 100 for the original's 10 and 60.
-			const bool bRebalance = Context.bPerfectWorksRebalance;
+			// The rebalance: 25 and 100 for the original's 10 and 60.
+			const bool bRebalance = Context.Rebalanced();
 			const int32 Chance = (Actor.EquipmentFlags & 0x200) != 0 ? (bRebalance ? 100 : 60) : (bRebalance ? 25 : 10);
 			const uint32 Scale = (Actor.EquipmentFlags & 0x400) != 0 ? 4 : 3;
 			if (Percent(Context) < Chance)
@@ -543,9 +543,9 @@ namespace Weltall
 		{
 			const FBattleCombatant& Actor = BattleRules::Actor(Context);
 			const int32 Chance = static_cast<int32>(Actor.Ether) + BattleRules::Command(Context).EtherBonus;
-			// Perfect Works' rebalance turns the failure into a critical hit that her ether makes likelier.
+			// The rebalance turns the failure into a critical hit that her ether makes likelier.
 			const int32 Roll = Percent(Context);
-			if (Context.bPerfectWorksRebalance ? Roll < Chance : Chance <= Roll)
+			if (Context.Rebalanced() ? Roll < Chance : Chance <= Roll)
 			{
 				Context.Action.Message = 0x38;
 				Context.Action.bEtherFailed = true;
@@ -574,8 +574,8 @@ namespace Weltall
 			if ((ActorEther & 4) != 0) Attack = static_cast<uint16>(Attack - Attack / 5);
 			if ((ActorEther & 1) != 0) Attack = static_cast<uint16>(Attack - Attack / 10);
 			const uint16 TargetEther = Target.EtherBuffs | Target.PermanentEtherBuffs;
-			// Perfect Works' rebalance moves the tenths of the target's to 200h and 100h.
-			const bool bRebalance = Context.bPerfectWorksRebalance;
+			// The rebalance moves the tenths of the target's to 200h and 100h.
+			const bool bRebalance = Context.Rebalanced();
 			if ((TargetEther & 4) != 0) Defense = static_cast<uint16>(Defense + Defense / 5);
 			if ((TargetEther & (bRebalance ? 0x200 : 1)) != 0) Defense = static_cast<uint16>(Defense + Defense / 10);
 			if ((TargetEther & 8) != 0) Defense = static_cast<uint16>(Defense - Defense / 5);
@@ -602,7 +602,7 @@ namespace Weltall
 			{
 				Target.Mental |= 0x80;
 			}
-			// Perfect Works' rebalance adds the mental words' 4000h and 8000h.
+			// The rebalance adds the mental words' 4000h and 8000h.
 			if ((Target.Mental & (bRebalance ? 0x4040 : 0x40)) != 0)
 			{
 				Defense = static_cast<uint16>(Defense - (Defense >> 2));
@@ -618,7 +618,7 @@ namespace Weltall
 				// Its Pierce leaves the defense out unless the actor's permanent elements have bit 1; either gives power
 				// 20, and a Deathblow keeps its own.
 				const bool bKeepsDefense = (Actor.PermanentElements & 1) != 0;
-				const bool bPierce = (Command.Flags & BattleCommandFlags::PerfectWorksPierce) != 0;
+				const bool bPierce = (Command.Flags & BattleCommandFlags::RebalancedPierce) != 0;
 				if (bPierce && !bKeepsDefense)
 				{
 					Defense = 0;
@@ -690,7 +690,7 @@ namespace Weltall
 			}
 			if (Action.bEtherFailed && bEther && Damage != 0)
 			{
-				// Perfect Works' rebalance: Elly's critical hit doubles it.
+				// The rebalance: Elly's critical hit doubles it.
 				Damage = bRebalance ? Damage * 2 : Damage / 3;
 			}
 			Action.Amounts[Action.TargetSlot] = static_cast<uint32>(std::clamp(Damage, 0, 9999));

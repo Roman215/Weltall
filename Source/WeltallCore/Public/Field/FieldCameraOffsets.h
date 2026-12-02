@@ -30,6 +30,8 @@ namespace Weltall
 		 * and rests wherever it comes within a few units.
 		 */
 		bool bSteadyFollow = false;
+		/** Use the game's field framing, including its follow distance and scripted shots. */
+		bool bOriginalView = false;
 
 		/** The player's framing until they change it, and what the view's reset returns to. */
 		static constexpr FFieldCameraOffsets Defaults() { return {DefaultZoom, 0.0f, 0.0f, true, true}; }

@@ -294,7 +294,7 @@ TEST_CASE("A queue write's third byte keeps the battle camera under Perfect Work
 	{
 		FAiBattle Battle({W(0x80), W(0x01, 0, 1, Third), W(0x80), End, Stop});
 		Battle.Context->RuleOptions = Options;
-		Battle.Context->bPerfectWorksRebalance = true;
+		Battle.Context->Balance.BattleRules = EBattleRules::Rebalanced;
 		RunBattleTurnScript(*Battle.Context, 3);
 		REQUIRE(Battle.Context->Fault == EBattleFault::None);
 		return Battle.Context->KeepCamera;

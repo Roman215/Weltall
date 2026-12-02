@@ -3,17 +3,13 @@
 #include "Game/SaveLoad.h"
 #include "Game/SaveStore.h"
 #include "Game/SaveWrite.h"
+#include "Menu/MenuCardAccess.h"
 #include "Menu/MenuMain.h"
 #include "Story/StoryWayBack.h"
 #include "Text/MesFont.h"
 
 namespace Weltall
 {
-	// The original's File screen on two memory cards, without what it does only because a card is slow:
-	// the messages over the card's work ("Checking Memory Cards.", "Loading", "Saving", "Copying",
-	// "Deleting"), the access bar, and the frames spent reading, writing and waiting for the card; where the
-	// original's lists are read in those frames, they are read at once.
-
 	namespace
 	{
 		constexpr int32 FileLabelCount = 6;
@@ -314,6 +310,47 @@ namespace Weltall
 		co_return bGoesOn;
 	}
 
+	TMenuTask<> FMenuMain::ShowCardAccess(bool bLoading)
+	{
+		const ECardAnimation Animation = Services.Settings != nullptr ? Services.Settings->Settings().CardAnimation : ECardAnimation::Off;
+		const FCardAccessTiming Timing = CardAccessTiming(Animation, bLoading);
+		if (Timing.Pieces.empty())
+		{
+			co_return;
+		}
+		constexpr uint8 Loading = 59;
+		constexpr uint8 Saving = 50;
+		co_await ShowMessage(bLoading ? Loading : Saving);
+		for (int32 Waited = 0; Waited < Timing.Before; ++Waited)
+		{
+			co_await Frame();
+		}
+		Files.AccessFrame.clear();
+		Files.AccessLabel.clear();
+		Resources.Sheet().Draw(0x160, 160, 100, 0x1000, Files.AccessFrame);
+		Resources.Sheet().Draw(0x161, 160, 100, 0x1000, Files.AccessLabel);
+		if (Services.Sound != nullptr)
+		{
+			for (const uint8 Effect : std::array<uint8, 3>{0xE0, 0xE1, 0x8F})
+			{
+				Services.Sound->PlayEffect(Effect);
+			}
+		}
+		// A block is read in 32 pieces; a write has already sent its header. Each piece is drawn, then the card waited for.
+		const int32 Pieces = static_cast<int32>(Timing.Pieces.size());
+		for (int32 Piece = 0; Piece < Pieces; ++Piece)
+		{
+			Files.AccessWidth = Piece * 8;
+			for (int32 Held = 0; Held < Timing.Pieces[static_cast<std::size_t>(Piece)]; ++Held)
+			{
+				co_await Frame();
+			}
+		}
+		Files.AccessWidth = bLoading ? 256 : Pieces * 8;
+		co_await CloseMessage();
+		Files.AccessWidth = 256;
+	}
+
 	TMenuTask<bool> FMenuMain::FileLoad()
 	{
 		bool bLoaded = true;
@@ -361,6 +398,7 @@ namespace Weltall
 					bSoundOn = false;
 					Flags[MenuFlag::TargetPointers] = 0;
 					Flags[MenuFlag::FileDetails] = 0;
+					co_await ShowCardAccess(true);
 					if (!LoadStoreSave(Files.Files[Files.Cells[static_cast<std::size_t>(CursorCell())]].Data))
 					{
 						co_await Ask(Text::CannotRead, NoSecondText, false);
@@ -375,6 +413,7 @@ namespace Weltall
 						bSoundOn = false;
 						co_await Ask(Text::Finished, NoSecondText, false);
 					}
+					Files.AccessWidth = -1;
 					Files.ListTaken = {false, false};
 					Files.Scanned = {Free, Free};
 				}
@@ -455,6 +494,7 @@ namespace Weltall
 					const FWayBackPoint* WayBack = Services.WayBack != nullptr ? Services.WayBack->For(*Services.Game) : nullptr;
 					const FOriginalSave Save = WriteOriginalSave(*Services.Game, Slot, Disc, *Services.Text.Tables, Services.Text.Font->LeadByte(), WayBack);
 					const bool bSaved = Services.Saves != nullptr && !Services.Saves->Write(StoreSlot(Card, Slot), Save);
+					co_await ShowCardAccess(false);
 					if (bSaved)
 					{
 						bFileSaved = true;
@@ -463,6 +503,7 @@ namespace Weltall
 						bSoundOn = false;
 					}
 					co_await Ask(bSaved ? Text::Finished : Text::SaveFailed, NoSecondText, false);
+					Files.AccessWidth = -1;
 					Files.Listing = ListsAsked;
 					Files.ListTaken = {false, false};
 				}

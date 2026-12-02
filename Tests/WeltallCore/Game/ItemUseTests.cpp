@@ -26,7 +26,7 @@ namespace
 		return Bytes;
 	}
 
-	std::string ItemUseDigest(bool bPerfectWorksRules)
+	std::string ItemUseDigest(bool bRebalancedRules)
 	{
 		constexpr std::size_t Items = 256;
 		Testing::FXorShift32 Random(0x17E3A991);
@@ -39,7 +39,7 @@ namespace
 			std::copy(Block.begin(), Block.end(), State.Block().begin());
 			const int32 Character = static_cast<int32>(Random.Next() % 11);
 			const std::size_t Item = Random.Next() % Items;
-			const bool bApplied = ApplyItemInMenu(State, Character, std::span(Table).subspan(Item * ItemRecord::Size, ItemRecord::Size), bPerfectWorksRules);
+			const bool bApplied = ApplyItemInMenu(State, Character, std::span(Table).subspan(Item * ItemRecord::Size, ItemRecord::Size), bRebalancedRules);
 			Digest.Update(State.Block());
 			const uint8 Applied = bApplied ? 1 : 0;
 			Digest.Update(std::span(&Applied, 1));

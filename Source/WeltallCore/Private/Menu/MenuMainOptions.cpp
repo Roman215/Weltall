@@ -282,7 +282,7 @@ namespace Weltall
 		OptionsState.Context = {Services.Settings->DisplayModes(), Services.Settings->SoundSources(), Services.Settings->DeviceFiles() != nullptr};
 		if (Services.Saves != nullptr)
 		{
-			OptionsState.SavePages = std::make_unique<FMenuSavePages>(*Services.Saves, Resources, Services.Settings->DeviceFiles());
+			OptionsState.SavePages = std::make_unique<FMenuSavePages>(*Services.Saves, Resources, Services.Settings->DeviceFiles(), Services.Settings->DiscFolder());
 		}
 		if (Services.Keys != nullptr)
 		{

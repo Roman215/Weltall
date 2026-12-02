@@ -400,7 +400,12 @@ namespace Weltall
 		GameView.View = Context.Camera.View;
 		GameView.Eye = Whole(Context.Camera.Eye);
 		GameView.Target = Whole(Context.Camera.Target);
-		const FFieldPresentedView& Shown = Player != nullptr ? Player->Present(Context, Runtime.LastFrame() == EFieldFrame::Tick, bNewMap) : GameView;
+		if (!bCutsceneWatched && Kind == EFieldFrame::Tick && !bNewMap)
+		{
+			// A shot can consist entirely of scenery.
+			CutsceneWatch.Watch(Context);
+		}
+		const FFieldPresentedView& Shown = Player != nullptr ? Player->Present(Context, Kind == EFieldFrame::Tick, bNewMap, CutsceneWatch.InCutscene()) : GameView;
 		Frame.View = Shown.View;
 		Frame.ShownOffsets = Shown.Offsets;
 		Frame.UnroundedView = Shown.Unrounded;

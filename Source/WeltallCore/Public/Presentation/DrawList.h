@@ -61,10 +61,6 @@ namespace Weltall
 		float V = 0.0f;
 	};
 
-	/**
-	 * One primitive the GPU draws: a triangle, or a four-point polygon drawn as the triangles
-	 * (0, 1, 2) and (1, 2, 3), with its corners in the order the game gives them.
-	 */
 	/** The texels of its page a primitive may show: the first and the last along u and along v. */
 	struct FDrawTexels
 	{
@@ -76,6 +72,10 @@ namespace Weltall
 		bool operator==(const FDrawTexels&) const = default;
 	};
 
+	/**
+	 * One primitive the GPU draws: a triangle, or a four-point polygon drawn as the triangles
+	 * (0, 1, 2) and (1, 2, 3), with its corners in the order the game gives them.
+	 */
 	struct FDrawPrimitive
 	{
 		std::array<FDrawVertex, 4> Corners{};

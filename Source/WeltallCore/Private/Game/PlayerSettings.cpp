@@ -222,6 +222,7 @@ namespace Weltall
 		template <typename TSettings, typename TVisitor>
 		void VisitSettings(TSettings& Settings, TVisitor& Visitor, FBoundKeys& Bindings)
 		{
+			Visitor.Name("discs.folder", Settings.DiscFolder);
 			auto& Fixes = Settings.Fixes;
 			Visitor.Flag("fix.recover_party_hp_heals_hp", Fixes.Field.bRecoverPartyHpGivesHp);
 			Visitor.Flag("fix.zero_frame_fades_snap", Fixes.Field.bZeroFrameFadeSnaps);
@@ -342,15 +343,19 @@ namespace Weltall
 			Visitor.Flag("assets.packs.models_and_effects", Settings.PackKinds.bModelsAndEffects);
 
 			Visitor.Flag("game.chapter_cards", Settings.bChapterCards);
+			Visitor.Choice("game.card_animation", Settings.CardAnimation, {"off", "original", "1s", "2s", "3s"});
 			Visitor.Choice("game.text_speed", Settings.TextSpeed, {"original", "double", "quadruple", "instant"});
 			Visitor.Choice("game.auto_advance", Settings.AutoAdvance, {"off", "slow", "normal", "fast"});
 			Visitor.Choice("game.battle_speed", Settings.BattleSpeed, {"normal", "2x", "4x"});
 
 			auto& Balance = Settings.Balance;
-			Visitor.Choice("balance.experience", Balance.Experience, {"original", "1.5x", "2x", "3x", "4x"});
-			Visitor.Choice("balance.gold", Balance.Gold, {"original", "1.5x", "2x", "3x", "4x"});
+			Visitor.Choice("balance.experience", Balance.Experience, {"0x", "0.25x", "0.5x", "0.75x", "original", "1.5x", "2x", "3x", "4x"});
+			Visitor.Choice("balance.gold", Balance.Gold, {"0x", "0.25x", "0.5x", "0.75x", "original", "1.5x", "2x", "3x", "4x"});
 			Visitor.Choice("balance.encounters", Balance.Encounters, {"none", "quarter", "half", "original", "double"});
 			Visitor.Flag("balance.exploration_fast_forward", Balance.bExplorationFastForward);
+			Visitor.Flag("balance.deathblow_levels", Balance.bDeathblowLevels);
+			Visitor.Choice("balance.battle_rules", Balance.BattleRules, {"original", "rebalanced"});
+			Visitor.Choice("balance.arena_rules", Balance.ArenaRules, {"original", "basic", "expert"});
 			Visitor.Flag("game.party_change_anywhere", Settings.bPartyChangeAnywhere);
 
 			auto& PerfectWorks = Settings.PerfectWorks;
@@ -380,6 +385,7 @@ namespace Weltall
 			Visitor.Number("camera.turn", Camera.Turn, -180.0f, 180.0f);
 			Visitor.Flag("camera.yields_to_scenes", Camera.bYieldsToScenes);
 			Visitor.Flag("camera.steady_follow", Camera.bSteadyFollow);
+			Visitor.Flag("camera.original_view", Camera.bOriginalView);
 			auto& WorldMapCamera = Settings.WorldMapCamera;
 			Visitor.Number("camera.world_map_zoom", WorldMapCamera.Zoom, FWorldMapCameraOffsets::MinZoom, FWorldMapCameraOffsets::MaxZoom);
 			Visitor.Number("camera.world_map_tilt", WorldMapCamera.Tilt, FWorldMapCameraOffsets::MinTilt, FWorldMapCameraOffsets::MaxTilt);
@@ -441,6 +447,13 @@ namespace Weltall
 		if (!bStoppedAtDoors)
 		{
 			Settings.Controls.DoorPause = NoDoorPause;
+		}
+		// The earlier On/Off row: On was the original's gauge.
+		bool bCardAnimation = false;
+		Reader.Flag("game.card_animation", bCardAnimation);
+		if (bCardAnimation)
+		{
+			Settings.CardAnimation = ECardAnimation::Original;
 		}
 		VisitSettings(Settings, Reader, Bindings);
 		// The actions the text names take their keys after the defaults, a key named twice going to the

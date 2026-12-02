@@ -140,7 +140,7 @@ namespace Weltall
 		Menus.Current = EMenu::None;
 		OpenMenu(Menus, EMenu::Top);
 		Menus.Cursor(EMenu::Top) = 0;
-		// Perfect Works' arena keeps bonus battling's cursor where it was left.
+		// The rebalanced arena keeps bonus battling's cursor where it was left.
 		if (!ArenaRules(*this))
 		{
 			Menus.Cursor(EMenu::Bonus) = 0;
@@ -319,8 +319,8 @@ namespace Weltall
 			{
 				return;
 			}
-			// The cursor skips the other side's gear unless L2 is held, but steps once only when both stood on one. Perfect Works'
-			// arena never skips it.
+			// The cursor skips the other side's gear unless L2 is held, but steps once only when both stood on one. The
+			// rebalanced arena never skips it.
 			int32& Cursor = Gears.Cursors[static_cast<std::size_t>(Side)];
 			const int32& Other = Gears.Cursors[static_cast<std::size_t>(1 - Side)];
 			const bool bSkips = Cursor != Other && !ArenaRules(Fight);

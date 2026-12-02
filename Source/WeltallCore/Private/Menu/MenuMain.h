@@ -87,8 +87,8 @@ namespace Weltall
 		void AddGoldAndTime();
 		/** A play time's seven digits as the menu draws them: hours (three), minutes, seconds. */
 		static std::array<uint32, 7> SplitPlayTime(uint32 Time);
-		/** Perfect Works Build's rebalance is in play: its menu's rules for items and shown stats. */
-		bool UsesPerfectWorksRules() const;
+		/** The rebalanced rules are in play (EBattleRules): their menu's rules for items, parts and shown stats. */
+		bool UsesRebalancedRules() const;
 
 		// Arranging the party on its panels (MenuMainOrder.cpp), the port's: Right from the arc, a member picked, then another
 		// to swap with; Triangle puts the story's order back; Square switches the look of the member under the cursor.
@@ -163,6 +163,7 @@ namespace Weltall
 		void KeepAmmunition(int32 Slot, bool bGear, std::size_t At, uint8 New, uint8 Old);
 		int32 BuildEquipList(int32 Slot, int32 Top, int32 Which, int32 Page, bool bGear);
 		void DrawEquipSlots(int32 Page);
+		void DrawEquippedAmmunition(int32 Slot, int32 Page, bool bGear, bool bSaved);
 		void DrawEquipDescription(int32 Which, int32 Row, int32 Top, int32 Page, bool bGear, bool bWorn, int32 Slot);
 		void PlaceEquipPointer(int32 Page, int32 Which);
 		void AddEquipList();
@@ -450,6 +451,8 @@ namespace Weltall
 		// The cards and the save's details as drawn (MenuMainFileDraw.cpp, MenuMainFileDetails.cpp).
 		void InitCardCells();
 		void DrawCards();
+		TMenuTask<> ShowCardAccess(bool bLoading);
+		void DrawCardAccess();
 		void DrawCellHighlight();
 		void DrawCellIcons(int32 FirstFile, int32 FirstCell, int32 EndFile);
 		void DrawCellOutlines();

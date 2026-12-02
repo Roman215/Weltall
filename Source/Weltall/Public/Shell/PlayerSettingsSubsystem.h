@@ -29,7 +29,10 @@ public:
 
 	const Weltall::FPlayerSettings& Settings() const { return Current; }
 
-	/** The player changed the settings: they are written at once and whatever follows them is told. */
+	/**
+	 * The player changed the settings: they are written at once and whatever follows them is told. The disc folder stays
+	 * as KeepDiscFolder last kept it: the options screen's settings never change it.
+	 */
 	void Change(const Weltall::FPlayerSettings& Settings);
 
 	/**
@@ -46,6 +49,9 @@ public:
 
 	/** The battle speed as the player stepped it in a battle: kept, and written with the framing. Nothing is told. */
 	void KeepBattleSpeed(Weltall::EBattleSpeed Speed);
+
+	/** The disc folder the player chose (UTF-8): written at once, and whatever follows the settings is told. */
+	void KeepDiscFolder(const std::string& Folder);
 
 	/** Told after every change the player makes to the settings. */
 	FOnSettingsChanged OnSettingsChanged;

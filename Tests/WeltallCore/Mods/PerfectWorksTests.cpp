@@ -202,15 +202,15 @@ TEST_CASE("Perfect Works' arena and its script's Battling are left out with vers
 	const FRelease Folder("WeltallPerfectWorksUnknownArena");
 	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(Folder.Path);
 	REQUIRE(Release);
-	CHECK_FALSE(Release->KnowsArenaCode(EPerfectWorksArena::Basic, false));
+	CHECK_FALSE(Release->KnowsArenaCode(EArenaRules::Basic, false));
 	FPerfectWorksOptions Options;
 	Options.bEnabled = true;
 	Options.bScript = false;
 	const std::map<int32, std::string> Plain = Chosen(*Release, Options);
-	Options.Arena = EPerfectWorksArena::Basic;
+	Options.Arena = EArenaRules::Basic;
 	CHECK(Chosen(*Release, Options) == Plain);
-	CHECK(Release->UsesArena(Options) == EPerfectWorksArena::Original);
-	CHECK(Release->Changes(Options, Release->Files(Options, 1)).PerfectWorksArena == EPerfectWorksArena::Original);
+	CHECK(Release->UsesArena(Options) == EArenaRules::Original);
+	CHECK(Release->Changes(Options, Release->Files(Options, 1)).PerfectWorksArena == EArenaRules::Original);
 	// The script's Battling, of a version the port doesn't know, stays the disc's.
 	Options.bScript = true;
 	CHECK_FALSE(Chosen(*Release, Options).contains(35));
@@ -227,14 +227,14 @@ TEST_CASE("Perfect Works 0.11.4's arena modes take their folder's own files, and
 	Options.bEnabled = true;
 	// With the script alone, Battling is the script's: the tables the port reads from it (its roster's names).
 	CHECK(Chosen(*Release, Options)[35] == "script1");
-	for (const EPerfectWorksArena Arena : {EPerfectWorksArena::Basic, EPerfectWorksArena::Expert})
+	for (const EArenaRules Arena : {EArenaRules::Basic, EArenaRules::Expert})
 	{
 		for (const bool bScript : {false, true})
 		{
 			Options.Arena = Arena;
 			Options.bScript = bScript;
 			CHECK(Release->KnowsArenaCode(Arena, bScript));
-			const std::string Folder = std::string(Arena == EPerfectWorksArena::Basic ? "filesbasic" : "filesexpert") + (bScript ? "_script" : "");
+			const std::string Folder = std::string(Arena == EArenaRules::Basic ? "filesbasic" : "filesexpert") + (bScript ? "_script" : "");
 			for (const int32 Disc : {1, 2})
 			{
 				std::map<int32, std::string> Records = Chosen(*Release, Options, Disc);
@@ -253,6 +253,6 @@ TEST_CASE("Perfect Works 0.11.4's arena modes take their folder's own files, and
 	}
 	// Story mode takes the original arena.
 	Options.bStoryMode = true;
-	CHECK(Release->UsesArena(Options) == EPerfectWorksArena::Original);
+	CHECK(Release->UsesArena(Options) == EArenaRules::Original);
 	CHECK(Chosen(*Release, Options)[35] == "script1");
 }

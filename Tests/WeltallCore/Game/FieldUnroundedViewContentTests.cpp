@@ -1,3 +1,4 @@
+#include "Field/EventMachine.h"
 #include "Field/FieldPlayerCamera.h"
 #include "Field/FieldRuntime.h"
 #include "Game/FieldProgram.h"
@@ -177,4 +178,119 @@ TEST_CASE("As the camera circles the Kaiser's organ the view shown moves on even
 	INFO("game's camera " << TurnsBack(Stepped) << ", shown " << TurnsBack(Shown));
 	CHECK(TurnsBack(Stepped) > 20);
 	CHECK(TurnsBack(Shown) * 4 < TurnsBack(Stepped));
+}
+
+TEST_CASE("The original field camera follows both shots of the Bledavik street sequence", "[Game][Field][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	auto Game = Testing::FGameLoopSession::Start(*Disc);
+	Game->Session->Game().SetSavedEventVariable(0, 138);
+	FFieldCameraOffsets& Settings = Game->Session->CameraOffsets();
+	Settings = {1.75f, 15.0f, 90.0f, true, true, true};
+	const FFieldCameraOffsets Before = Settings;
+	Game->EnterField(101);
+	bool bHeldShot = false;
+	bool bMovingShot = false;
+	for (int32 Tick = 0; Tick < 340; ++Tick)
+	{
+		FFieldProgram* Field = Game->Loop->Field();
+		REQUIRE(Field != nullptr);
+		Field->AddViewInput({20.0f, 3.0f, 0.1f});
+		REQUIRE_FALSE(Game->Frame());
+		const FFieldCamera& Camera = Field->Runtime().Context().Camera;
+		const FFieldFrame* Frame = Field->LatestFrame();
+		if (Frame == nullptr || !Frame->bSceneDrawn || Camera.Mode != 1)
+		{
+			continue;
+		}
+		REQUIRE(Frame->ShownOffsets == FFieldViewOffsets{});
+		REQUIRE(Frame->View.View.M == Camera.View.View.M);
+		REQUIRE(Frame->View.View.T == Camera.View.View.T);
+		REQUIRE(Field->PlayerView().ViewTurn() == 0);
+		// The original view matrix during the hold and halfway through the 150-tick pan.
+		if (!bHeldShot && Tick >= 80 && Camera.EyeGoal[0] == 2069 * 65536 && Camera.EyeMove.Ticks == 0)
+		{
+			constexpr FGteMatrix Held{{{{-4710, 0, 11361}, {5346, 10881, 2217}, {-10044, 5784, -4161}}}, {-3168, -414, 8896}};
+			CHECK(Frame->View.View.M == Held.M);
+			CHECK(Frame->View.View.T == Held.T);
+			bHeldShot = true;
+		}
+		if (Camera.EyeMove.Ticks == 75)
+		{
+			constexpr FGteMatrix Midway{{{{-11451, 0, 4479}, {1995, 11064, 5103}, {-4029, 5478, -10299}}}, {-1381, -1134, 8408}};
+			CHECK(Frame->View.View.M == Midway.M);
+			CHECK(Frame->View.View.T == Midway.T);
+			bMovingShot = true;
+			break;
+		}
+	}
+	CHECK(bHeldShot);
+	CHECK(bMovingShot);
+	CHECK(Settings == Before);
+}
+
+TEST_CASE("Talking to the Bledavik hotel guide keeps the player's framing through her greeting", "[Field][Game][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	auto Game = Testing::FGameLoopSession::Start(*Disc);
+	Game->Session->Game().SetSavedEventVariable(0, 62);
+	Game->Session->Game().SetParty({0, 3, 2});
+	Game->Session->CameraOffsets().Zoom = 1.5f;
+	Game->EnterField(102);
+	FFieldProgram& Field = *Game->Loop->Field();
+	FEventContext& Context = Field.Runtime().Context();
+	REQUIRE(Game->RunUntil([&] { return Context.bPlayerControlled; }, 180) < 180);
+	for (int32 Frame = 0; Frame < 45; ++Frame)
+	{
+		REQUIRE_FALSE(Game->Frame());
+	}
+	REQUIRE(Field.PlayerView().Weight() == 1.0f);
+	REQUIRE(FEventMachine::StartScript(Context, 22, FEventMachine::TalkScript, FEventMachine::TalkPriority));
+	int32 Held = 0;
+	for (int32 Frame = 0; Frame < 120; ++Frame)
+	{
+		REQUIRE_FALSE(Game->Frame());
+		if (Context.Messages.OpenMask != 0 && Context.PlayerLock != 0)
+		{
+			++Held;
+			REQUIRE(Field.PlayerView().ShownView().Offsets.Zoom == 1.5f);
+		}
+	}
+	CHECK(Held > FFieldPlayerCamera::LockedMomentTicks + FFieldPlayerCamera::EaseTicks);
+}
+
+TEST_CASE("Yui's backyard directions hold the camera angle Fei was using in Citan's house", "[Field][Game][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	auto Game = Testing::FGameLoopSession::Start(*Disc);
+	Game->Session->Game().SetSavedEventVariable(0, 8);
+	Game->Session->Game().SetFieldEntrance(1);
+	Game->EnterField(19);
+	FFieldProgram& Field = *Game->Loop->Field();
+	FEventContext& Context = Field.Runtime().Context();
+	REQUIRE(Game->RunUntil([&] { return Context.bPlayerControlled; }, 180) < 180);
+	Field.AddViewInput({90.0f, 0.0f, 0.0f});
+	REQUIRE_FALSE(Game->Frame());
+	REQUIRE(Field.PlayerView().AppliedTurn() == 90.0f);
+
+	REQUIRE(FEventMachine::StartScript(Context, 13, FEventMachine::TalkScript, FEventMachine::TalkPriority));
+	const auto Line = Context.Messages.Table.String(19);
+	int32 Held = 0;
+	for (int32 Tick = 0; Tick < 360 && Held < 60; ++Tick)
+	{
+		const bool bAtDirections = std::any_of(Context.Messages.Windows.begin(), Context.Messages.Windows.end(),
+			[&](const FFieldMessageWindow& Window) { return Window.bOpen && Window.Message.data() == Line.data(); });
+		if (bAtDirections)
+		{
+			REQUIRE((Context.Camera.Flags & FieldCameraFlags::NoButtonTurn) != 0);
+			Field.AddViewInput({-12.0f, 0.0f, 0.0f});
+			REQUIRE(Field.PlayerView().LiveOffsets().Turn == 90.0f);
+			++Held;
+		}
+		const bool bAdvance = !bAtDirections && Tick % 8 == 0;
+		REQUIRE_FALSE(Game->Frame(bAdvance ? FPadState{FPadState::Bit(EPadButton::Cross)} : FPadState{}));
+		REQUIRE(Field.PlayerView().AppliedTurn() == 90.0f);
+	}
+	CHECK(Held == 60);
+	CHECK(Game->Session->CameraOffsets().Turn == 90.0f);
 }

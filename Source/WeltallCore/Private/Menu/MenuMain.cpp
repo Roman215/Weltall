@@ -201,8 +201,8 @@ namespace Weltall
 		} while (Buffer != 0);
 	}
 
-	bool FMenuMain::UsesPerfectWorksRules() const
+	bool FMenuMain::UsesRebalancedRules() const
 	{
-		return Services.Image != nullptr && Services.Image->ModChanges().bPerfectWorksRebalance;
+		return GearParts.UsesRebalancedRules();
 	}
 }

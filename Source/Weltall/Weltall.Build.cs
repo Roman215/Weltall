@@ -9,8 +9,8 @@ public class Weltall : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "AudioExtensions", "EnhancedInput", "ImageWrapper", "InputCore", "InputDevice", "Renderer", "RHI", "Slate", "SlateCore" });
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
-			// Windows' HID and device setup functions, for the gamepads XInput does not read.
-			PublicSystemLibraries.AddRange(new[] { "hid.lib", "setupapi.lib" });
+			// Windows' HID and device setup functions, for the gamepads XInput does not read; COM and the shell's folder dialog.
+			PublicSystemLibraries.AddRange(new[] { "hid.lib", "setupapi.lib", "ole32.lib", "shell32.lib" });
 		}
 		if (Target.Platform == UnrealTargetPlatform.Linux)
 		{

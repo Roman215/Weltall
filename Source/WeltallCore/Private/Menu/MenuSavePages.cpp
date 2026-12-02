@@ -20,6 +20,8 @@ namespace Weltall
 		namespace SavesRow
 		{
 			enum : int32 { Import, Export, DeviceHeading, AddDiscs, AddDiscFolder, BackUp, Restore, SaveLog };
+			/** A computer's row in the device's rows' place. */
+			constexpr int32 DiscFolder = 2;
 		}
 
 		/** The Saves page's row of a transfer; none for the Modding page's. */
@@ -50,6 +52,8 @@ namespace Weltall
 		constexpr std::size_t RowLetters = 25;
 		constexpr std::size_t LineLetters = 30;
 		constexpr std::size_t TitleLetters = 22;
+		/** A row's value: the disc folder's name. */
+		constexpr std::size_t ValueLetters = 12;
 		constexpr uint32 VblanksPerSecond = 60;
 
 		std::string Shortened(const std::string& Name, std::size_t Letters)
@@ -188,9 +192,14 @@ namespace Weltall
 		}
 	}
 
-	FMenuSavePages::FMenuSavePages(FSaveStore& InSaves, const FMenuResources& InResources, IMenuDeviceFiles* InFiles)
-		: Saves(InSaves), Resources(InResources), Files(InFiles)
+	FMenuSavePages::FMenuSavePages(FSaveStore& InSaves, const FMenuResources& InResources, IMenuDeviceFiles* InFiles, IMenuDiscFolder* InDiscFolder)
+		: Saves(InSaves), Resources(InResources), Files(InFiles), DiscFolder(InDiscFolder)
 	{
+		if (HasDiscFolderRow())
+		{
+			ShownDiscFolder = DiscFolder->Folder();
+			bShownChoosing = DiscFolder->IsChoosing();
+		}
 	}
 
 	std::string FMenuSavePages::Title() const
@@ -215,6 +224,10 @@ namespace Weltall
 		case ESavesPage::Saves:
 			Rows.push_back(RowOfWords(Text::Import));
 			Rows.push_back(RowOfWords(Text::Export, CardName(ExportStore)));
+			if (HasDiscFolderRow())
+			{
+				Rows.push_back(DiscFolderRow());
+			}
 			if (Files != nullptr)
 			{
 				Rows[SavesRow::Import].Help = OptionsText::Fill(Text::ImportPickedHelp);
@@ -325,6 +338,9 @@ namespace Weltall
 				return true;
 			case SavesRow::Export:
 				return Export();
+			case SavesRow::DiscFolder:
+				// The device's heading on a device with a picker, which does nothing.
+				return HasDiscFolderRow() && DiscFolder->Choose();
 			case SavesRow::AddDiscs:
 				return StartTransfer(EDeviceTransfer::Discs);
 			case SavesRow::AddDiscFolder:
@@ -408,6 +424,18 @@ namespace Weltall
 
 	bool FMenuSavePages::Refresh()
 	{
+		if (HasDiscFolderRow())
+		{
+			std::string Folder = DiscFolder->Folder();
+			const bool bChoosing = DiscFolder->IsChoosing();
+			if (Folder == ShownDiscFolder && bChoosing == bShownChoosing)
+			{
+				return false;
+			}
+			ShownDiscFolder = std::move(Folder);
+			bShownChoosing = bChoosing;
+			return true;
+		}
 		if (Files == nullptr)
 		{
 			return false;
@@ -580,6 +608,29 @@ namespace Weltall
 			Line += " +" + std::to_string(Numbers.size() - Named);
 		}
 		return Line;
+	}
+
+	FSettingsRow FMenuSavePages::DiscFolderRow() const
+	{
+		FSettingsRow Row = RowOfWords(Text::DiscFolder, std::string(Text::NoDiscFolder));
+		const std::filesystem::path Folder(std::u8string(ShownDiscFolder.begin(), ShownDiscFolder.end()));
+		if (!ShownDiscFolder.empty())
+		{
+			// The font has no backslash: Windows' folders are shown with the slashes its paths also take.
+			const std::filesystem::path Name = Folder.has_filename() ? Folder.filename() : Folder.parent_path().filename();
+			const std::string Whole = FFileBrowser::DisplayName(std::filesystem::path(Folder.generic_u8string()));
+			Row.Value = Shortened(Name.empty() ? Whole : FFileBrowser::DisplayName(Name), ValueLetters);
+			Row.Help = Wrapped(Whole);
+		}
+		if (!DiscFolder->CanChoose())
+		{
+			Row.Help = OptionsText::Fill(Text::NoFolderDialog);
+		}
+		else if (bShownChoosing)
+		{
+			Row.Help = OptionsText::Fill(Text::ChoosingDiscFolder);
+		}
+		return Row;
 	}
 
 	void FMenuSavePages::Tell(int32 Row, std::array<std::string, 3> Lines)

@@ -19,8 +19,8 @@ namespace Weltall
 		bool bDeathblowBarWhole = true;
 		/**
 		 * Billy's ammunition keeps its shots: a load that still has some goes back to the inventory when
-		 * another replaces it, and a load taken again goes on where it stopped; only a type with no shots
-		 * left opens a fresh load. The original fills every new load and returns the one it replaces only
+		 * another replaces it, and switching back continues it. Selecting the same partly used type reloads
+		 * from a fresh box, as does an empty type. The original fills every new load and returns its old load only
 		 * while the new type's count happens to be full.
 		 */
 		bool bAmmunitionKept = true;

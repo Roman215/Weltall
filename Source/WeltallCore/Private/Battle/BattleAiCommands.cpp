@@ -126,7 +126,7 @@ namespace Weltall
 				{
 				case 0x01:
 					SetQueueByte(Context, Entry + Word.A, Word.B);
-					if (Context.RuleOptions.bDeusKeepsCamera || Context.bPerfectWorksRebalance || (Context.Program != nullptr && Context.Program->bQueueKeepsCamera))
+					if (Context.RuleOptions.bDeusKeepsCamera || Context.Rebalanced() || (Context.Program != nullptr && Context.Program->bQueueKeepsCamera))
 					{
 						Context.KeepCamera = Word.C;
 					}

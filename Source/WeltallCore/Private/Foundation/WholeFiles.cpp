@@ -28,10 +28,13 @@ namespace Weltall
 			constexpr unsigned RenameNoReplace = 1;
 			if (syscall(SYS_renameat2, AT_FDCWD, Prepared.c_str(), AT_FDCWD, Target.c_str(), RenameNoReplace) == 0) return true;
 			const int Failure = errno;
+#elif defined(__APPLE__)
+			if (renamex_np(Prepared.c_str(), Target.c_str(), RENAME_EXCL) == 0) return true;
+			const int Failure = errno;
 #else
 			return MakeError("this filesystem cannot publish files without replacing existing files");
 #endif
-#if defined(_WIN32) || (defined(__linux__) && defined(SYS_renameat2))
+#if defined(_WIN32) || (defined(__linux__) && defined(SYS_renameat2)) || defined(__APPLE__)
 			std::error_code InspectError;
 			const auto Status = std::filesystem::symlink_status(Target, InspectError);
 			if (!InspectError && std::filesystem::exists(Status)) return false;

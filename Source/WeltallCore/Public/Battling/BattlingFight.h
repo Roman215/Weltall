@@ -8,6 +8,7 @@
 #include "Battling/BattlingMenus.h"
 #include "Battling/BattlingSound.h"
 #include "Battling/BattlingTutorial.h"
+#include "Game/GameBalance.h"
 
 #include <array>
 #include <span>
@@ -113,21 +114,11 @@ namespace Weltall
 		bool bOverflowed = false;
 	};
 
-	/**
-	 * Whose rules the fight plays by: the game's, or Perfect Works Build's arena's (its Basic mode, or its Expert mode, Basic's
-	 * with tweaks for two players), which its gears and gear table are made for.
-	 */
-	enum class EBattlingRules : uint8
-	{
-		Original,
-		PerfectWorksBasic,
-		PerfectWorksExpert,
-	};
-
 	/** The bout's settings: the menus' or the field's. */
 	struct FBattlingSettings
 	{
-		EBattlingRules Rules = EBattlingRules::Original;
+		/** The arena's rules: the game's, or the rebalanced Basic or Expert, which rebalanced gears and gear tables are made for. */
+		EArenaRules Rules = EArenaRules::Original;
 		EBattlingMode Mode = EBattlingMode::VersusComputer;
 		/** The bout was chosen in the arena's menus (the field's first byte was 1), not by the story: its set ends back in them. */
 		bool bFromMenus = false;

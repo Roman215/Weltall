@@ -1,5 +1,6 @@
 #include "Game/PlayerSettings.h"
 #include "Media/PsxExecutable.h"
+#include "Menu/MenuCardAccess.h"
 #include "Menu/MenuPlay.h"
 #include "Menu/MenuSettingsPages.h"
 #include "Menu/MenuAssetPages.h"
@@ -8,6 +9,7 @@
 #include "Support/GameDiscs.h"
 #include "Support/GameText.h"
 #include "Support/OptionsRows.h"
+#include "Support/MenuOracleRun.h"
 #include "Support/PressedKeys.h"
 
 #include <catch_amalgamated.hpp>
@@ -183,28 +185,39 @@ TEST_CASE("The Modding page changes balance and party options without external a
 	Press(Menu, EPadButton::Right);
 	Press(Menu, EPadButton::Right);
 	CHECK(Settings.Current.Balance.Experience == ERewardRate::Double);
-	// Down to Gold, Left: 4x; Down to Encounters, Left: half as many.
+	// Down to Gold, Left: three quarters; Down to Encounters, Left: half as many.
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
-	CHECK(Settings.Current.Balance.Gold == ERewardRate::Quadruple);
+	CHECK(Settings.Current.Balance.Gold == ERewardRate::ThreeQuarters);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.Balance.Encounters == EEncounterRate::Half);
-	// Down opens the party-change switch; Up returns to Encounters, which Left steps again.
+	// Down turns Deathblow levels off; once more, Left wraps Battle rules round to Rebalanced; past Arena rules, Left
+	// turns the party-change switch on; Up four times returns to Encounters, which Left steps again.
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Left);
+	CHECK_FALSE(Settings.Current.Balance.bDeathblowLevels);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Left);
+	CHECK(Settings.Current.Balance.BattleRules == EBattleRules::Rebalanced);
+	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.bPartyChangeAnywhere);
-	Press(Menu, EPadButton::Up);
+	for (int32 Row = 0; Row < 4; ++Row)
+	{
+		Press(Menu, EPadButton::Up);
+	}
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.Balance.Encounters == EEncounterRate::Quarter);
 	// Confirm does nothing on a balance row; R1 turns on round to Display.
 	Press(Menu, EPadButton::Cross);
 	Press(Menu, EPadButton::R1);
 	Press(Menu, EPadButton::Right);
-	CHECK(Settings.Current.Balance == FGameBalance{ERewardRate::Double, ERewardRate::Quadruple, EEncounterRate::Quarter, false});
+	CHECK(Settings.Current.Balance == FGameBalance{ERewardRate::Double, ERewardRate::ThreeQuarters, EEncounterRate::Quarter, false, false, EBattleRules::Rebalanced, EArenaRules::Original});
 	Press(Menu, EPadButton::Circle, 40);
 	REQUIRE(Settings.Kept.size() == 1);
-	CHECK(Settings.Kept.front().Balance.Gold == ERewardRate::Quadruple);
+	CHECK(Settings.Kept.front().Balance.Gold == ERewardRate::ThreeQuarters);
 }
 
 TEST_CASE("A mod found has a row on the Modding page that switches it and opens its page", "[Menu][Content][Mods]")
@@ -864,3 +877,55 @@ TEST_CASE("The options screen's Controls page binds the key the player presses, 
 	CHECK(Keys.Listens == 2);
 }
 
+
+TEST_CASE("Saving and loading show the card gauge for the time chosen and play its three effects once", "[Menu][Content]")
+{
+	using namespace Testing;
+	using namespace MenuPad;
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const bool bLoad = GENERATE(false, true);
+	const ECardAnimation Animation = GENERATE(ECardAnimation::Original, ECardAnimation::TwoSeconds);
+	FRecordedSettings Settings;
+	Settings.Current.CardAnimation = Animation;
+	FMenuScenario Scenario{bLoad ? "card_animation_load" : "card_animation_save", bLoad ? EMenuMode::LoadGame : EMenuMode::Normal, 1,
+		{{0, 50}, {Cross, 2}, {0, 110}, {Cross, 2}, {0, 40}, {Cross, 2}, {0, 30}, {Left, 2}, {0, 6}, {Cross, 2}, {0, 300}, {Cross, 2}, {0, 60}}, 660};
+	Scenario.Cards = {{{MenuCardSaves::FirstSave()}, {}}};
+	std::vector<int32> Widths;
+	std::vector<uint8> Effects;
+	int32 DoneSounds = 0;
+	bool bComplete = false;
+	RunMenuScenario(*Disc, Scenario, &Settings, [&](const FMenuFrame& Frame, const std::vector<uint8>& Mixed, const std::vector<uint8>& SystemSounds)
+		{
+			Effects.insert(Effects.end(), Mixed.begin(), Mixed.end());
+			DoneSounds += static_cast<int32>(std::count(SystemSounds.begin(), SystemSounds.end(), 0x34));
+			for (const FMenuPrimitive& Piece : Frame.Primitives)
+			{
+				if (Piece.Code != MenuGpu::FlatQuad || Piece.Corners[0].X != 32 || Piece.Corners[0].Y != 97)
+				{
+					continue;
+				}
+				const int32 Width = Piece.Corners[1].X - 32;
+				if (Piece.Corners[0].Color == FDrawColor{160, 160, 0})
+				{
+					Widths.push_back(Width);
+				}
+				bComplete |= Width == 256 && Piece.Corners[0].Color == FDrawColor{0, 160, 0};
+			}
+		});
+	// Each piece's width for its frames, in order; a save's message then closes over the next width for a frame.
+	const FCardAccessTiming Timing = CardAccessTiming(Animation, bLoad);
+	std::vector<int32> Expected;
+	for (std::size_t Piece = 0; Piece < Timing.Pieces.size(); ++Piece)
+	{
+		Expected.insert(Expected.end(), static_cast<std::size_t>(Timing.Pieces[Piece]), static_cast<int32>(Piece) * 8);
+	}
+	if (!bLoad)
+	{
+		Expected.push_back(static_cast<int32>(Timing.Pieces.size()) * 8);
+	}
+	CHECK(Widths == Expected);
+	CHECK(Widths.back() == 248);
+	CHECK(bComplete);
+	CHECK(Effects == std::vector<uint8>{0xE0, 0xE1, 0x8F});
+	CHECK(DoneSounds == 1);
+}

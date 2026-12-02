@@ -14,6 +14,9 @@ result lands in out/builds/<Configuration>/<Platform> (Windows with Weltall.exe 
 Weltall.sh), and the discs of the checkout's Games folder are hard-linked into a Games folder beside it.
 The full log of each build is out/builds/<Configuration>.log (Windows) or <Configuration>-Linux.log.
 
+A Windows or Linux package has recomplauncher.json beside its program (recomplauncher.py): how RecompLauncher sets the
+game up, starts it and finds its saves and logs.
+
 The port's own story documents (Content/Story) are exported with the sources and staged as loose text files
 beside the cooked content; the check counts them in the export and finds that count in the package's log. Its
 example scenes (Content/Examples) are staged the same way, for the Modding page to copy into Mods as an expansion.
@@ -45,6 +48,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import android
+import recomplauncher
 
 REPO = Path(__file__).resolve().parent.parent
 STORY = "Content/Story"
@@ -256,6 +260,23 @@ def move_into_place(built, package):
     built.rename(package)
 
 
+def game_program(package, platform):
+    """The game's executable in a desktop package folder; none when it has none."""
+    binaries = package / platform.binaries
+    return next((path for path in binaries.glob("Weltall*") if path.suffix in ("", ".exe")), None) if binaries.is_dir() else None
+
+
+def write_launcher_manifest(configuration, platform):
+    """Puts RecompLauncher's manifest beside the desktop package's program; false if the package has no program."""
+    package = BUILDS / configuration / platform.name
+    program = game_program(package, platform)
+    if program is None:
+        print(f"{configuration}: no {platform.name} program for {recomplauncher.NAME}")
+        return False
+    recomplauncher.write(package, platform.name, program)
+    return True
+
+
 def link_games(configuration, platform):
     """Hard-links the checkout's discs beside the package: removing either side never removes the other's."""
     source = REPO / "Games"
@@ -318,8 +339,7 @@ def run_on_emulator(package, configuration, seconds, log_path):
 def run_desktop(package, platform, seconds, log_path):
     """Runs a desktop package without a window or sound for some seconds, its log in log_path: None if it still ran,
     else how it ended."""
-    binaries = package / platform.binaries
-    executable = next((path for path in binaries.glob("Weltall*") if path.suffix in ("", ".exe")), None) if binaries.is_dir() else None
+    executable = game_program(package, platform)
     if executable is None:
         raise RuntimeError(f"no {platform.name} package to check in {package.relative_to(REPO)}")
     arguments = ["-nullrhi", "-nosound", "-unattended"]
@@ -367,7 +387,7 @@ def archive(configuration, platform):
         return archive_android(configuration, package)
     revision_file = package / "Revision.txt"
     binaries = package / platform.binaries
-    executable = next((path for path in binaries.glob("Weltall*") if path.suffix in ("", ".exe")), None) if binaries.is_dir() else None
+    executable = game_program(package, platform)
     if not revision_file.is_file() or executable is None:
         print(f"{configuration}: no {platform.name} package to archive")
         return False
@@ -456,6 +476,7 @@ def main():
             if built:
                 (BUILDS / configuration / platform.name / "Revision.txt").write_text(revision + "\n", encoding="utf-8")
                 if platform.name != "Android":
+                    ok &= write_launcher_manifest(configuration, platform)
                     link_games(configuration, platform)
     for configuration in checked_configurations:
         checked = check(configuration, platform, args.check_seconds)

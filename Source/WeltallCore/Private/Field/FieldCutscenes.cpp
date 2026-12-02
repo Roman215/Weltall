@@ -14,15 +14,6 @@ namespace Weltall
 		constexpr uint16 Subtractive = 2;
 		constexpr uint8 FullChannel = 0xFF;
 
-		bool TalkUnderWay(const FEventContext& Context)
-		{
-			return std::any_of(Context.States.begin(), Context.States.end(), [](const FEventActorState& State)
-				{
-					return std::any_of(State.Threads.begin(), State.Threads.end(),
-						[](const FEventThread& Thread) { return !Thread.IsFree() && Thread.Script == FEventMachine::TalkScript; });
-				});
-		}
-
 		/** Whether the map has an actor the pad walks: the party's leader stands on it. */
 		bool HasLeader(const FEventContext& Context)
 		{
@@ -42,6 +33,15 @@ namespace Weltall
 					return Fade.bActive && Fade.BlendMode == Subtractive && Color.R == FullChannel && Color.G == FullChannel && Color.B == FullChannel;
 				});
 		}
+	}
+
+	bool FieldTalkUnderWay(const FEventContext& Context)
+	{
+		return std::any_of(Context.States.begin(), Context.States.end(), [](const FEventActorState& State)
+			{
+				return std::any_of(State.Threads.begin(), State.Threads.end(),
+					[](const FEventThread& Thread) { return !Thread.IsFree() && Thread.Script == FEventMachine::TalkScript; });
+			});
 	}
 
 	void FFieldCutscenes::Watch(const FEventContext& Context)
@@ -66,7 +66,7 @@ namespace Weltall
 			return;
 		}
 		FreeTicks = 0;
-		if (!bInCutscene && !TalkUnderWay(Context))
+		if (!bInCutscene && !FieldTalkUnderWay(Context))
 		{
 			bInCutscene = bHidden || (bCameraFollowed && bCameraOnPaths);
 		}

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Presentation/DrawList.h"
+#include "Presentation/DrawListBatch.h"
 #include "RenderResource.h"
 #include "RHIResources.h"
 
@@ -17,10 +18,10 @@ namespace Weltall
  * decoded into one layer of a texture array, semi-transparent texels marked. A set is made for the
  * VRAM states as they are; when an upload changes one, a new set takes over from it.
  */
-class WELTALL_API FDrawListTextures final : public FRenderResource
+class WELTALL_API FDrawListTextures final : public FRenderResource, public Weltall::IDrawListLayers
 {
 public:
-	static constexpr uint32 NoLayer = 0xFFFF;
+	static constexpr uint32 NoLayer = Weltall::DrawListNoTexture;
 
 	/**
 	 * Decodes the textures on the calling thread, taking the layers of VRAM states that have not
@@ -30,7 +31,7 @@ public:
 		const FDrawListTextures* Previous = nullptr);
 
 	/** The layer a texture was decoded into, or NoLayer if it is not one of this set's. */
-	uint32 LayerOf(const Weltall::FDrawTexture& Texture) const;
+	virtual uint32 LayerOf(const Weltall::FDrawTexture& Texture) const override;
 
 	/** Whether these are the textures asked for, decoded from the VRAM states as they are now. */
 	bool IsCurrent(std::span<const Weltall::FVram> Vrams, std::span<const Weltall::FDrawTexture> Textures) const;

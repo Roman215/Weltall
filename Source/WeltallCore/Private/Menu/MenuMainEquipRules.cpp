@@ -227,13 +227,12 @@ namespace Weltall
 
 	void FMenuMain::KeepAmmunition(int32 Slot, bool bGear, std::size_t At, uint8 New, uint8 Old)
 	{
-		// A type's count is the shots of its one open load. The load replaced goes back while it has shots
-		// and no other gun uses it; the new one is a fresh load only when its type has none left, else the
-		// open load: already in this gun or the other, or the one waiting in the inventory.
+		// Switching types preserves the open load. Selecting the same partly used type reloads it
+		// from a fresh box; selecting a full load or sharing the other gun's load takes no box.
 		const uint8 Returned = Old != 0 && Old != New && AmmunitionCount(bGear, Old) > 0 && !OtherGunHolds(Slot, bGear, At, Old) ? Old : 0;
 		uint8 Taken = New;
 		uint8& Count = AmmunitionCount(bGear, New);
-		if (Count == 0)
+		if (Count == 0 || (New == Old && Count < FullLoad))
 		{
 			Count = FullLoad;
 		}

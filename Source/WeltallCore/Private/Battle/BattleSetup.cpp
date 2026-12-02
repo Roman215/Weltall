@@ -456,8 +456,8 @@ namespace Weltall
 		const bool bPlayersOrder = Context.bPlayersOrder;
 		const FBattleEventOptions EventOptions = Context.EventOptions;
 		const FBattleRuleOptions RuleOptions = Context.RuleOptions;
-		const bool bPerfectWorksRebalance = Context.bPerfectWorksRebalance;
 		const FGameBalance Balance = Context.Balance;
+		const std::array<uint8, 2> NewGameWeltallMultipliers = Context.NewGameWeltallMultipliers;
 		const EMesAutoAdvance AutoAdvance = Context.AutoAdvance;
 		Context = FBattleContext{};
 		Context.GameState = State;
@@ -470,8 +470,8 @@ namespace Weltall
 		Context.bPlayersOrder = bPlayersOrder;
 		Context.EventOptions = EventOptions;
 		Context.RuleOptions = RuleOptions;
-		Context.bPerfectWorksRebalance = bPerfectWorksRebalance;
 		Context.Balance = Balance;
+		Context.NewGameWeltallMultipliers = NewGameWeltallMultipliers;
 		Context.AutoAdvance = AutoAdvance;
 		Context.Formation = Formation;
 		Context.SceneFile = Scene.Bytes();
@@ -588,12 +588,12 @@ namespace Weltall
 			{
 				BattleGameState::Byte(State, GearOffset(Forced.Gear) + Gear::BaseMultiplier) = Forced.Multiplier;
 			}
-			// Perfect Works' rebalance gives Weltall's two records 21.
-			if (Context.bPerfectWorksRebalance)
+			// The rebalanced rules give Weltall's two records the new game's own.
+			if (Context.Rebalanced())
 			{
 				for (const std::size_t Weltall : {std::size_t{0}, std::size_t{1}})
 				{
-					BattleGameState::Byte(State, GearOffset(Weltall) + Gear::BaseMultiplier) = 21;
+					BattleGameState::Byte(State, GearOffset(Weltall) + Gear::BaseMultiplier) = Context.NewGameWeltallMultipliers[Weltall];
 				}
 			}
 			BattleGameState::Byte(State, GearOffset(13) + Gear::Frame) = 88;

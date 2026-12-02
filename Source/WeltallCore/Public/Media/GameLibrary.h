@@ -7,7 +7,9 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Weltall
@@ -21,6 +23,12 @@ namespace Weltall
 		bool bPlays = false;
 	};
 
+	/**
+	 * The folder a setting names for the discs: a folder, or a disc image or sheet in it (a launcher may write the disc
+	 * the player picked), in UTF-8 and maybe in quotes. Empty for an empty setting.
+	 */
+	WELTALLCORE_API std::filesystem::path ChosenDiscFolder(std::string_view Setting);
+
 	/** The player's discs found in a folder, at most one per supported release, and what else the folder holds. */
 	class FGameLibrary
 	{
@@ -33,6 +41,12 @@ namespace Weltall
 		 * original a patched copy replaces.
 		 */
 		WELTALLCORE_API static FGameLibrary Scan(const std::filesystem::path& Folder);
+
+		/**
+		 * Scan of several folders as one, each file once however the folders overlap: of two copies of a disc alike, the
+		 * one in the earlier folder plays.
+		 */
+		WELTALLCORE_API static FGameLibrary Scan(std::span<const std::filesystem::path> Folders);
 
 		/** The disc of a release, or null when the folder has none. */
 		WELTALLCORE_API const FIso9660* Find(EDiscRelease Release) const;

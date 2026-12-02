@@ -400,8 +400,8 @@ namespace Weltall
 				SetTexels(Gauge, U, V, URight, V, U, V + 4, URight, V + 4);
 				const FBattleCombatant& Member = Battle->Combatants[static_cast<std::size_t>(Slot)];
 				uint16 Speeds = Member.Buffs | Member.PermanentBuffs;
-				// Perfect Works' rebalance: a boarded gear's booster too, which its permanent buffs keep.
-				if (Battle->bPerfectWorksRebalance && Member.IsInGear())
+				// The rebalance: a boarded gear's booster too, which its permanent buffs keep.
+				if (Battle->Rebalanced() && Member.IsInGear())
 				{
 					Speeds |= Member.GearPart.PermanentBuffs;
 				}

@@ -117,7 +117,7 @@ namespace
 	struct FBattlingDisc
 	{
 		/** The rules its files are for: the game's, or a mode of Perfect Works' arena given to the disc. */
-		EBattlingRules Rules = EBattlingRules::Original;
+		EArenaRules Rules = EArenaRules::Original;
 		FBattlingProgramTables Tables;
 		FBattlingTerrain Terrain;
 		FBattlingGearTable GearTable;
@@ -463,13 +463,13 @@ namespace
 	struct FArenaCase
 	{
 		std::size_t Fight;
-		EBattlingRules Rules;
+		EArenaRules Rules;
 		const char* Digest;
 		int32 TicksRun;
 	};
 
-	constexpr EBattlingRules Basic = EBattlingRules::PerfectWorksBasic;
-	constexpr EBattlingRules Expert = EBattlingRules::PerfectWorksExpert;
+	constexpr EArenaRules Basic = EArenaRules::Basic;
+	constexpr EArenaRules Expert = EArenaRules::Expert;
 	constexpr std::array<FArenaCase, 32> ArenaCases{{
 		{0, Basic, "a358ec8e406ff9db6eeb32b733a17a5105b79969", 1200}, {2, Basic, "0562dbd5fef8033c3e36b7092eeb040ae4a9978e", 944},
 		{3, Basic, "d76f97922f99b794837f2b3260582e0ab7c8fc91", 1200}, {4, Basic, "fb7e2e2bc014f080ba0a6710812ee16a6a91df89", 758},
@@ -503,7 +503,7 @@ TEST_CASE("With Perfect Works' arena Battling's fight runs as the mod's Battling
 	REQUIRE(Executable);
 	const auto Index = FGameFileIndex::Read(*Executable);
 	REQUIRE(Index);
-	for (const EPerfectWorksArena Arena : {EPerfectWorksArena::Basic, EPerfectWorksArena::Expert})
+	for (const EArenaRules Arena : {EArenaRules::Basic, EArenaRules::Expert})
 	{
 		FPerfectWorksOptions Options;
 		Options.bEnabled = true;
@@ -514,7 +514,11 @@ TEST_CASE("With Perfect Works' arena Battling's fight runs as the mod's Battling
 		REQUIRE(Iso->Image().ModChanges().PerfectWorksArena == Arena);
 		FBattlingDisc Disc;
 		ReadDisc(Disc, Iso);
-		Disc.Rules = Arena == EPerfectWorksArena::Basic ? Basic : Expert;
+		Disc.Rules = Arena == EArenaRules::Basic ? Basic : Expert;
+		for (const FBattlingGearStats& Row : Disc.GearTable.Gears)
+		{
+			CHECK(Row.HasArenaFields());
+		}
 		for (const FArenaCase& Case : ArenaCases)
 		{
 			if (Case.Rules != Disc.Rules)
@@ -522,9 +526,54 @@ TEST_CASE("With Perfect Works' arena Battling's fight runs as the mod's Battling
 				continue;
 			}
 			const FCaseRun Run = RunCase(Disc, Cases[Case.Fight]);
-			INFO((Arena == EPerfectWorksArena::Basic ? "basic" : "expert") << " case " << Case.Fight << ": " << Run.Digest << " after " << Run.Ticks << " ticks");
+			INFO((Arena == EArenaRules::Basic ? "basic" : "expert") << " case " << Case.Fight << ": " << Run.Digest << " after " << Run.Ticks << " ticks");
 			CHECK(Run.Ticks == Case.TicksRun);
 			CHECK(Run.Digest == Case.Digest);
+		}
+	}
+}
+
+TEST_CASE("The rebalanced arena's rules play the discs' own gear table with the original's numbers", "[Content][Battling]")
+{
+	REQUIRE_DISC(Iso, EDiscRelease::UsaDisc1);
+	FBattlingDisc Disc;
+	ReadDisc(Disc, Iso);
+	for (const FBattlingGearStats& Row : Disc.GearTable.Gears)
+	{
+		CHECK_FALSE(Row.HasArenaFields());
+	}
+	const FFightCase& Case = Cases[10];
+	for (const EArenaRules Rules : {EArenaRules::Basic, EArenaRules::Expert})
+	{
+		INFO((Rules == EArenaRules::Basic ? "basic" : "expert"));
+		Disc.Rules = Rules;
+		FCaseFight Run;
+		StartCase(Run, Disc, Case);
+		FBattlingFight& Fight = *Run.Fight;
+		// Basic's push keeps the hits in a row that a knock-down clears: some hits must push, not every one knock down.
+		int32 HitsKept = 0;
+		for (int32 Pass = 0; Pass < Case.Ticks && Fight.State == FightStateOf(Case); ++Pass)
+		{
+			Fight.RunPass({});
+			REQUIRE(Fight.Fault == EBattlingFault::None);
+			for (std::size_t Side = 0; Side < Fight.Fighters.size(); ++Side)
+			{
+				const FBattlingFighter& Fighter = Fight.Fighters[Side];
+				if (Pass == 0)
+				{
+					CHECK(Fighter.MaxHp == 300);
+					CHECK(Fighter.EtherHeat == 0x480);
+					CHECK(Fighter.Acceleration == 0x10);
+					CHECK(Fighter.Deceleration == 0x10);
+					CHECK(Fighter.RunScale == Run.Files[Side].SpeedScale);
+					CHECK(Fighter.DashHeat == 0x20);
+				}
+				HitsKept = std::max(HitsKept, Fighter.HitsInRow & 0xFF);
+			}
+		}
+		if (Rules == EArenaRules::Basic)
+		{
+			CHECK(HitsKept > 0);
 		}
 	}
 }

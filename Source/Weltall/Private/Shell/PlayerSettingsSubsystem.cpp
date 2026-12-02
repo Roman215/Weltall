@@ -52,15 +52,26 @@ void UPlayerSettingsSubsystem::Deinitialize()
 
 void UPlayerSettingsSubsystem::Change(const Weltall::FPlayerSettings& Settings)
 {
+	std::string DiscFolder = MoveTemp(Current.DiscFolder);
 	Current = Settings;
+	Current.DiscFolder = MoveTemp(DiscFolder);
 	Save();
 	OnSettingsChanged.Broadcast();
 }
 
 void UPlayerSettingsSubsystem::Follow(const Weltall::FPlayerSettings& Settings)
 {
+	std::string DiscFolder = MoveTemp(Current.DiscFolder);
 	Current = Settings;
+	Current.DiscFolder = MoveTemp(DiscFolder);
 	UnsavedFor = 0.0f;
+	OnSettingsChanged.Broadcast();
+}
+
+void UPlayerSettingsSubsystem::KeepDiscFolder(const std::string& Folder)
+{
+	Current.DiscFolder = Folder;
+	Save();
 	OnSettingsChanged.Broadcast();
 }
 

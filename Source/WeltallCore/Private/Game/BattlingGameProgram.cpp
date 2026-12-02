@@ -94,20 +94,6 @@ namespace Weltall
 			return Input;
 		}
 
-		/** The rules the arena's fight plays by: the game's, or those of the mod's arena whose files the discs give. */
-		EBattlingRules BattlingRulesOf(EPerfectWorksArena Arena)
-		{
-			switch (Arena)
-			{
-			case EPerfectWorksArena::Basic:
-				return EBattlingRules::PerfectWorksBasic;
-			case EPerfectWorksArena::Expert:
-				return EBattlingRules::PerfectWorksExpert;
-			default:
-				return EBattlingRules::Original;
-			}
-		}
-
 		std::string BattlingParameterList(const std::array<uint8, 6>& Parameters)
 		{
 			std::string List;
@@ -197,7 +183,7 @@ namespace Weltall
 		Fight.Settings.bRangedMovesByOwnState = Options.bRangedMovesByOwnState;
 		Fight.Settings.bPracticeComputerAtStyleLevel = Options.bPracticeComputerAtStyleLevel;
 		Fight.Settings.bPracticeFrameRateAsLabelled = Options.bPracticeFrameRateAsLabelled;
-		Fight.Settings.Rules = BattlingRulesOf(Session.Image().ModChanges().PerfectWorksArena);
+		Fight.Settings.Rules = Session.Balance().ArenaRules;
 		// Only a start from the menus or the scripted bout loads the saved settings; the other bouts' vibration is whatever the
 		// memory held, which the port takes as the switches the player last saved. The menus take their set's wins and the
 		// computer's level from them too.

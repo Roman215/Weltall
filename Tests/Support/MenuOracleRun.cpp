@@ -32,12 +32,14 @@ namespace Weltall::Testing
 		{
 		public:
 			void PlaySystemEffect(uint8 Effect) override { Frame.push_back(Effect); }
+			void PlayEffect(uint8 Effect) override { Effects.push_back(Effect); }
 			void Pause() override { ++Pauses; }
 			void Resume() override { ++Resumes; }
 			int32 OutputMode() const override { return Mode; }
 			void SetOutputMode(int32 NewMode) override { Mode = NewMode; }
 
 			std::vector<uint8> Frame;
+			std::vector<uint8> Effects;
 			int32 Mode = 1;
 			int32 Pauses = 0;
 			int32 Resumes = 0;
@@ -113,7 +115,7 @@ namespace Weltall::Testing
 		}
 	}
 
-	FMenuRun RunMenuScenario(const FIso9660& Disc, const FMenuScenario& Scenario)
+	FMenuRun RunMenuScenario(const FIso9660& Disc, const FMenuScenario& Scenario, IMenuSettings* Settings, const FMenuFrameObserver& Observe)
 	{
 		const auto Executable = ReadBootExecutable(Disc);
 		REQUIRE(Executable);
@@ -176,6 +178,7 @@ namespace Weltall::Testing
 		Services.Text.ButtonMap = MesKernelButtonMap;
 		Services.Disc = Scenario.Disc;
 		Services.Options = Scenario.Options;
+		Services.Settings = Settings;
 		Services.LoadOptions = FSaveLoadOptions::Original();
 		Services.Saves = Stores ? &*Stores->Store : nullptr;
 		FMenuProgram Menu(Services, {Scenario.Mode, Scenario.Param, Scenario.bGearLocked});
@@ -192,6 +195,7 @@ namespace Weltall::Testing
 			const uint16 Held = Script.empty() ? 0 : Script[std::min(static_cast<std::size_t>(Frame), Script.size() - 1)];
 			FRecordedUploads Uploads;
 			Sound.Frame.clear();
+			Sound.Effects.clear();
 			const TResult<bool> Drawn = Menu.Frame(FromReport(Held), &Uploads);
 			if (!Drawn)
 			{
@@ -205,6 +209,10 @@ namespace Weltall::Testing
 			if (!*Drawn)
 			{
 				break;
+			}
+			if (Observe)
+			{
+				Observe(Menu.Snapshot(), Sound.Effects, Sound.Frame);
 			}
 			if (Frame < Scenario.Frames)
 			{

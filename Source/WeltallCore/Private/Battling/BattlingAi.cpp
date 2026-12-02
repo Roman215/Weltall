@@ -172,7 +172,7 @@ namespace Weltall::BattlingFightOps
 			else
 			{
 				Combo(Fight, Fighter);
-				// Perfect Works' arena's computer attacks again sooner after a combo: 10 ticks a level, not 20.
+				// The rebalanced arena's computer attacks again sooner after a combo: 10 ticks a level, not 20.
 				Ai.Timer = AttackTimer(Fight, Ai, ArenaRules(Fight) ? 10 : 0x14);
 			}
 			Reroll(Fight, Ai, Fighter);
@@ -225,7 +225,7 @@ namespace Weltall::BattlingFightOps
 		{
 			Ai.Phase = 0;
 			Ai.Mode = EBattlingAiMode::Wait;
-			// Perfect Works' arena's computer waits (2 - level) x 5 + 25 ticks.
+			// The rebalanced arena's computer waits (2 - level) x 5 + 25 ticks.
 			Ai.Timer = static_cast<int16>(ArenaRules(Fight) ? (2 - Ai.Level) * 5 + 25 : (2 - Ai.Level) * 0x1E + 0x5A);
 			Reroll(Fight, Ai, Fighter);
 		}
@@ -592,7 +592,7 @@ namespace Weltall::BattlingFightOps
 		Ai.Mode = EBattlingAiMode::Wait;
 		Ai.Counter = 0;
 		Fighter.Stick = 0;
-		// Perfect Works' arena's computer keeps under half an Ether Bullet's heat from the top.
+		// The rebalanced arena's computer keeps under half an Ether Bullet's heat from the top.
 		Ai.HeatLimit = 0x1000 - (ArenaRules(Fight) ? Fighter.EtherHeat >> 1 : Fighter.EtherHeat);
 		Ai.Level = Fight.Settings.Level;
 		for (std::size_t Trait = 0; Trait < Ai.Traits.size(); ++Trait)

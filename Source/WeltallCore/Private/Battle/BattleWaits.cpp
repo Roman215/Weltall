@@ -87,8 +87,8 @@ namespace Weltall
 			}
 			FBattleCombatant& Combatant = Context.Combatants[Slot];
 			uint16 Speeds = Combatant.Buffs | Combatant.PermanentBuffs;
-			// Perfect Works' rebalance keeps a gear's booster in the gear's permanent buffs, which speed its pilot while boarded.
-			if (Context.bPerfectWorksRebalance && Combatant.IsInGear())
+			// The rebalance keeps a gear's booster in the gear's permanent buffs, which speed its pilot while boarded.
+			if (Context.Rebalanced() && Combatant.IsInGear())
 			{
 				Speeds |= Combatant.GearPart.PermanentBuffs;
 			}

@@ -1,17 +1,16 @@
 #include "Battle/BattleEvent.h"
 
 #include "Battle/BattleEventSteps.h"
+#include "Battle/BattleMessageLayout.h"
 #include "Battle/BattleRules.h"
 #include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
 #include "Foundation/ProcessorDivide.h"
-#include "Foundation/Sha1.h"
 #include "Media/CdImage.h"
 #include "Media/GameFileIndex.h"
 #include "Text/MessageTableIds.h"
 
 #include <algorithm>
-#include <string_view>
 
 namespace Weltall
 {
@@ -21,21 +20,22 @@ namespace Weltall
 	{
 		constexpr int32 ArchiveDirectory = 32;
 		constexpr int32 ArchiveFile = 2;
-		/** The battle events' program beside the archive, and the French translation's version of it (its SHA-1). */
+		/** The battle events' program beside the archive. */
 		constexpr int32 ProgramFile = 1;
-		constexpr std::string_view FrenchProgram = "4965dd0b4a2e8af202cd764f09c97afadec886c3";
 
-		/** Whether the disc's battle events' program is the French translation's. */
-		bool HasFrenchProgram(const FCdImage& Image, const FGameFileIndex& Index)
+		EBattleMessageLayout MessageLayoutForDisc(const FCdImage& Image, const FGameFileIndex& Index)
 		{
+			if (Image.ModChanges().bPerfectWorksBattleMessages)
+			{
+				return EBattleMessageLayout::PerfectWorks;
+			}
 			const FIndexRecord* Record = Index.Find(ArchiveDirectory, ProgramFile);
 			if (Record == nullptr)
 			{
-				return false;
+				return EBattleMessageLayout::Original;
 			}
-			const TResult<std::vector<uint8>> Sectors = ReadFileSectors(Image, *Record);
-			return Sectors && Sectors->size() >= static_cast<std::size_t>(Record->Size)
-				&& FSha1::ToHex(FSha1::Hash(std::span<const uint8>(*Sectors).first(static_cast<std::size_t>(Record->Size)))) == FrenchProgram;
+			const TResult<std::vector<uint8>> Program = ReadFileBytes(Image, *Record);
+			return Program ? BattleMessageLayoutForProgram(*Program) : EBattleMessageLayout::Original;
 		}
 		constexpr uint16 NoPc = 0xFFFF;
 		constexpr uint8 IdleScript = 1;
@@ -730,14 +730,7 @@ namespace Weltall
 		{
 			return Archive;
 		}
-		if (Image.ModChanges().bPerfectWorksBattleMessages)
-		{
-			Archive->MessageLayout = EBattleMessageLayout::PerfectWorks;
-		}
-		else if (HasFrenchProgram(Image, Index))
-		{
-			Archive->MessageLayout = EBattleMessageLayout::French;
-		}
+		Archive->MessageLayout = MessageLayoutForDisc(Image, Index);
 		Archive->ReplacedMessages.resize(Archive->MessageTables.size());
 		Archive->DiscMessageTables.resize(Archive->MessageTables.size());
 		for (std::size_t Event = 0; Event < Archive->MessageTables.size(); ++Event)

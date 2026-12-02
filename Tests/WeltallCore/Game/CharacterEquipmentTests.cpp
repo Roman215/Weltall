@@ -44,7 +44,7 @@ namespace
 namespace
 {
 	/** The oracle's random equipment and states, recomputed and their stats shown as the original's display shows them. */
-	std::string StatsDigest(bool bPerfectWorksRules)
+	std::string StatsDigest(bool bRebalancedRules)
 	{
 		Testing::FXorShift32 Random(0x57A7E5ED);
 		std::vector<uint8> Weapons = RandomBytes(Random, 256 * FEquipmentTables::RecordSize);
@@ -71,7 +71,7 @@ namespace
 			const uint32 Draw = Random.Next();
 			Record(State, Character)[IdOffset] = Draw % 3 == 0 ? Billy : static_cast<uint8>(Random.Next() % 11);
 			RecomputeCharacterEquipment(State, Character, Tables);
-			const FCharacterStats Stats = ComputeCharacterStats(State, Character, true, bPerfectWorksRules);
+			const FCharacterStats Stats = ComputeCharacterStats(State, Character, true, bRebalancedRules);
 			Digest.Update(State.Block());
 			std::array<uint8, 14> Values{};
 			for (std::size_t Stat = 0; Stat < Stats.Values.size(); ++Stat)

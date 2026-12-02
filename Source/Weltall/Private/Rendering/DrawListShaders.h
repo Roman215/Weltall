@@ -6,22 +6,6 @@
 #include "ShaderPermutation.h"
 #include "TextureReplacementParameters.h"
 
-/** A vertex as the draw-list shader reads it; the layout matches FScreenVertex in ScreenDrawList.usf. */
-struct FScreenDrawVertex
-{
-	FVector2f Position;
-	FVector2f TexCoord;
-	FVector4f Color;
-	FVector4f Clip;
-	uint32 Texture = 0;
-	uint32 Flags = 0;
-	/** Drawing from VRAM, the texture's page and CLUT as FVramTexture packs them. */
-	uint32 VramTexture = 0;
-	/** The primitive's texels, first and last (u, v, u, v a byte each): a pixel on its very edge still takes one of its own. */
-	uint32 TexelBounds = 0;
-};
-static_assert(sizeof(FScreenDrawVertex) == 64, "the draw-list shader reads 64-byte vertices");
-
 class FScreenDrawListVS final : public FGlobalShader
 {
 public:

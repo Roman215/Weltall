@@ -31,6 +31,7 @@ namespace Weltall
 		FDisplayModes DisplayModes() const override { return Owner.DisplayModes ? Owner.DisplayModes() : FDisplayModes{}; }
 		IMenuAssets* Assets() const override { return Owner.Assets; }
 		IMenuDeviceFiles* DeviceFiles() const override { return Owner.DeviceFiles; }
+		IMenuDiscFolder* DiscFolder() const override { return Owner.DiscFolder; }
 		FMenuMods Mods() const override
 		{
 			FMenuMods Found = Owner.Mods ? Owner.Mods() : FMenuMods{};
@@ -172,6 +173,7 @@ namespace Weltall
 		{
 			return Resources.Error();
 		}
+		Resources->SetRebalancedRules(Session.Balance().BattleRules == EBattleRules::Rebalanced);
 		FMenuRequest Menu;
 		Menu.Mode = static_cast<EMenuMode>(Request.MenuMode);
 		Menu.Param = Request.MenuParam;

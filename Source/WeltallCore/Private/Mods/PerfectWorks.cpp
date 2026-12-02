@@ -1,5 +1,6 @@
 #include "Mods/PerfectWorks.h"
 
+#include "Battle/BattleMessageLayout.h"
 #include "Foundation/HiddenFiles.h"
 #include "Foundation/Sha1.h"
 #include "Media/PsxExecutable.h"
@@ -44,13 +45,6 @@ namespace Weltall
 		constexpr int32 BattleEventScripts = 3088;
 		/** 32/1, the battle events' code. */
 		constexpr int32 BattleEventCode = 3087;
-		/**
-		 * The SHA-1 of each version of the mod's battle events' code whose message windows the port re-creates and has
-		 * checked against (the oracle's `battle_event_digests --perfect-works`): 0.11.4's, the same on both discs. With
-		 * any other its scripts are left out, as they may be measured for code the port lacks, and the battles'
-		 * dialogue keeps the disc's text.
-		 */
-		constexpr std::array<std::string_view, 1> KnownBattleEventCode = {"1b50f6e31037aef08dea344fee7807d8653dad9e"};
 
 		/** 1/16, the Battle program, and 16/5, MENU_MAIN. */
 		constexpr int32 BattleCode = 38;
@@ -108,7 +102,8 @@ namespace Weltall
 
 		bool IsKnownBattleEventCode(const std::filesystem::path& File)
 		{
-			return IsKnownCode(File, KnownBattleEventCode);
+			const std::optional<std::vector<uint8>> Bytes = ReadWhole(File);
+			return Bytes && BattleMessageLayoutForProgram(*Bytes) == EBattleMessageLayout::PerfectWorks;
 		}
 
 		/** The file of Record in Folder, by its record's number and whatever extension the mod gave it. */
@@ -282,14 +277,14 @@ namespace Weltall
 		return Release;
 	}
 
-	bool FPerfectWorksRelease::KnowsArenaCode(EPerfectWorksArena Arena, bool bScript) const
+	bool FPerfectWorksRelease::KnowsArenaCode(EArenaRules Arena, bool bScript) const
 	{
-		return Arena != EPerfectWorksArena::Original && KnownArenaCode[Arena == EPerfectWorksArena::Expert ? 1 : 0][bScript ? 1 : 0];
+		return Arena != EArenaRules::Original && KnownArenaCode[Arena == EArenaRules::Expert ? 1 : 0][bScript ? 1 : 0];
 	}
 
-	EPerfectWorksArena FPerfectWorksRelease::UsesArena(const FPerfectWorksOptions& Options) const
+	EArenaRules FPerfectWorksRelease::UsesArena(const FPerfectWorksOptions& Options) const
 	{
-		return Options.bEnabled && !Options.bStoryMode && KnowsArenaCode(Options.Arena, Options.bScript) ? Options.Arena : EPerfectWorksArena::Original;
+		return Options.bEnabled && !Options.bStoryMode && KnowsArenaCode(Options.Arena, Options.bScript) ? Options.Arena : EArenaRules::Original;
 	}
 
 	bool FPerfectWorksRelease::UsesRebalancedParty(const FPerfectWorksOptions& Options) const
@@ -349,9 +344,9 @@ namespace Weltall
 		{
 			Add("music_1", "music_2");
 		}
-		if (const EPerfectWorksArena Arena = UsesArena(Options); Arena != EPerfectWorksArena::Original)
+		if (const EArenaRules Arena = UsesArena(Options); Arena != EArenaRules::Original)
 		{
-			const std::string_view Folder = ArenaFolders[Arena == EPerfectWorksArena::Expert ? 1 : 0][Options.bScript ? 1 : 0];
+			const std::string_view Folder = ArenaFolders[Arena == EArenaRules::Expert ? 1 : 0][Options.bScript ? 1 : 0];
 			AddFolder(GameFiles / Folder, Chosen, [](int32 Record) { return Record >= BattleScenes.first && Record <= BattleScenes.second; });
 		}
 		if (Options.bTitleScreen)

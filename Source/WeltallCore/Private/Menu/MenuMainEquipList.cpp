@@ -278,6 +278,7 @@ namespace Weltall
 			}
 		}
 		AddProjected(EquipList.MemberName, true, PiecesEntry);
+		AddLayered(EquipList.AmmunitionDigits);
 		if (EquipList.bDescriptionShown)
 		{
 			for (FMenuLabel& Line : EquipList.Description)

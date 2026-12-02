@@ -105,8 +105,8 @@ namespace Weltall
 		Request.bPlayersOrder = true;
 		Request.EventOptions = Session.Settings().Fixes.BattleEvents;
 		Request.RuleOptions = Session.Settings().Fixes.BattleRules;
-		Request.bPerfectWorksRebalance = Session.Image().ModChanges().bPerfectWorksRebalance;
-		Request.Balance = Session.Settings().Balance;
+		Request.Balance = Session.Balance();
+		Request.NewGameWeltallMultipliers = Session.BattleFiles().NewGameWeltallMultipliers;
 		Request.AutoAdvance = Session.Settings().AutoAdvance;
 
 		std::unique_ptr<FBattleGameProgram> Program(new FBattleGameProgram(Session));

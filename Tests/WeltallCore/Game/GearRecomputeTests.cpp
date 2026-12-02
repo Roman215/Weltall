@@ -222,10 +222,10 @@ TEST_CASE("The gear shop's copy reads Perfect Works Build's part defenses as the
 		REQUIRE(ApplyGearParts(State, 0, *Tables, 3, Copy));
 		return std::pair{LittleEndian::ReadU16(Record, 0x40), LittleEndian::ReadU16(Record, 0x42)};
 	};
-	Tables->SetPerfectWorksRules(true);
+	Tables->SetRebalancedRules(true);
 	CHECK(Defenses(EGearPartsCopy::GearShop) == std::pair{uint16{400}, uint16{300}});
 	CHECK(Defenses(EGearPartsCopy::Menu) == std::pair{uint16{400}, uint16{300}});
-	Tables->SetPerfectWorksRules(false);
+	Tables->SetRebalancedRules(false);
 	CHECK(Defenses(EGearPartsCopy::GearShop) == std::pair{uint16{1}, uint16{44}});
 }
 
@@ -248,7 +248,7 @@ TEST_CASE("A gear naming a record the tables lack is left as it is", "[Game]")
 namespace
 {
 	/** The recompute's four functions run on the oracle's random tables and states, each one's digest. */
-	std::array<std::string, 4> RecomputeDigests(bool bPerfectWorksRules)
+	std::array<std::string, 4> RecomputeDigests(bool bRebalancedRules)
 	{
 		using FApply = bool (*)(FGameState&, int32, const FGearPartTables&);
 		const std::array<FApply, 4> Functions{&ApplyGearFrame, &ApplyGearArmor, &ApplyGearEngine, &ApplyGearParts};
@@ -270,7 +270,7 @@ namespace
 		}
 		auto Tables = FGearPartTables::Make(std::move(Frames), std::move(Armors), std::move(Engines), std::move(Parts), Pilots);
 		REQUIRE(Tables);
-		Tables->SetPerfectWorksRules(bPerfectWorksRules);
+		Tables->SetRebalancedRules(bRebalancedRules);
 		std::array<std::string, 4> Digests;
 		for (std::size_t Function = 0; Function < Functions.size(); ++Function)
 		{

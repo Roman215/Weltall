@@ -111,8 +111,8 @@ namespace Weltall
 		Context.bPlayersOrder = Request.bPlayersOrder;
 		Context.EventOptions = Request.EventOptions;
 		Context.RuleOptions = Request.RuleOptions;
-		Context.bPerfectWorksRebalance = Request.bPerfectWorksRebalance;
 		Context.Balance = Request.Balance;
+		Context.NewGameWeltallMultipliers = Request.NewGameWeltallMultipliers;
 		Context.AutoAdvance = Request.AutoAdvance;
 	}
 

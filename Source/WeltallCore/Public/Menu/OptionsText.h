@@ -91,6 +91,8 @@ namespace Weltall::OptionsText
 		inline constexpr FRow BattleFlashes{"Battle flashes", {"Softer dims the screen flashes", "of attacks and Ethers. Off", "removes them."}};
 		inline constexpr std::array<std::string_view, 3> BattleFlashesValues{"Original", "Softer", "Off"};
 		inline constexpr FRow PauseInBackground{"Pause in background", {"Pauses the game when its", "window isn't in focus. Play", "time stops too."}};
+		inline constexpr FRow CardAnimation{"Save/load animation", {"Shows the memory card bar", "when saving or loading, for", "the console's time or 1-3 s."}};
+		inline constexpr std::array<std::string_view, 5> CardAnimationValues{"Off", "Original", "1 second", "2 seconds", "3 seconds"};
 		inline constexpr FRow Compass{"Compass", {"Sets the field compass edge.", "Wider choices use the picture", "edge. Off hides the compass."}};
 		inline constexpr std::array<std::string_view, 5> CompassValues{"4:3", "16:9", "21:9", "Screen", "Off"};
 	}
@@ -156,10 +158,15 @@ namespace Weltall::OptionsText
 	{
 		inline constexpr FRow PartyChanges{"Party changes", {"Hold Gear L and press Menu", "to change party in free play.", "Story locks still apply."}};
 		inline constexpr std::string_view Balance = "Balance";
-		inline constexpr FRow Experience{"Experience", {"Multiplies the experience you", "get from battles. Normal is", "the original amount."}};
-		inline constexpr FRow Gold{"Gold", {"Multiplies the gold you get", "from battles. Normal is the", "original amount."}};
-		inline constexpr std::array<std::string_view, 5> RewardValues{"Normal", "1.5x", "2x", "3x", "4x"};
+		inline constexpr FRow Experience{"Experience", {"Changes the experience you", "get from battles. Normal is", "the original amount."}};
+		inline constexpr FRow Gold{"Gold", {"Changes the gold you get", "from battles. Normal is the", "original amount."}};
+		inline constexpr std::array<std::string_view, 9> RewardValues{"None", "1/4", "1/2", "3/4", "Normal", "1.5x", "2x", "3x", "4x"};
 		inline constexpr FRow Encounters{"Encounters", {"Changes how often random", "battles happen on the field", "and the world map."}};
+		inline constexpr FRow DeathblowLevels{"Deathblow levels", {"Off lets characters learn", "Deathblows at any level,", "by practice alone."}};
+		inline constexpr FRow BattleRules{"Battle rules", {"Rebalanced uses the battle,", "item and part rules made", "for rebalanced game data."}};
+		inline constexpr std::array<std::string_view, 2> BattleRulesValues{"Original", "Rebalanced"};
+		inline constexpr FRow ArenaRules{"Arena rules", {"Basic and Expert use the", "rebalanced Battling rules.", "Expert adds 2-player tweaks."}};
+		inline constexpr std::array<std::string_view, 3> ArenaRulesValues{"Original", "Basic", "Expert"};
 		inline constexpr FRow ExplorationFastForward{"Field fast-forward", {"Camera L/R change speed on", "the field and world map.", "Includes in-game scenes."}};
 		inline constexpr std::array<std::string_view, 5> EncounterValues{"None", "1/4", "1/2", "Normal", "2x"};
 		inline constexpr std::string_view Mods = "Mods";
@@ -305,6 +312,7 @@ namespace Weltall::OptionsText
 		inline constexpr FRow Zoom{"Zoom", {"Camera distance on the field.", "100% is the original.", ""}};
 		inline constexpr std::string_view ZoomValue = "{}%";
 		inline constexpr FRow Tilt{"Tilt", {"Camera angle on the field, in", "degrees. 0 is the original.", ""}};
+		inline constexpr FRow OriginalView{"Original field camera", {"Use the game's field angles", "and distance. Free camera", "controls are disabled."}};
 		inline constexpr FRow Scenes{"Cutscene camera", {"Original uses the game's", "camera in cutscenes. Custom", "keeps yours when it can."}};
 		/** The values with the switch on, then off. */
 		inline constexpr std::array<std::string_view, 2> ScenesValues{"Original", "Custom"};
@@ -523,6 +531,15 @@ namespace Weltall::OptionsText
 		inline constexpr std::string_view Drive = "Drive";
 		inline constexpr std::string_view NoFolders = "No folders";
 
+		/**
+		 * Where a computer's folder dialog chooses the disc folder: the row (its value the folder's name, or none), its help
+		 * while the dialog is open, and where the computer has no dialog.
+		 */
+		inline constexpr FRow DiscFolder{"Disc folder", {"Choose a folder to read disc", "images from, besides Games.", "They stay where they are."}};
+		inline constexpr std::string_view NoDiscFolder = "None";
+		inline constexpr std::array<std::string_view, 3> ChoosingDiscFolder{"Choose the folder in the", "window that opened.", ""};
+		inline constexpr std::array<std::string_view, 3> NoFolderDialog{"No folder window here: put", "the discs in Games, or set", "discs.folder in Settings.txt."};
+
 		/** The import: the card the saves go into, the copy (its "{}" how many), and each save picked. */
 		inline constexpr FRow Into{"Into", {"The card to copy the saves", "to. Each keeps its slot", "number."}};
 		inline constexpr FRow Copy{"Copy {}", {"Press Confirm to copy.", "", ""}};
@@ -605,6 +622,14 @@ namespace Weltall::OptionsText
 		inline constexpr std::string_view Missing = "No Xenogears discs found.";
 		inline constexpr std::string_view WhereTheyGo = "Put your disc images of the USA release (BIN/CUE, CHD, ISO or IMG) in this folder:\n{}\n"
 														"The game starts as soon as one is found.";
+		/**
+		 * On a computer, after where they go: how to use another folder, with its dialog's button or, where no dialog can open,
+		 * the line of the settings' file ("{}"); then the folder chosen ("{}").
+		 */
+		inline constexpr std::string_view ChooseFolder = "Or choose the folder they're in with the button below. They stay where they are.";
+		inline constexpr std::string_view FolderSetting = "Or write the folder they're in on the discs.folder line of this file:\n{}";
+		inline constexpr std::string_view ChooseFolderButton = "Choose folder";
+		inline constexpr std::string_view ChosenFolder = "The game also looks in your disc folder:\n{}";
 		/** A disc found, "{}" its number then its file. */
 		inline constexpr std::string_view Found = "Found disc {}: {}";
 		inline constexpr std::string_view NotUsed = "Not used:";

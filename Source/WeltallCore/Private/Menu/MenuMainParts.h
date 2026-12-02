@@ -107,6 +107,7 @@ namespace Weltall
 		std::array<bool, 8> RowShown{};
 		FMenuPrimitive MemberName;
 		std::array<FMenuLabel, 3> Description{};
+		std::vector<FMenuPrimitive> AmmunitionDigits;
 		bool bDescriptionShown = false;
 	};
 

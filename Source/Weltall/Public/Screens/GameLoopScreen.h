@@ -45,6 +45,7 @@ namespace Weltall
 	class IMenuKeys;
 	class IMenuAssets;
 	class IMenuDeviceFiles;
+	class IMenuDiscFolder;
 	class FSaveStateSlots;
 	class FSaveStore;
 	struct FSaveState;
@@ -154,6 +155,8 @@ public:
 	void SetMenuAssets(Weltall::IMenuAssets* InAssets);
 	/** The device's file picker, which the options screen's Saves page goes through; it must outlive the screen. None: the computer's folders. */
 	void SetMenuDeviceFiles(Weltall::IMenuDeviceFiles* InFiles);
+	/** The computer's folder dialog, which the options screen's Saves page chooses the disc folder with; it must outlive the screen. */
+	void SetMenuDiscFolder(Weltall::IMenuDiscFolder* InDiscFolder);
 	/** The mods the game has found, asked as the options screen's Modding page lists them (one added during play among them). */
 	void SetMenuMods(FMenuModsAsked InMods);
 	/**
@@ -272,6 +275,7 @@ private:
 	Weltall::IMenuKeys* MenuKeys = nullptr;
 	Weltall::IMenuAssets* MenuAssets = nullptr;
 	Weltall::IMenuDeviceFiles* MenuDeviceFiles = nullptr;
+	Weltall::IMenuDiscFolder* MenuDiscFolder = nullptr;
 	/** The picker's status the screen last followed. */
 	uint64 DeviceFilesRevision = 0;
 	FMenuModsAsked MenuMods;

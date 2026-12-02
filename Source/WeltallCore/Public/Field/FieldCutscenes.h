@@ -6,6 +6,9 @@ namespace Weltall
 {
 	struct FEventContext;
 
+	/** A conversation started through an actor's talk script is still running. */
+	WELTALLCORE_API bool FieldTalkUnderWay(const FEventContext& Context);
+
 	/**
 	 * Whether the field is playing one of the story's cutscenes, for the drawing that keeps the original look there.
 	 * One begins when the scripts hold the party (PlayerLock) for no talk the player began, and the scene shows itself

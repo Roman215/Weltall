@@ -117,5 +117,9 @@ namespace Weltall
 		std::array<std::vector<FMenuPrimitive>, Cards> Orbs{};
 
 		FMenuSaveDetails Details;
+		/** Width of the animated card gauge, or -1 while hidden. */
+		int32 AccessWidth = -1;
+		std::vector<FMenuPrimitive> AccessFrame;
+		std::vector<FMenuPrimitive> AccessLabel;
 	};
 }

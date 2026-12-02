@@ -157,40 +157,74 @@ namespace Weltall
 		}
 	}
 
+	std::filesystem::path ChosenDiscFolder(std::string_view Setting)
+	{
+		constexpr std::string_view Blanks = " \t\r";
+		std::string_view Text = Setting.substr(std::min(Setting.find_first_not_of(Blanks), Setting.size()));
+		Text = Text.substr(0, Text.find_last_not_of(Blanks) + 1);
+		if (Text.size() >= 2 && Text.front() == '"' && Text.back() == '"')
+		{
+			Text = Text.substr(1, Text.size() - 2);
+		}
+		if (Text.empty())
+		{
+			return {};
+		}
+		const std::filesystem::path Path(std::u8string(Text.begin(), Text.end()));
+		std::error_code Error;
+		const bool bFolder = std::filesystem::is_directory(Path, Error);
+		return !bFolder && (std::filesystem::is_regular_file(Path, Error) || IsDiscImage(Path)) ? Path.parent_path() : Path;
+	}
+
 	FGameLibrary FGameLibrary::Scan(const std::filesystem::path& Folder)
 	{
+		return Scan(std::span<const std::filesystem::path>(&Folder, 1));
+	}
+
+	FGameLibrary FGameLibrary::Scan(std::span<const std::filesystem::path> Folders)
+	{
 		FGameLibrary Library;
-		std::vector<std::filesystem::path> Candidates;
-		std::error_code Error;
-		for (auto Entry = std::filesystem::recursive_directory_iterator(Folder, std::filesystem::directory_options::skip_permission_denied, Error);
-			 !Error && Entry != std::filesystem::recursive_directory_iterator(); Entry.increment(Error))
+		// Each file with the folder it was first found in, the earlier folders' copies played before the later ones'.
+		std::vector<std::pair<std::size_t, std::filesystem::path>> Candidates;
+		std::set<std::filesystem::path> Seen;
+		for (std::size_t Index = 0; Index < Folders.size(); ++Index)
 		{
-			if (IsHiddenFile(Entry->path()))
+			std::error_code Error;
+			for (auto Entry = std::filesystem::recursive_directory_iterator(Folders[Index], std::filesystem::directory_options::skip_permission_denied, Error);
+				 !Error && Entry != std::filesystem::recursive_directory_iterator(); Entry.increment(Error))
 			{
-				Entry.disable_recursion_pending();
-				continue;
-			}
-			if (!Entry->is_regular_file(Error))
-			{
-				continue;
-			}
-			if (IsDiscImage(Entry->path()))
-			{
-				Candidates.push_back(Entry->path());
-			}
-			else if (const FUnreadKind* Kind = UnreadKindOf(Entry->path()))
-			{
-				Library.LibraryNotes.push_back({Entry->path(), std::string(Kind->Text)});
+				if (IsHiddenFile(Entry->path()))
+				{
+					Entry.disable_recursion_pending();
+					continue;
+				}
+				if (!Entry->is_regular_file(Error) || !Seen.insert(std::filesystem::absolute(Entry->path(), Error).lexically_normal()).second)
+				{
+					continue;
+				}
+				if (IsDiscImage(Entry->path()))
+				{
+					Candidates.emplace_back(Index, Entry->path());
+				}
+				else if (const FUnreadKind* Kind = UnreadKindOf(Entry->path()))
+				{
+					Library.LibraryNotes.push_back({Entry->path(), std::string(Kind->Text)});
+				}
 			}
 		}
 		// Sheets first: a disc is opened through its sheet, and the files the sheet names are not opened again.
-		std::sort(Candidates.begin(), Candidates.end(), [](const std::filesystem::path& A, const std::filesystem::path& B) {
-			return IsSheet(A) != IsSheet(B) ? IsSheet(A) : A < B;
+		std::sort(Candidates.begin(), Candidates.end(), [](const auto& A, const auto& B) {
+			if (IsSheet(A.second) != IsSheet(B.second))
+			{
+				return IsSheet(A.second);
+			}
+			return A.first != B.first ? A.first < B.first : A.second < B.second;
 		});
 
 		std::set<std::filesystem::path> SheetFiles;
-		for (const std::filesystem::path& Path : Candidates)
+		for (const auto& Candidate : Candidates)
 		{
+			const std::filesystem::path& Path = Candidate.second;
 			if (IsSheet(Path))
 			{
 				if (const std::optional<std::filesystem::path> Missing = AddSheetFiles(Path, SheetFiles))

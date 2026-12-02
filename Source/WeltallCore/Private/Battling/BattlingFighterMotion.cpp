@@ -181,7 +181,7 @@ namespace Weltall::BattlingFightOps
 		{
 			Fighter.Flags |= BattlingFlags::DashInput;
 		}
-		// Perfect Works' arena cancels as the guard is pressed too, and lets the queue be while it is held.
+		// The rebalanced arena cancels as the guard is pressed too, and lets the queue be while it is held.
 		const bool bArena = ArenaRules(Fight);
 		if ((Pressed & (bArena ? ButtonCross | ButtonL1 : ButtonCross)) != 0)
 		{

@@ -429,14 +429,19 @@ namespace Weltall
 		return {LittleEndian::ReadU16(Bytes, GameStateLayout::AirObjectXOffset), LittleEndian::ReadU16(Bytes, GameStateLayout::AirObjectZOffset)};
 	}
 
-	TResult<FGameState> LoadNewGameState(const FCdImage& Image, const FGameFileIndex& Index, const FMesNameTables& NameTables)
+	TResult<std::vector<uint8>> ReadNewGameFile(const FCdImage& Image, const FGameFileIndex& Index)
 	{
 		const FIndexRecord* Record = Index.Find(NewGameDirectory, NewGameFileNumber);
 		if (Record == nullptr)
 		{
 			return MakeError("the disc lacks the new-game file");
 		}
-		const TResult<std::vector<uint8>> File = ReadFileSectors(Image, *Record);
+		return ReadFileSectors(Image, *Record);
+	}
+
+	TResult<FGameState> LoadNewGameState(const FCdImage& Image, const FGameFileIndex& Index, const FMesNameTables& NameTables)
+	{
+		const TResult<std::vector<uint8>> File = ReadNewGameFile(Image, Index);
 		if (!File)
 		{
 			return File.Error();

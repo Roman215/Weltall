@@ -740,6 +740,7 @@ TSharedRef<const IScreenFrame> FGameLoopScreen::CaptureProgramFrame() const
 
 void FGameLoopScreen::ApplySettings(const Weltall::FPlayerSettings& InSettings)
 {
+	const bool bDiscFolderChanged = InSettings.DiscFolder != StartSettings.DiscFolder;
 	StartSettings = InSettings;
 	if (GameLoop && !InSettings.Balance.bExplorationFastForward)
 	{
@@ -754,6 +755,11 @@ void FGameLoopScreen::ApplySettings(const Weltall::FPlayerSettings& InSettings)
 	WorldMap->SetOptions(GameLoopWorldMapOptions(InSettings.Field));
 	Battle->SetOptions(InSettings.Field);
 	Battling->SetOptions(GameLoopWorldMapOptions(InSettings.Field));
+	if (bDiscFolderChanged)
+	{
+		// A voice disc in the folder chosen is heard at once.
+		RefreshVoiceDiscs();
+	}
 }
 
 void FGameLoopScreen::SetButtonGlyphs(const Weltall::IButtonGlyphs* InGlyphs)
@@ -797,6 +803,12 @@ void FGameLoopScreen::SetMenuDeviceFiles(Weltall::IMenuDeviceFiles* InFiles)
 {
 	MenuDeviceFiles = InFiles;
 	DeviceFilesRevision = InFiles != nullptr ? InFiles->Status().Revision : 0;
+	FollowMenuServices();
+}
+
+void FGameLoopScreen::SetMenuDiscFolder(Weltall::IMenuDiscFolder* InDiscFolder)
+{
+	MenuDiscFolder = InDiscFolder;
 	FollowMenuServices();
 }
 
@@ -854,6 +866,7 @@ void FGameLoopScreen::FollowMenuServices()
 	}
 	Menus->SetAssets(MenuAssets);
 	Menus->SetDeviceFiles(MenuDeviceFiles);
+	Menus->SetDiscFolder(MenuDiscFolder);
 	if (MenuMods)
 	{
 		Menus->SetMods([this]() { return MenuMods(); });

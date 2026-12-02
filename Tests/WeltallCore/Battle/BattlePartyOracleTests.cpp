@@ -35,7 +35,7 @@ namespace
 	constexpr int32 Cases = 1000;
 	constexpr const char* OriginalDigest = "fe19ad5cd2903031a0402e74e81c640050bc17f4";
 	/** The same cases on Perfect Works Build's rebalanced party's Battle (`battle_party_digests --perfect-works-rebalance`). */
-	constexpr const char* RebalanceDigest = "9efa09b557d2cca4fe7996ffc9950b117131d53b";
+	constexpr const char* RebalanceDigest = "484d793f37b7b4cfe1052e25aa52d748a7d38442";
 
 	struct FPartyCase
 	{
@@ -91,7 +91,7 @@ namespace
 		Context.Random = Case.Random.get();
 		Testing::DrawBattleAiState(G, Context, Case.State, Case.Scene);
 		const Testing::FBattlePartyCase Turn = Testing::DrawBattlePartyState(G, Context, Case.State);
-		Context.bPerfectWorksRebalance = bRebalance;
+		Context.Balance.BattleRules = bRebalance ? EBattleRules::Rebalanced : EBattleRules::Original;
 		if (bRebalance)
 		{
 			Testing::DrawPerfectWorksData(G, Context, false);

@@ -247,6 +247,68 @@ TEST_CASE("A patched copy of a disc, a fan translation's, plays in place of the 
 	std::filesystem::remove_all(Folder, Error);
 }
 
+TEST_CASE("A disc folder setting names a folder, or the folder of the disc a launcher wrote in it", "[Media]")
+{
+	const std::filesystem::path Folder = std::filesystem::temp_directory_path() / u8"WeltallChosenDiscs Xénogears";
+	std::error_code Error;
+	std::filesystem::remove_all(Folder, Error);
+	std::filesystem::create_directories(Folder);
+	WriteFile(Folder / "Xenogears (Disc 1).cue", {'x'});
+	const std::u8string Utf8 = Folder.u8string();
+	const std::string Setting(Utf8.begin(), Utf8.end());
+
+	CHECK(ChosenDiscFolder("").empty());
+	CHECK(ChosenDiscFolder(" \t\r").empty());
+	CHECK(ChosenDiscFolder(Setting) == Folder);
+	CHECK(ChosenDiscFolder(" \"" + Setting + "\" ") == Folder);
+	CHECK(ChosenDiscFolder(Setting + "/Xenogears (Disc 1).cue").lexically_normal() == Folder.lexically_normal());
+	// A disc image's name stands for its folder even while the disc is not there.
+	CHECK(ChosenDiscFolder(Setting + "/Xenogears (Disc 2).CHD").lexically_normal() == Folder.lexically_normal());
+	CHECK(ChosenDiscFolder(Setting + "/Later").lexically_normal() == (Folder / "Later").lexically_normal());
+	std::filesystem::remove_all(Folder, Error);
+}
+
+TEST_CASE("Folders scanned together give each disc once, the earlier folder's copy played", "[Media][Content]")
+{
+	REQUIRE_DISC(Disc1, EDiscRelease::UsaDisc1);
+	REQUIRE_DISC(Disc2, EDiscRelease::UsaDisc2);
+	const FGameLibrary Games = FGameLibrary::Scan(WELTALL_GAMES_DIR);
+	const std::filesystem::path Bin1 = std::filesystem::path(Games.FileOf(EDiscRelease::UsaDisc1)).replace_extension(".bin");
+	const std::filesystem::path Bin2 = std::filesystem::path(Games.FileOf(EDiscRelease::UsaDisc2)).replace_extension(".bin");
+	REQUIRE(std::filesystem::is_regular_file(Bin1));
+	REQUIRE(std::filesystem::is_regular_file(Bin2));
+	// Games' place, holding Disc 1, and the player's chosen folder, holding both (linked, on the same drive).
+	const std::filesystem::path Root = std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "out" / "tests" / "two-folders";
+	const std::filesystem::path First = Root / "Games";
+	const std::filesystem::path Chosen = Root / "Chosen";
+	std::error_code Error;
+	std::filesystem::remove_all(Root, Error);
+	std::filesystem::create_directories(First);
+	std::filesystem::create_directories(Chosen);
+	std::filesystem::create_hard_link(Bin1, First / Bin1.filename(), Error);
+	REQUIRE_FALSE(Error);
+	std::filesystem::create_hard_link(Bin1, Chosen / Bin1.filename(), Error);
+	REQUIRE_FALSE(Error);
+	std::filesystem::create_hard_link(Bin2, Chosen / Bin2.filename(), Error);
+	REQUIRE_FALSE(Error);
+
+	const std::array<std::filesystem::path, 2> Folders{First, Chosen};
+	const FGameLibrary Both = FGameLibrary::Scan(Folders);
+	CHECK(Both.FileOf(EDiscRelease::UsaDisc1) == First / Bin1.filename());
+	CHECK(Both.FileOf(EDiscRelease::UsaDisc2) == Chosen / Bin2.filename());
+	CHECK(Both.PlayableDisc(1) != nullptr);
+	CHECK(Both.PlayableDisc(2) != nullptr);
+	CHECK(Both.Notes().empty());
+	const std::array<std::filesystem::path, 2> Reversed{Chosen, First};
+	CHECK(FGameLibrary::Scan(Reversed).FileOf(EDiscRelease::UsaDisc1) == Chosen / Bin1.filename());
+	// A folder inside another, as Games chosen again or the folder above it, is read once.
+	const std::array<std::filesystem::path, 2> Overlapping{Root, Chosen};
+	const FGameLibrary Once = FGameLibrary::Scan(Overlapping);
+	CHECK(Once.Releases().size() == 2);
+	CHECK(Once.Notes().empty());
+	std::filesystem::remove_all(Root, Error);
+}
+
 TEST_CASE("A disc's BIN found without its CUE is the disc, its movies' sound kept", "[Media][Content]")
 {
 	REQUIRE_DISC(Disc1, EDiscRelease::UsaDisc1);

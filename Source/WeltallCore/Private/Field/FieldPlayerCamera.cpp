@@ -1,6 +1,7 @@
 #include "Field/FieldPlayerCamera.h"
 
 #include "Field/EventContext.h"
+#include "Field/FieldCutscenes.h"
 #include "Field/FieldCameraUpdate.h"
 
 #include <algorithm>
@@ -93,6 +94,27 @@ namespace Weltall
 			}
 			return Count;
 		}
+
+		FFieldTurnRange UnlockedTurnRange(const FFieldCamera& Camera)
+		{
+			if (Camera.ForbiddenDirections == AllDirections || Camera.LeftDirections == AllDirections)
+			{
+				return {0.0f, 0.0f, false};
+			}
+			const uint8 Closed = Camera.ForbiddenDirections | Camera.LeftDirections;
+			if (Closed == 0)
+			{
+				return {};
+			}
+			const int32 Direction = (Camera.YawGoal & 0xFFF) >> DirectionShift;
+			if ((FieldCameraDirectionBit(Direction) & Closed) != 0)
+			{
+				return {0.0f, 0.0f, false};
+			}
+			const float Down = DegreesPerDirection * static_cast<float>(CountOpenSteps(Closed, Direction, -1));
+			const float Up = DegreesPerDirection * static_cast<float>(CountOpenSteps(Closed, Direction, 1));
+			return {-std::min(Down, HalfTurn), std::min(Up, HalfTurn), false};
+		}
 	}
 
 	bool IsFieldCameraScripted(const FFieldCamera& Camera, bool bPlayerInControl)
@@ -109,25 +131,15 @@ namespace Weltall
 				|| Ramping(FieldCameraFlags::ProjectionRamp, Camera.ProjectionRamp) || Camera.bShaking || (Camera.TurnTicks != 0 && !Camera.bTurnByButtons));
 	}
 
-	FFieldTurnRange FieldViewTurnRange(const FFieldCamera& Camera)
+	FFieldTurnRange FieldViewTurnRange(const FFieldCamera& Camera, float LockedTurn)
 	{
-		if ((Camera.Flags & FieldCameraFlags::NoButtonTurn) != 0 || Camera.ForbiddenDirections == AllDirections || Camera.LeftDirections == AllDirections)
+		const FFieldTurnRange Allowed = UnlockedTurnRange(Camera);
+		if ((Camera.Flags & FieldCameraFlags::NoButtonTurn) == 0)
 		{
-			return {0.0f, 0.0f, false};
+			return Allowed;
 		}
-		const uint8 Closed = Camera.ForbiddenDirections | Camera.LeftDirections;
-		if (Closed == 0)
-		{
-			return {};
-		}
-		const int32 Direction = (Camera.YawGoal & 0xFFF) >> DirectionShift;
-		if ((FieldCameraDirectionBit(Direction) & Closed) != 0)
-		{
-			return {0.0f, 0.0f, false};
-		}
-		const float Down = DegreesPerDirection * static_cast<float>(CountOpenSteps(Closed, Direction, -1));
-		const float Up = DegreesPerDirection * static_cast<float>(CountOpenSteps(Closed, Direction, 1));
-		return {-std::min(Down, HalfTurn), std::min(Up, HalfTurn), false};
+		const float Held = std::clamp(LockedTurn, Allowed.Down, Allowed.Up);
+		return {Held, Held, false};
 	}
 
 	FFieldPoint OffsetFieldEye(const FFieldPoint& Eye, const FFieldPoint& Target, float Zoom, float Tilt, float Turn)
@@ -183,6 +195,10 @@ namespace Weltall
 	{
 		const FFieldViewInput Input = Pending;
 		Pending = {};
+		if (Offsets.bOriginalView)
+		{
+			return;
+		}
 		if (Input.bReset)
 		{
 			const bool bYields = Offsets.bYieldsToScenes;
@@ -201,7 +217,7 @@ namespace Weltall
 		}
 		Offsets.Zoom = std::clamp(Offsets.Zoom * std::exp2(-Input.Zoom), FFieldCameraOffsets::MinZoom, FFieldCameraOffsets::MaxZoom);
 		Offsets.Tilt = std::clamp(Offsets.Tilt + Input.Tilt, FFieldCameraOffsets::MinTilt, FFieldCameraOffsets::MaxTilt);
-		if (Input.Turn != 0.0f)
+		if (Input.Turn != 0.0f && (Camera.Flags & FieldCameraFlags::NoButtonTurn) == 0)
 		{
 			const FFieldTurnRange Range = FieldViewTurnRange(Camera);
 			const float From = Range.bAllRound ? Wrapped(Offsets.Turn) : std::clamp(Wrapped(Offsets.Turn), Range.Down, Range.Up);
@@ -265,23 +281,40 @@ namespace Weltall
 		return Average;
 	}
 
-	const FFieldPresentedView& FFieldPlayerCamera::Present(const FEventContext& Context, bool bTicked, bool bNewMap)
+	const FFieldPresentedView& FFieldPlayerCamera::Present(const FEventContext& Context, bool bTicked, bool bNewMap, bool bInCutscene)
 	{
 		const FFieldCamera& Game = Context.Camera;
 		FFieldCamera Camera = Game;
+		const bool bTalking = Context.PlayerLock != 0 && (Context.Messages.OpenMask != 0 || FieldTalkUnderWay(Context));
+		if (bNewMap)
+		{
+			LockedTicks = 0;
+		}
 		if (bTicked)
 		{
-			LockedTicks = Context.PlayerLock != 0 ? LockedTicks + 1 : 0;
+			if (Context.PlayerLock == 0)
+			{
+				LockedTicks = 0;
+			}
+			else if (LockedTicks <= LockedMomentTicks)
+			{
+				// Some NPCs call out as the player walks past, using their update script to open the conversation.
+				LockedTicks = bTalking ? 0 : LockedTicks + 1;
+			}
 		}
-		const bool bScripted = IsFieldCameraScripted(Camera, Context.PlayerLock == 0) || (Offsets.bYieldsToScenes && LockedTicks > LockedMomentTicks);
+		const bool bYield = Offsets.bYieldsToScenes && (bInCutscene || LockedTicks > LockedMomentTicks);
+		const bool bScripted = Offsets.bOriginalView || bYield || IsFieldCameraScripted(Camera, Context.PlayerLock == 0);
 		ApplyInput(Camera, bScripted);
-		const FFieldTurnRange Range = FieldViewTurnRange(Camera);
+		// A conversation can lock the turn buttons without moving the camera. Keep the angle already
+		// on screen, within the map's directions. An explicit reset can still return it to centre.
+		const bool bHoldTurn = bTalking && !bScripted && bStarted && !bNewMap && Offsets.Turn != 0.0f;
+		const FFieldTurnRange Range = FieldViewTurnRange(Camera, bHoldTurn ? TurnShown : 0.0f);
 		Basis.bScripted = bScripted;
 		Basis.Range = Range;
 		const float TurnTarget = Range.bAllRound ? Wrapped(Offsets.Turn) : std::clamp(Wrapped(Offsets.Turn), Range.Down, Range.Up);
 		const float WeightTarget = bScripted ? 0.0f : 1.0f;
 		const bool bSnap = !bStarted || bNewMap || Context.SettleTicks != 0;
-		if (bSnap)
+		if (bSnap || Offsets.bOriginalView)
 		{
 			OffsetWeight = WeightTarget;
 			TurnShown = TurnTarget;
@@ -304,7 +337,7 @@ namespace Weltall
 		Camera.Eye = Shaken(Game.Eye, Shift);
 		Camera.Target = Shaken(Game.Target, Shift);
 		const std::array<FFieldPoint, 2> Smoothed = StepSmoothed(Camera.Eye, Camera.Target, bTicked, bSnap);
-		const double Smoothing = 1.0 - Eased(OffsetWeight);
+		const double Smoothing = Offsets.bOriginalView ? 0.0 : 1.0 - Eased(OffsetWeight);
 		for (std::size_t Axis = 0; Axis < 3; ++Axis)
 		{
 			Camera.Eye[Axis] += static_cast<int32>(std::lround((Smoothed[0][Axis] - static_cast<double>(Camera.Eye[Axis])) * Smoothing));
@@ -334,6 +367,11 @@ namespace Weltall
 		const float Shows = Eased(OffsetWeight);
 		TurnApplied = TurnShown * Shows;
 		BuildShown(Shown, {std::pow(Offsets.Zoom, Shows), Offsets.Tilt * Shows, TurnApplied});
+		if (Offsets.bOriginalView)
+		{
+			// Use the view the field tick actually drew, including its previous-tick look-at.
+			Shown.bUnrounded = false;
+		}
 		return Shown;
 	}
 
@@ -381,8 +419,13 @@ namespace Weltall
 
 	FFieldViewOffsets FFieldPlayerCamera::LiveOffsets() const
 	{
+		if (Offsets.bOriginalView)
+		{
+			return {};
+		}
 		const FFieldViewInput& Input = Pending;
-		if (!bStarted || Basis.bScripted || Input.bReset || (Input.Turn == 0.0f && Input.Tilt == 0.0f && Input.Zoom == 0.0f))
+		const float TurnDelta = (Basis.Camera.Flags & FieldCameraFlags::NoButtonTurn) == 0 ? Input.Turn : 0.0f;
+		if (!bStarted || Basis.bScripted || Input.bReset || (TurnDelta == 0.0f && Input.Tilt == 0.0f && Input.Zoom == 0.0f))
 		{
 			return Shown.Offsets;
 		}
@@ -391,13 +434,13 @@ namespace Weltall
 		const float Zoom = std::clamp(Offsets.Zoom * std::exp2(-Input.Zoom), FFieldCameraOffsets::MinZoom, FFieldCameraOffsets::MaxZoom);
 		const float Tilt = std::clamp(Offsets.Tilt + Input.Tilt, FFieldCameraOffsets::MinTilt, FFieldCameraOffsets::MaxTilt);
 		float Turn = Offsets.Turn;
-		if (Input.Turn != 0.0f)
+		if (TurnDelta != 0.0f)
 		{
 			const float From = Range.bAllRound ? Wrapped(Offsets.Turn) : std::clamp(Wrapped(Offsets.Turn), Range.Down, Range.Up);
-			Turn = Range.bAllRound ? Wrapped(From + Input.Turn) : std::clamp(From + Input.Turn, Range.Down, Range.Up);
+			Turn = Range.bAllRound ? Wrapped(From + TurnDelta) : std::clamp(From + TurnDelta, Range.Down, Range.Up);
 		}
 		const float Target = Range.bAllRound ? Wrapped(Turn) : std::clamp(Wrapped(Turn), Range.Down, Range.Up);
-		const float Step = std::abs(Input.Turn);
+		const float Step = std::abs(TurnDelta);
 		const float NextTurn = Range.bAllRound ? Wrapped(TurnShown + Approach(0.0f, Wrapped(Target - TurnShown), Step)) : Approach(TurnShown, Target, Step);
 		const float Shows = Eased(OffsetWeight);
 		return {std::pow(Zoom, Shows), Tilt * Shows, NextTurn * Shows};

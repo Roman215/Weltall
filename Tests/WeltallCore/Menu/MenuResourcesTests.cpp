@@ -20,7 +20,8 @@ using namespace Weltall;
 using Weltall::Testing::FModFilesGiven;
 
 // Perfect Works Build's rebalanced party brings its own part tables, whose defenses are words at +0Ch and +0Eh: the Menu's
-// tables, which the Gear screen, the gear shop and a save's load recompute the gears with, read them as its Menu does.
+// tables, which the Gear screen, the gear shop and a save's load recompute the gears with, read them as its Menu does
+// under the rebalanced rules the game's menus take (FGameSession::Balance); loaded alone, they keep the original's.
 TEST_CASE("With Perfect Works' rebalanced party the Menu's gear parts give their defenses as the mod's Menu reads them", "[Menu][Mods][Content]")
 {
 	constexpr std::size_t WeltallRecord = 0x978;
@@ -48,11 +49,13 @@ TEST_CASE("With Perfect Works' rebalanced party the Menu's gear parts give their
 		const FModFilesGiven Given(*Disc, FDiscModFiles::Make(*Index, 1, Files, Release->Changes(Options, Files)));
 		auto Resources = FMenuResources::Load(Disc->Image(), *Index, *Executable);
 		REQUIRE(Resources);
+		CHECK_FALSE(Resources->GearParts().UsesRebalancedRules());
+		Resources->SetRebalancedRules(true);
 		return Resources->GearParts();
 	};
 
 	const FGearPartTables Rebalanced = Tables();
-	REQUIRE(Rebalanced.UsesPerfectWorksRules());
+	REQUIRE(Rebalanced.UsesRebalancedRules());
 	int32 Defended = 0;
 	int32 ReadOtherwise = 0;
 	for (int32 Id = 1; Id < 0x100 && !Rebalanced.Part(static_cast<uint8>(Id)).empty(); ++Id)
@@ -72,7 +75,4 @@ TEST_CASE("With Perfect Works' rebalanced party the Menu's gear parts give their
 	}
 	CHECK(Defended > 0);
 	CHECK(ReadOtherwise > 0);
-
-	Options.bRebalancedParty = false;
-	CHECK_FALSE(Tables().UsesPerfectWorksRules());
 }

@@ -7,16 +7,8 @@
 
 #include "/Engine/Public/Platform.ush"
 #include "/Weltall/Private/PsxVram.ush"
+#include "/Weltall/Private/ScreenDrawListRules.ush"
 #include "/Weltall/Private/TextureReplacements.ush"
-
-#define NO_TEXTURE 0xFFFF
-#define FLAG_MODULATE 1
-
-// Which pixels a draw keeps.
-#define PASS_OPAQUE 0
-#define PASS_PLAIN_TEXELS 1
-#define PASS_SEMI_TRANSPARENT_TEXELS 2
-#define PASS_BLEND_ALL 3
 
 // Must match SemiTransparentTexelAlpha in the core (128 / 255).
 #define SEMI_TRANSPARENT_ALPHA (128.0 / 255.0)
@@ -35,7 +27,7 @@ struct FScreenVertex
 	float4 Color;
 	// The pixels drawn, in game-screen pixels: left, top, right, bottom (exclusive).
 	float4 Clip;
-	// The texture's layer, or with RAW_VRAM 0; NO_TEXTURE for none.
+	// The texture's layer, or with RAW_VRAM 0; DRAW_LIST_NO_TEXTURE for none.
 	uint Texture;
 	uint Flags;
 	// With RAW_VRAM, the texture's page and CLUT, packed.
@@ -86,27 +78,21 @@ float4 MainPS(
 	nointerpolation float4 Clip : TEXCOORD1,
 	nointerpolation uint4 Texture : TEXCOORD2) : SV_Target0
 {
-	// The GPU's drawing area: pixels outside the primitive's clip rectangle are not written.
 	const float2 Screen = (SvPosition.xy - ScreenRect.xy) * ScreenSize / ScreenRect.zw;
-	if (any(Screen < Clip.xy) || any(Screen >= Clip.zw))
+	if (DrawListClipped(Screen, Clip))
 	{
 		discard;
 	}
 
 	float3 Rgb = Color.rgb / 255.0;
-	if (Texture.x != NO_TEXTURE)
+	if (Texture.x != DRAW_LIST_NO_TEXTURE)
 	{
-		// Rounding can put a pixel on the primitive's very edge a hair past its last texel; a primitive
-		// whose texels wrap round the page's edge has no bounds (its first texel after its last).
-		const int2 First = int2(Texture.w & 0xFF, (Texture.w >> 8) & 0xFF);
-		const int2 Last = int2((Texture.w >> 16) & 0xFF, Texture.w >> 24);
-		const int2 Texel = First.x > Last.x ? int2(floor(TexCoord)) & 255 : clamp(int2(floor(TexCoord)), First, Last);
+		const int2 Texel = DrawListTexel(TexCoord, Texture.w);
 #if RAW_VRAM
 		FPsxTexel Fetched;
-		const float2 Bounded = First.x > Last.x ? TexCoord : clamp(TexCoord, float2(First), float2(Last) + 0.99999);
 		const uint PassKinds = DrawPass == PASS_PLAIN_TEXELS ? 1u << TEXEL_PLAIN
 			: DrawPass == PASS_SEMI_TRANSPARENT_TEXELS ? 1u << TEXEL_SEMI_TRANSPARENT : (1u << TEXEL_PLAIN) | (1u << TEXEL_SEMI_TRANSPARENT);
-		if (!SampleReplacement(Vram, Texture.z, Texel, frac(Bounded), true, PassKinds, Fetched)) Fetched = PsxFetchTexel(Vram, Texture.z, Texel);
+		if (!SampleReplacement(Vram, Texture.z, Texel, frac(DrawListBoundedCoord(TexCoord, Texture.w)), true, PassKinds, Fetched)) Fetched = PsxFetchTexel(Vram, Texture.z, Texel);
 		const float3 SampleRgb = Fetched.Rgb;
 		const bool bTransparent = Fetched.Kind == TEXEL_TRANSPARENT;
 		const bool bSemiTransparentTexel = Fetched.Kind == TEXEL_SEMI_TRANSPARENT;
@@ -116,11 +102,11 @@ float4 MainPS(
 		const bool bTransparent = Sample.a < 0.5 * SEMI_TRANSPARENT_ALPHA;
 		const bool bSemiTransparentTexel = !bTransparent && Sample.a < 0.5 * (1.0 + SEMI_TRANSPARENT_ALPHA);
 #endif
-		if (bTransparent || (DrawPass == PASS_PLAIN_TEXELS && bSemiTransparentTexel) || (DrawPass == PASS_SEMI_TRANSPARENT_TEXELS && !bSemiTransparentTexel))
+		if (!DrawListKeepsTexel(DrawPass, bTransparent, bSemiTransparentTexel))
 		{
 			discard;
 		}
-		Rgb = (Texture.y & FLAG_MODULATE) != 0 ? saturate(SampleRgb * Color.rgb / 128.0) : SampleRgb;
+		Rgb = DrawListTexelColor(SampleRgb, Color.rgb, Texture.y);
 	}
 	return float4(Rgb * ColorScale, OutputAlpha);
 }

@@ -429,7 +429,7 @@ namespace Weltall
 		uint8 NextMessageBox = 0;
 		/**
 		 * With `bDeusKeepsCamera` (or a program that does it, FBattleProgramTables::bQueueKeepsCamera), the last queue
-		 * write's third byte (Perfect Works' rebalance: the byte after it): while it is set, the show's next taking of the
+		 * write's third byte (the rebalance: the byte after it): while it is set, the show's next taking of the
 		 * camera for a model (sequence op 68) is passed over, and that op or the next damage numbers clear it.
 		 */
 		uint8 KeepCamera = 0;
@@ -444,13 +444,13 @@ namespace Weltall
 		FBattleEventOptions EventOptions;
 		/** The fixes of the rules' broken effects in use; the setup keeps them. */
 		FBattleRuleOptions RuleOptions;
-		/**
-		 * The rules of Perfect Works Build's rebalance in place of the original's, which its party and items are made for
-		 * (research inputs/perfect-works-build.md, "Its rebalance code"); the setup keeps them.
-		 */
-		bool bPerfectWorksRebalance = false;
-		/** The player's changes to the balance in use (the rewards'); the setup keeps them. */
+		/** The player's changes to the balance in use (the rewards', the rules'); the setup keeps them. */
 		FGameBalance Balance;
+		/**
+		 * Weltall's two gear records' attack multiplier in the new game's state, which the rebalanced rules give them early
+		 * in the story where the original's give 10; the setup keeps them.
+		 */
+		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
 		/** The player's auto-advancing text, which the events' messages follow; the setup keeps it. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
 		/** What the battle's result works out (BattleResult.h), and its routine with the screen. */
@@ -546,6 +546,9 @@ namespace Weltall
 		static constexpr uint16 EnemyCommandIndex(int32 Command) { return static_cast<uint16>(FirstEnemyCommand + Command); }
 		/** Whether a record holds a command the tables gave: not a gear table's last, nor past the enemies' table. */
 		WELTALLCORE_API static bool IsLoadedCommand(int32 Index);
+
+		/** The battle plays by the rebalanced rules (EBattleRules), not the original's. */
+		bool Rebalanced() const { return Balance.BattleRules == EBattleRules::Rebalanced; }
 
 		/**
 		 * How the party is drawn: as its player has it (FCharacterLooks); where an event stages the battle or a special

@@ -95,6 +95,7 @@ namespace Weltall
 		DrawCellIcons(PerCard, PerCard, 2 * PerCard);
 		DrawCellOutlines();
 		DrawCardLabels();
+		DrawCardAccess();
 		if (++Files.IconFrames == FramesPerStep)
 		{
 			Files.IconFrames = 0;
@@ -121,6 +122,29 @@ namespace Weltall
 				Files.Grey = GreyStep;
 			}
 		}
+	}
+
+	void FMenuMain::DrawCardAccess()
+	{
+		if (Files.AccessWidth < 0)
+		{
+			return;
+		}
+		const bool bComplete = Files.AccessWidth == 256;
+		if (bComplete || IdleFrames % 6 >= 4)
+		{
+			AddScreen(Files.AccessLabel);
+		}
+		AddScreen(Files.AccessFrame);
+		FMenuPrimitive Fill;
+		Fill.Code = MenuGpu::FlatQuad;
+		Fill.Corners[0].Color = bComplete ? FDrawColor{0, 160, 0} : FDrawColor{160, 160, 0};
+		for (std::size_t Corner = 0; Corner < Fill.Corners.size(); ++Corner)
+		{
+			Fill.Corners[Corner].X = static_cast<int16>((Corner % 2 == 0) ? 32 : 32 + Files.AccessWidth);
+			Fill.Corners[Corner].Y = Corner < 2 ? 97 : 104;
+		}
+		Table.Add(PiecesEntry, Fill);
 	}
 
 	void FMenuMain::DrawCellHighlight()

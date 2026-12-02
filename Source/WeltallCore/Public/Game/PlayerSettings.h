@@ -10,6 +10,7 @@
 #include "Field/FieldRenderOptions.h"
 #include "Foundation/Types.h"
 #include "Game/BattleSpeed.h"
+#include "Game/CardAnimation.h"
 #include "Game/GameBalance.h"
 #include "Game/SaveLoad.h"
 #include "Graphics/VramUploads.h"
@@ -68,6 +69,11 @@ namespace Weltall
 
 	struct FPlayerSettings
 	{
+		/**
+		 * The folder the player chose, besides Games, for the game to read disc images from where they lie (ChosenDiscFolder
+		 * reads it): empty for Games alone. The host keeps it: the options screen never changes it.
+		 */
+		std::string DiscFolder;
 		FGameFixes Fixes;
 		FDisplayOptions Display;
 		FFieldRenderOptions Field;
@@ -86,6 +92,8 @@ namespace Weltall
 		FWorldMapCameraOffsets WorldMapCamera;
 		/** A chapter's title card is shown as the chapter begins. */
 		bool bChapterCards = true;
+		/** Whether saving or loading from the File menu shows the memory card's gauge and effects, and for how long. */
+		ECardAnimation CardAnimation = ECardAnimation::Off;
 		/** How fast messages are typed: twice the original's until the player chooses. */
 		EMesTextSpeed TextSpeed = EMesTextSpeed::Double;
 		/** Whether a page of dialogue that waits for the button goes on by itself, and how soon: off, as the original. */

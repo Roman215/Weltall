@@ -1,5 +1,7 @@
 #include "Game/BattleGameFiles.h"
 
+#include "Game/GameState.h"
+#include "Game/GameStateLayout.h"
 #include "Graphics/GteMath.h"
 
 namespace Weltall
@@ -73,6 +75,19 @@ namespace Weltall
 			return StartSounds.Error();
 		}
 		Files->StartSounds = *StartSounds;
+		const TResult<std::vector<uint8>> NewGame = ReadNewGameFile(Image, Index);
+		if (!NewGame)
+		{
+			return NewGame.Error();
+		}
+		if (NewGame->size() < FGameState::BlockSize)
+		{
+			return MakeError("the new-game file is too short");
+		}
+		for (std::size_t Record = 0; Record < Files->NewGameWeltallMultipliers.size(); ++Record)
+		{
+			Files->NewGameWeltallMultipliers[Record] = (*NewGame)[GameStateLayout::GearOffset(Record) + GameStateLayout::Gear::BaseMultiplier];
+		}
 		return Files;
 	}
 

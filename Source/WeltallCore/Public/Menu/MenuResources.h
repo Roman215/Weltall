@@ -267,6 +267,8 @@ namespace Weltall
 		std::span<const uint8> Growth() const { return GrowthTable; }
 		/** The gears' frames, armors, engines and parts, and each gear's pilot. */
 		const FGearPartTables& GearParts() const { return GearPartTables; }
+		/** The menus play by the rebalanced rules (EBattleRules): their item use, shown stats and gear parts'. Off as loaded. */
+		void SetRebalancedRules(bool bOn) { GearPartTables.SetRebalancedRules(bOn); }
 		/** The gear weapons' records (0x14 bytes each). */
 		std::span<const uint8> GearWeapons() const { return GearWeaponTable; }
 		/** The items' records (0x10 bytes each). */

@@ -255,6 +255,7 @@ TEST_CASE("A won battle's gold goes into the purse at the player's rate and stay
 	};
 	CHECK(GoldWon(ERewardRate::Original) == SoldiersGold);
 	CHECK(GoldWon(ERewardRate::Quadruple) == 4 * SoldiersGold);
+	CHECK(GoldWon(ERewardRate::None) == 0);
 }
 
 TEST_CASE("The G Elements battle finishes with Perfect Works Story Mode and revised text", "[Game][Battle][Content][Mods]")

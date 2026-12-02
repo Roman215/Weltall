@@ -40,6 +40,7 @@ they come in. See [Reporting a problem](#reporting-a-problem) for where to find 
   the compass uses its original placement.
 - **Smooth motion at any refresh rate**, including 120 Hz and above, without changing the game's pace.
 - **A free camera** on the field and world map, with rotation, tilt and zoom using a mouse or right stick.
+  Turn on **Options → Camera → Original field camera** to use the game's own field views throughout play and cutscenes.
 - **Per-pixel depth sorting** to fix characters, Gears and scenery clipping or flickering over each other.
 - **Graphics options** for sharper or smoother scenery and sprites, anti-aliasing, upscaled movies, a CRT filter and
   integer scaling.
@@ -51,8 +52,10 @@ they come in. See [Reporting a problem](#reporting-a-problem) for where to find 
 - **Optional field fast-forward** under **Options → Modding → Balance → Field fast-forward**. Use R1 and L1 to
   step through 1x, 2x and 4x on the field and world map, including in-game scenes. While enabled,
   use the right stick or mouse to move the camera. Menus and prerecorded movies play at normal speed.
-- **Balance options** to earn up to four times the experience and gold, and to have fewer random battles, more of
-  them, or none at all.
+- **Balance options** to earn anywhere from no experience and gold (for a low-level game) up to four times as much,
+  to have fewer random battles, more of them, or none at all, and to learn Deathblows by practice alone, without
+  their level requirements. **Battle rules** and **Arena rules** play by rebalanced rules for battles, items and
+  Gear parts, and for the Battling arena, made for rebalanced game data.
 - **Optional party changes during free play**: enable **Options → Modding → Party changes**, then hold L2 and
   press Square (the bound Gear L and Menu controls). Story member locks still apply.
 - **Chapter titles** displayed when each chapter begins.
@@ -66,6 +69,8 @@ they come in. See [Reporting a problem](#reporting-a-problem) for where to find 
   [Android](#android)).
 - **Save options** to load from the menu anywhere, import PlayStation memory-card or emulator saves, and export
   memory-card images, plus save states on the field and world map.
+  **Options → Display → Save/load animation** shows the original memory-card bar and sounds when saving or loading
+  from File: **Original** takes as long as a real memory card, or pick 1, 2 or 3 seconds. It's Off by default.
 - **A clear save and New Game+**, with a choice of what to carry over and additional character and party options
   for repeat playthroughs (see below).
 - **Fixes for bugs in the original game**.
@@ -86,13 +91,19 @@ trademarks belong to their respective owners.
 
 ## Playing
 
-Download the build for your system and unzip it wherever you want. Put the USA or undub disc images in
-the `Games` folder (subfolders work too), then run `Weltall.exe` on Windows or `Weltall.sh` on Linux.
-Windows requires 64-bit Windows 10 or 11 and a DirectX 12 graphics card. Linux requires a 64-bit
-system with a Vulkan graphics driver. If neither disc is there, the game shows where it looked and what
+Download the build for your system (`Windows-x64` or `Linux-x64` in the file name) and unzip it wherever you want.
+Put the USA or undub disc images in the `Games` folder (subfolders work too), then run `Weltall.exe` on Windows or
+`Weltall.sh` on Linux. Windows requires 64-bit Windows 10 or 11 and a DirectX 12 graphics card. Linux requires a
+64-bit system with a Vulkan graphics driver. If neither disc is there, the game shows where it looked and what
 it found, then starts once you add one. If you start with only Disc 2, the game asks for Disc 1 when you
 choose New Game or load a Disc 1 save, as the original does. For phones and tablets, see
 [Android](#android) below.
+
+If your disc images are in another folder, choose it with **Choose folder** on the screen that says no discs
+were found, or with **Options → Saves → Disc folder**. Weltall uses them where they are, without copying them.
+Where no folder window can open (such as Steam's gaming mode), write the folder on the `discs.folder` line of
+`Settings.txt` instead. [RecompLauncher](https://recomplauncher.com) can also install Weltall: pick your disc
+images there and it fills in that line for you.
 
 Players have run the Linux build on a Steam Deck and on CachyOS with an AMD graphics card.
 
@@ -101,6 +112,7 @@ page with the balance options and the Assets page. **Auto-advance text** (Off by
 dialogue by itself after a pause to read them; choices always wait for you. During battles, R1 increases the speed from 1x to 2x to 4x, and
 L1 decreases it. Press **L** (or a controller's L3, pressing the left stick) to read the dialogue so far in the
 **message log**: Up and Down scroll it, L1 and R1 turn a page, and Cancel closes it. The game waits while it is open.
+In the Equip screen's lists of weapons, accessories and Gear parts, L1 and R1 also move a page at a time.
 
 If your controller's button labels differ from the prompts, choose **Options → Controls → Controller icons**.
 **Automatic** follows the detected controller; **Xbox**, **PlayStation**, **Nintendo** and **Steam Deck** use
@@ -220,6 +232,13 @@ On a PlayStation controller, A is ×, B is ○, X is □ and Y is △. On a Swit
 they sit, so B is ×, A is ○, Y is □ and X is △. You can rebind every control on the Controls page. Wherever the
 game mentions a PlayStation button, it shows the key or controller button you've assigned to it.
 
+Steam only gives a Steam Controller (or any controller Steam Input manages) its game layout in programs that Steam
+starts. If you start Weltall another way, such as from RecompLauncher or a desktop shortcut, Steam keeps the
+controller on its desktop layout, which makes it act as a mouse and keyboard, so Weltall doesn't see a controller. To
+fix this, add `Weltall.exe` (`Weltall.sh` on Linux) to Steam with **Games → Add a Non-Steam Game to My Library** and
+start it from there. It keeps the same settings and saves. Alternatively, change the controller's **Desktop Layout**
+in Steam's controller settings to a gamepad layout, though that also changes how it works on your desktop.
+
 ### Saves and settings
 
 On Windows, settings and saves are in `%LOCALAPPDATA%\Weltall`. On Linux, settings are in
@@ -322,9 +341,11 @@ key, or Android won't install it as an update. A Shipping package needs the key;
 other configurations use the SDK's debug key.
 
 `python Scripts/package.py --archive Shipping` also creates a release zip in `out/releases`, without
-disc images, and a separate debug symbols archive. For Android, the release file is the arm64 APK.
+disc images, and a separate debug symbols archive. For Android, the release file is the arm64 APK. Windows and
+Linux packages carry a `recomplauncher.json` beside the program, which tells RecompLauncher how to set up and
+start the game and where its saves and logs are.
 
-`python Scripts/release.py 1.0.4` builds the Windows, Linux and Android Shipping packages from a
+`python Scripts/release.py 1.0.5` builds the Windows, Linux and Android Shipping packages from a
 pushed commit whose `ProjectVersion` matches that version. It creates the archives and a GitHub draft
 release with the player downloads and release notes, using the GitHub CLI. Publish the draft from
 the release page.

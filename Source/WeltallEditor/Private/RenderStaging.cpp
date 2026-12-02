@@ -656,12 +656,13 @@ bool LoadSaveOfStory(Weltall::FGameSession& Session, const FString& Folder, int3
 		UE_LOG(LogRenderStaging, Error, TEXT("No save of the folder was made with the story at %d or before"), Story);
 		return false;
 	}
-	const auto Tables = Weltall::FGearPartTables::Load(Session.Image(), Session.Index());
+	auto Tables = Weltall::FGearPartTables::Load(Session.Image(), Session.Index());
 	if (!Tables)
 	{
 		UE_LOG(LogRenderStaging, Error, TEXT("The gear parts cannot be read: %hs"), Tables.Error().Message.c_str());
 		return false;
 	}
+	Tables->SetRebalancedRules(Session.Balance().BattleRules == Weltall::EBattleRules::Rebalanced);
 	auto Loaded = Weltall::LoadOriginalSave(*Chosen, Session.Game(), *Tables, Session.Text().NameTables);
 	if (!Loaded)
 	{

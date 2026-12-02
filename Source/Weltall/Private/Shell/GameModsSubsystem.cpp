@@ -69,7 +69,7 @@ void UGameModsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 			UE_LOG(LogWeltall, Warning, TEXT("Perfect Works Build %hs rebalances the enemies with code Weltall doesn't know: the game keeps the original enemies"),
 				Found.PerfectWorks->Version().c_str());
 		}
-		if (InUse.Arena != Weltall::EPerfectWorksArena::Original && !Found.PerfectWorks->KnowsArenaCode(InUse.Arena, InUse.bScript))
+		if (InUse.Arena != Weltall::EArenaRules::Original && !Found.PerfectWorks->KnowsArenaCode(InUse.Arena, InUse.bScript))
 		{
 			UE_LOG(LogWeltall, Warning, TEXT("Perfect Works Build %hs rebalances the Battling arena with code Weltall doesn't know: the arena keeps its original gears and rules"),
 				Found.PerfectWorks->Version().c_str());
@@ -78,10 +78,10 @@ void UGameModsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		{
 			UE_LOG(LogWeltall, Log, TEXT("Perfect Works Build's rebalanced party and items in use, with its rules"));
 		}
-		if (Found.PerfectWorks->UsesArena(InUse) != Weltall::EPerfectWorksArena::Original)
+		if (Found.PerfectWorks->UsesArena(InUse) != Weltall::EArenaRules::Original)
 		{
 			UE_LOG(LogWeltall, Log, TEXT("Perfect Works Build's arena (%s mode) in use, with its rules"),
-				Found.PerfectWorks->UsesArena(InUse) == Weltall::EPerfectWorksArena::Expert ? TEXT("Expert") : TEXT("Basic"));
+				Found.PerfectWorks->UsesArena(InUse) == Weltall::EArenaRules::Expert ? TEXT("Expert") : TEXT("Basic"));
 		}
 	}
 	else

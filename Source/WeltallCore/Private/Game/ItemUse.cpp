@@ -35,7 +35,7 @@ namespace Weltall
 		constexpr uint16 HighestHp = 999;
 		constexpr uint16 HighestEp = 99;
 		constexpr uint8 HighestWeightGain = 200;
-		/** Perfect Works' rebalance's further steps: agility up to 16, the learning rate up to 12. */
+		/** The rebalance's further steps: agility up to 16, the learning rate up to 12. */
 		constexpr uint16 AgilityStep = 0x0200;
 		constexpr uint16 LearningRateStep = 0x0100;
 		constexpr std::size_t AgilityField = 0x5A;
@@ -76,10 +76,10 @@ namespace Weltall
 		}
 
 		/**
-		 * Perfect Works' rebalance's stat items: each step on its whole sum, capped (200, max HP 999, max EP 99), and its
+		 * The rebalance's stat items: each step on its whole sum, capped (200, max HP 999, max EP 99), and its
 		 * agility and learning rate steps.
 		 */
-		void ApplyPerfectWorksStatSteps(std::span<uint8> Block, std::size_t Record, uint16 Parameter, uint8 Power)
+		void ApplyRebalancedStatSteps(std::span<uint8> Block, std::size_t Record, uint16 Parameter, uint8 Power)
 		{
 			const uint32 Step = Power;
 			for (const FStatStep& Stat : StatSteps)
@@ -153,7 +153,7 @@ namespace Weltall
 		}
 	}
 
-	bool ApplyItemInMenu(FGameState& State, int32 Character, std::span<const uint8> Item, bool bPerfectWorksRules)
+	bool ApplyItemInMenu(FGameState& State, int32 Character, std::span<const uint8> Item, bool bRebalancedRules)
 	{
 		if (Item.size() < ItemRecord::Size)
 		{
@@ -191,9 +191,9 @@ namespace Weltall
 		{
 			WriteU16(Block, Record + Character::Ep, Points(Character::MaxEp));
 		}
-		if ((Effects & Effect::Stats) != 0 && bPerfectWorksRules)
+		if ((Effects & Effect::Stats) != 0 && bRebalancedRules)
 		{
-			ApplyPerfectWorksStatSteps(Block, Record, Parameter, Power);
+			ApplyRebalancedStatSteps(Block, Record, Parameter, Power);
 		}
 		else if ((Effects & Effect::Stats) != 0)
 		{

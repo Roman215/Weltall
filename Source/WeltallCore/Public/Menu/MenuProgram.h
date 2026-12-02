@@ -38,6 +38,7 @@ namespace Weltall
 	class FStoryWayBack;
 	class IMenuAssets;
 	class IMenuDeviceFiles;
+	class IMenuDiscFolder;
 	class FVram;
 	class IVramUploads;
 	struct FPlayClock;
@@ -78,6 +79,8 @@ namespace Weltall
 
 		/** One of the menus' system effects (1 the cursor, 2 a confirm, 3 a cancel, 4 the buzzer...). */
 		virtual void PlaySystemEffect(uint8 Effect) = 0;
+		/** Play on an available effect pair so simultaneous sounds keep their own voices. */
+		virtual void PlayEffect(uint8 Effect) = 0;
 		/** The sound stands still while no controller is connected, and goes on. */
 		virtual void Pause() = 0;
 		virtual void Resume() = 0;
@@ -142,6 +145,8 @@ namespace Weltall
 		virtual IMenuAssets* Assets() const { return nullptr; }
 		/** The device's file picker, which the Saves page's transfers go through; none where the game browses the computer's folders itself. */
 		virtual IMenuDeviceFiles* DeviceFiles() const { return nullptr; }
+		/** The computer's folder dialog for the disc folder, on the Saves page; none where the game has no such page row. */
+		virtual IMenuDiscFolder* DiscFolder() const { return nullptr; }
 		/** The mods found; none where the game looked for none. */
 		virtual FMenuMods Mods() const { return {}; }
 		/** Whether the game has its example scenes to copy into the Mods folder. */

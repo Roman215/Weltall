@@ -76,6 +76,7 @@ namespace Weltall
 			if (bNamesStale || Slot != DrawnSlot)
 			{
 				DrawEquipNames(Slot, Page + 1, bListOpen, bGear);
+				DrawEquippedAmmunition(Slot, Page, bGear, bListOpen);
 				DrawEquipSlots(Page);
 				bNamesStale = false;
 			}
@@ -103,7 +104,7 @@ namespace Weltall
 				if (!bGear)
 				{
 					RecomputeCharacterEquipment(*Services.Game, Member(Slot), Resources.Equipment());
-					const FCharacterStats Stats = ComputeCharacterStats(*Services.Game, Member(Slot), !Services.Options.bAgilityShownCapped, UsesPerfectWorksRules());
+					const FCharacterStats Stats = ComputeCharacterStats(*Services.Game, Member(Slot), !Services.Options.bAgilityShownCapped, UsesRebalancedRules());
 					std::copy(Stats.Values.begin(), Stats.Values.end(), ShownStats.begin());
 				}
 				else
@@ -232,6 +233,17 @@ namespace Weltall
 						}
 					}
 					break;
+				case EMenuCode::R1:
+				case EMenuCode::L1:
+				{
+					// The port's paging, which the original gives only its Items list: a page of candidates at a time, the
+					// cursor kept on its row where the list goes on, on the first or last candidate at the ends.
+					const int32 Step = Code == EMenuCode::R1 ? ListRows : -ListRows;
+					const int32 Candidate = std::clamp(Top + Row + Step, 0, LastTop + ListRows - 1);
+					Top = std::clamp(Top + Step, 0, LastTop);
+					Row = std::clamp(Candidate - Top, 0, ListRows - 1);
+					break;
+				}
 				case EMenuCode::Confirm:
 					DrawnSlot = 0xFF;
 					if (CommitEquip(Slot, Which, Page, bGear))

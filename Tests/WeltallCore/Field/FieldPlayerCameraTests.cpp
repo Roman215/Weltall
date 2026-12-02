@@ -1,4 +1,5 @@
 #include "Field/EventContext.h"
+#include "Field/EventMachine.h"
 #include "Field/FieldCamera.h"
 #include "Field/FieldCameraUpdate.h"
 #include "Field/FieldPlayerCamera.h"
@@ -244,6 +245,11 @@ TEST_CASE("The view turns only within the directions the map allows", "[Field]")
 	CHECK_FALSE(Range.bAllRound);
 	CHECK(Range.Down == -90.0f);
 	CHECK(Range.Up == 45.0f);
+	Camera.Flags = FieldCameraFlags::NoButtonTurn;
+	Range = FieldViewTurnRange(Camera, 120.0f);
+	CHECK(Range.Down == 45.0f);
+	CHECK(Range.Up == 45.0f);
+	Camera.Flags = 0;
 
 	// One forbidden direction leaves the view at most half a turn either way.
 	Camera.ForbiddenDirections = FieldCameraDirectionBit(3);
@@ -350,6 +356,43 @@ TEST_CASE("A scene that locks the player out for more than a moment eases the of
 	Context.PlayerLock = 1;
 	TickTimes(Player, Context, 4 * FFieldPlayerCamera::LockedMomentTicks);
 	CHECK(Player.Weight() == 1.0f);
+}
+
+TEST_CASE("Ordinary conversation keeps the field framing while a staged shot can take it without locking the player", "[Field]")
+{
+	FEventContext Context = FollowingAt(0x800);
+	Context.States.resize(2);
+	Context.States[0].Flags0 |= EventActorFlags0::PadControlled;
+	FEventThread& Talk = Context.States[1].Threads[0];
+	Talk.Script = FEventMachine::TalkScript;
+	Talk.SetPriority(FEventMachine::TalkPriority);
+	Context.PlayerLock = 1;
+	FFieldCameraOffsets Offsets{1.5f, 10.0f, 45.0f};
+	FFieldPlayerCamera Player(Offsets);
+	Player.Present(Context, true, true);
+	TickTimes(Player, Context, FFieldPlayerCamera::LockedMomentTicks + FFieldPlayerCamera::EaseTicks);
+	CHECK(Player.AppliedTurn() == 45.0f);
+	Context.PlayerLock = 0;
+	CHECK(Player.Present(Context, true, true, true).bGameView);
+	CHECK(Player.ViewTurn() == 0);
+}
+
+TEST_CASE("A conversation holds a saved half-turn until the player resets the camera", "[Field]")
+{
+	FEventContext Context = FollowingAt(0x800);
+	FFieldCameraOffsets Offsets;
+	Offsets.Turn = -180.0f;
+	FFieldPlayerCamera Player(Offsets);
+	Player.Present(Context, true, true);
+	const float Before = Player.AppliedTurn();
+	Context.Camera.Flags = FieldCameraFlags::NoButtonTurn;
+	Context.PlayerLock = 1;
+	Context.Messages.OpenMask = 1;
+	TickTimes(Player, Context, 32);
+	CHECK(Player.AppliedTurn() == Before);
+	Player.AddInput({0.0f, 0.0f, 0.0f, true});
+	TickTimes(Player, Context, 32);
+	CHECK(Player.AppliedTurn() == 0.0f);
 }
 
 TEST_CASE("A turn the map stops allowing goes back at the camera's own pace", "[Field]")

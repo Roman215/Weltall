@@ -197,9 +197,9 @@ namespace Weltall::BattleParty
 		void ToggleBooster(FBattleContext& Context, uint8 Slot)
 		{
 			FBattleCombatant& Member = Context.Combatants[Slot];
-			if (Context.bPerfectWorksRebalance)
+			if (Context.Rebalanced())
 			{
-				// Perfect Works' rebalance keeps it in the gear's permanent buffs alone.
+				// The rebalance keeps it in the gear's permanent buffs alone.
 				if ((Member.GearPart.PermanentBuffs & BoosterBit) == 0)
 				{
 					Member.GearPart.Status &= 0xFFDF;
@@ -246,8 +246,8 @@ namespace Weltall::BattleParty
 			case S::GearOuterItem:
 				return Call(Context, EBattlePartyRoutine::ItemMenu);
 			case S::Guard:
-				// Perfect Works' rebalance stores the turn's unused AP as an attack would.
-				Party.bStoresAp = Party.bStoresAp || Context.bPerfectWorksRebalance;
+				// The rebalance stores the turn's unused AP as an attack would.
+				Party.bStoresAp = Party.bStoresAp || Context.Rebalanced();
 				DefendInBattle(Context, Slot);
 				Party.bActed = false;
 				Party.bTurnOver = true;

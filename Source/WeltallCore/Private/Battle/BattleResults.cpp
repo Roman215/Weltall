@@ -223,9 +223,9 @@ namespace Weltall
 		const bool bPoisoned = (Combatant.Status & 0x800) != 0;
 		const bool bLosesEp = (Combatant.Mental & 0x200) != 0 || (Gear.Status & 0x200) != 0;
 		const bool bLeaks = (Gear.Status & 0x80) != 0;
-		// Perfect Works' rebalance drains fuel for any of the gear's permanent buffs, its booster and its engine parts',
+		// The rebalance drains fuel for any of the gear's permanent buffs, its booster and its engine parts',
 		// while the pilot is boarded.
-		const bool bRebalance = Context.bPerfectWorksRebalance;
+		const bool bRebalance = Context.Rebalanced();
 		const bool bBoosted = bRebalance ? Gear.PermanentBuffs != 0 && Combatant.IsInGear() : (Gear.Buffs & 0x8000) != 0;
 		if (!bPoisoned && !bLosesEp && !bLeaks && !bBoosted)
 		{

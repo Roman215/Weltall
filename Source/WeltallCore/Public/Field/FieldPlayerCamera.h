@@ -84,12 +84,10 @@ namespace Weltall
 	};
 
 	/**
-	 * How far the map lets the view turn from the game's camera: nowhere while the player's turns are
-	 * locked or either direction mask holds every direction; otherwise as far each way as the
-	 * directions next to the camera's own (the one it rests on or turns to) are neither forbidden nor
-	 * left by themselves; all the way round when no direction is.
+	 * How far the map allows the view to turn each way from its current camera direction. A button
+	 * lock holds LockedTurn (zero outside dialogue), still limited by the map's direction masks.
 	 */
-	WELTALLCORE_API FFieldTurnRange FieldViewTurnRange(const FFieldCamera& Camera);
+	WELTALLCORE_API FFieldTurnRange FieldViewTurnRange(const FFieldCamera& Camera, float LockedTurn = 0.0f);
 
 	/**
 	 * An eye moved about the target: its distance scaled by Zoom, raised by Tilt degrees (up to 85
@@ -152,7 +150,7 @@ namespace Weltall
 		 * camera allows if the camera moved this frame (bTicked), or take it at once on a new map
 		 * (bNewMap) and while the map settles.
 		 */
-		WELTALLCORE_API const FFieldPresentedView& Present(const FEventContext& Context, bool bTicked, bool bNewMap);
+		WELTALLCORE_API const FFieldPresentedView& Present(const FEventContext& Context, bool bTicked, bool bNewMap, bool bInCutscene = false);
 
 		/** The view's turn from the game's, as the view's yaws count it (4096 a turn): the controls and the facing follow it. */
 		WELTALLCORE_API int16 ViewTurn() const;

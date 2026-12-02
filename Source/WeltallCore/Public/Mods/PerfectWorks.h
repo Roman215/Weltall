@@ -46,7 +46,7 @@ namespace Weltall
 		/** The mod's rebalanced enemies: the stats and AI of some enemies and bosses. */
 		bool bRebalancedEnemies = false;
 		/** The mod's rebalance of the Battling arena: its gears, their numbers and its rules of the fight. Its patcher takes it without story mode. */
-		EPerfectWorksArena Arena = EPerfectWorksArena::Original;
+		EArenaRules Arena = EArenaRules::Original;
 
 		bool operator==(const FPerfectWorksOptions&) const = default;
 	};
@@ -104,7 +104,7 @@ namespace Weltall
 		 * The Battling program of the arena's mode (with or without the script) is a version whose rules the port re-creates:
 		 * with another, the arena's files are left out and the arena keeps the discs' gears and rules.
 		 */
-		WELTALLCORE_API bool KnowsArenaCode(EPerfectWorksArena Arena, bool bScript) const;
+		WELTALLCORE_API bool KnowsArenaCode(EArenaRules Arena, bool bScript) const;
 		/**
 		 * Its movie subtitles for Disc (1 or 2); null where the release lacks them, a file of their pictures, or the
 		 * undub's subtitle code its table is written for.
@@ -119,7 +119,7 @@ namespace Weltall
 		/** Options take the rebalanced enemies: chosen, without story mode, and with code the port knows. */
 		WELTALLCORE_API bool UsesRebalancedEnemies(const FPerfectWorksOptions& Options) const;
 		/** The arena's mode Options take: the one chosen, without story mode, with code the port knows; else Original. */
-		WELTALLCORE_API EPerfectWorksArena UsesArena(const FPerfectWorksOptions& Options) const;
+		WELTALLCORE_API EArenaRules UsesArena(const FPerfectWorksOptions& Options) const;
 
 		/**
 		 * The files Options replace on Disc (1 or 2), each record once and in order of records: the folders the mod's

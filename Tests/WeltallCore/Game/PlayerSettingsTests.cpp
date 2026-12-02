@@ -59,7 +59,7 @@ namespace
 		Settings.Controls.ChangeButtonLayout(EButtonLayout::Japan);
 		Settings.TextSpeed = EMesTextSpeed::Quadruple;
 		Settings.BattleSpeed = EBattleSpeed::Quadruple;
-		Settings.Balance = {ERewardRate::OneAndAHalf, ERewardRate::Quadruple, EEncounterRate::Quarter, true};
+		Settings.Balance = {ERewardRate::OneAndAHalf, ERewardRate::Quadruple, EEncounterRate::Quarter, true, false, EBattleRules::Rebalanced, EArenaRules::Expert};
 		Settings.PerfectWorks = {true, false, EPerfectWorksPortraits::Resized, true, false, false, true, false, true, true};
 		Settings.Expansions = {false, "Elly's errand"};
 		return Settings;
@@ -251,14 +251,22 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Defaults, "balance.gold") == "original");
 	CHECK(ValueOf(Defaults, "balance.encounters") == "original");
 	CHECK(ValueOf(Defaults, "balance.exploration_fast_forward") == "false");
+	CHECK(ValueOf(Defaults, "balance.deathblow_levels") == "true");
+	CHECK(ValueOf(Defaults, "balance.battle_rules") == "original");
+	CHECK(ValueOf(Defaults, "balance.arena_rules") == "original");
+	CHECK(ReadPlayerSettings("balance.arena_rules = basic\n").Balance.ArenaRules == EArenaRules::Basic);
 	CHECK(ReadPlayerSettings("balance.experience = 3x\n").Balance.Experience == ERewardRate::Triple);
+	CHECK(ReadPlayerSettings("balance.experience = 0x\n").Balance.Experience == ERewardRate::None);
+	CHECK(ReadPlayerSettings("balance.gold = 0.5x\n").Balance.Gold == ERewardRate::Half);
+	CHECK(ReadPlayerSettings("balance.gold = 0.25x\n").Balance.Gold == ERewardRate::Quarter);
+	CHECK(ReadPlayerSettings("balance.experience = 0.75x\n").Balance.Experience == ERewardRate::ThreeQuarters);
 	CHECK(ReadPlayerSettings("balance.encounters = none\n").Balance.Encounters == EEncounterRate::None);
 	CHECK(ReadPlayerSettings("balance.gold = 5x\n").Balance.Gold == ERewardRate::Original);
 	CHECK(ValueOf(Defaults, "mods.perfect_works") == "false");
 	CHECK(ValueOf(Defaults, "mods.perfect_works.script") == "true");
 	CHECK(ValueOf(Defaults, "mods.perfect_works.portraits") == "fixed");
 	CHECK(ValueOf(Defaults, "mods.perfect_works.arena") == "original");
-	CHECK(ReadPlayerSettings("mods.perfect_works.arena = expert\n").PerfectWorks.Arena == EPerfectWorksArena::Expert);
+	CHECK(ReadPlayerSettings("mods.perfect_works.arena = expert\n").PerfectWorks.Arena == EArenaRules::Expert);
 	// Expansions are played until the player turns them off, the first the question finds until one is chosen.
 	CHECK(ValueOf(Defaults, "mods.disc2_expansions") == "true");
 	CHECK(ValueOf(Defaults, "mods.disc2_expansion").empty());
@@ -302,6 +310,9 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Text, "balance.gold") == "4x");
 	CHECK(ValueOf(Text, "balance.encounters") == "quarter");
 	CHECK(ValueOf(Text, "balance.exploration_fast_forward") == "true");
+	CHECK(ValueOf(Text, "balance.deathblow_levels") == "false");
+	CHECK(ValueOf(Text, "balance.battle_rules") == "rebalanced");
+	CHECK(ValueOf(Text, "balance.arena_rules") == "expert");
 	CHECK(ValueOf(Text, "mods.perfect_works") == "true");
 	CHECK(ValueOf(Text, "mods.perfect_works.portraits") == "resized");
 	CHECK(ValueOf(Text, "mods.perfect_works.title_screen") == "false");
@@ -344,6 +355,30 @@ TEST_CASE("Settings a text lacks or cannot read take their defaults, and unknown
 	CHECK(Settings.Controls.Keys(EControlAction::Select).empty());
 	CHECK(Settings.Controls.Keys(EControlAction::Start) == FControlBindings::Defaults().Keys(EControlAction::Start));
 	CheckSame(ReadPlayerSettings(""), FPlayerSettings{});
+}
+
+TEST_CASE("The save/load animation is a choice of time, its earlier on and off read as Original and Off", "[Settings]")
+{
+	CHECK(ValueOf(WritePlayerSettings({}), "game.card_animation") == "off");
+	CHECK(ReadPlayerSettings("game.card_animation = true\n").CardAnimation == ECardAnimation::Original);
+	CHECK(ReadPlayerSettings("game.card_animation = false\n").CardAnimation == ECardAnimation::Off);
+	CHECK(ReadPlayerSettings("game.card_animation = 2s\n").CardAnimation == ECardAnimation::TwoSeconds);
+	FPlayerSettings Settings;
+	Settings.CardAnimation = ECardAnimation::ThreeSeconds;
+	CHECK(ValueOf(WritePlayerSettings(Settings), "game.card_animation") == "3s");
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).CardAnimation == ECardAnimation::ThreeSeconds);
+}
+
+TEST_CASE("The disc folder is kept as written, and read as a launcher's settings editor writes it", "[Settings]")
+{
+	CHECK(ValueOf(WritePlayerSettings({}), "discs.folder").empty());
+	FPlayerSettings Settings;
+	Settings.DiscFolder = "C:\\Games\\PS1 discs\\Xenogears";
+	CHECK(ValueOf(WritePlayerSettings(Settings), "discs.folder") == Settings.DiscFolder);
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).DiscFolder == Settings.DiscFolder);
+	// An INI editor writes the key without spaces, the disc the player picked as its value.
+	CHECK(ReadPlayerSettings("discs.folder=D:\\Discs\\Xenogears (USA) (Disc 1).bin\r\n").DiscFolder == "D:\\Discs\\Xenogears (USA) (Disc 1).bin");
+	CHECK(ReadPlayerSettings("discs.folder = /home/player/Games/Xeno = 1\n").DiscFolder == "/home/player/Games/Xeno = 1");
 }
 
 TEST_CASE("A setting's number is read whole as std::to_chars writes it, in any locale", "[Settings]")

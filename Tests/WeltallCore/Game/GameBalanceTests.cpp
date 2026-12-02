@@ -60,6 +60,13 @@ namespace
 
 TEST_CASE("Rewards are multiplied and rounded down, and stay within 32 bits", "[Game][Balance]")
 {
+	CHECK(RewardAt(9, ERewardRate::None) == 0);
+	CHECK(RewardAt(9, ERewardRate::Quarter) == 2);
+	CHECK(RewardAt(9, ERewardRate::Half) == 4);
+	CHECK(RewardAt(9, ERewardRate::ThreeQuarters) == 6);
+	CHECK(RewardAt(3, ERewardRate::Quarter) == 0);
+	CHECK(RewardAt(std::numeric_limits<uint32>::max(), ERewardRate::ThreeQuarters) == 3221225471u);
+	CHECK(RewardAt(std::numeric_limits<uint32>::max(), ERewardRate::None) == 0);
 	CHECK(RewardAt(9, ERewardRate::Original) == 9);
 	CHECK(RewardAt(9, ERewardRate::OneAndAHalf) == 13);
 	CHECK(RewardAt(9, ERewardRate::Double) == 18);

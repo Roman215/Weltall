@@ -49,10 +49,10 @@ namespace Weltall
 			const bool bTaken = TryInflictStatus(Context, Command.StatusChance, Command.StatusGroup, Command.StatusBits);
 			// The original sets the count before it looks at the outcome.
 			const bool bCounts = bTaken || !Context.RuleOptions.bFailedStatusKeepsCount;
-			// Perfect Works' rebalance: a Deathblow's status and one on the actor itself last the record's own turns; any
+			// The rebalance: a Deathblow's status and one on the actor itself last the record's own turns; any
 			// other, a hit's too, counts the command's power and marks a miss.
-			constexpr uint16 OwnTurns = BattleCommandFlags::Deathblow | BattleCommandFlags::PerfectWorksSelfStatus;
-			const bool bRebalance = Context.bPerfectWorksRebalance;
+			constexpr uint16 OwnTurns = BattleCommandFlags::Deathblow | BattleCommandFlags::RebalancedSelfStatus;
+			const bool bRebalance = Context.Rebalanced();
 			if ((Command.Flags & (bRebalance ? OwnTurns : BattleCommandFlags::StatusOnHit)) == 0)
 			{
 				if (bCounts)

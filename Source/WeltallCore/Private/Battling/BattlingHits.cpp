@@ -92,7 +92,7 @@ namespace Weltall::BattlingFightOps
 	namespace
 	{
 		/**
-		 * A projectile's damage in Perfect Works' arena: a downed gear takes it whole (Expert: 3/4) without a sound or a guard;
+		 * A projectile's damage in the rebalanced arena: a downed gear takes it whole (Expert: 3/4) without a sound or a guard;
 		 * one from behind half as much again; the guard halves it (Expert: before any test of where it came from, Basic: after).
 		 * Expert counts each unguarded one in the hits in a row.
 		 */
@@ -221,7 +221,7 @@ namespace Weltall::BattlingFightOps
 			}
 			const int32 Stun = (Damage << 1) / 3;
 			Fighter.Stun += Stun;
-			// Perfect Works' Expert arena adds the whole damage to the knock-down stun.
+			// The Expert arena adds the whole damage to the knock-down stun.
 			Fighter.DownStun = static_cast<int16>(Fighter.DownStun + (ExpertRules(Fight) ? Damage : Stun));
 			Fighter.HitPoint = Point;
 			Hits = Damage != 0 ? 1 : 0;
@@ -266,7 +266,7 @@ namespace Weltall::BattlingFightOps
 			bool bGuarded = (Fighter.Flags & BattlingFlags::GuardActive) != 0;
 			if (bArena)
 			{
-				// Perfect Works' arena: a swing takes 4/5 of its power from a downed gear, which cannot guard, and keeps it so.
+				// The rebalanced arena: a swing takes 4/5 of its power from a downed gear, which cannot guard, and keeps it so.
 				Fight.Effects.SparkSource = Contact;
 				if (!ExpertRules(Fight))
 				{
@@ -300,7 +300,7 @@ namespace Weltall::BattlingFightOps
 			const uint32 Stun = (Power * 6) / 5;
 			if (bArena && !ExpertRules(Fight))
 			{
-				// Perfect Works' Basic arena: the reaction lasts as long as the stun it adds up to, stored as a halfword.
+				// The Basic arena: the reaction lasts as long as the stun it adds up to, stored as a halfword.
 				const int32 Stunned = Fighter.Stun + static_cast<int32>(Stun);
 				Fighter.ReactionTimer = static_cast<int16>(Stunned);
 				Fighter.DownStun = static_cast<int16>(Fighter.DownStun + static_cast<int16>(Stun));
@@ -309,7 +309,7 @@ namespace Weltall::BattlingFightOps
 			else
 			{
 				Fighter.ReactionTimer = static_cast<int16>(Power);
-				// Perfect Works' Expert arena adds the power to the knock-down stun too.
+				// The Expert arena adds the power to the knock-down stun too.
 				Fighter.DownStun = static_cast<int16>(Fighter.DownStun + static_cast<int16>(Stun) + (bArena ? static_cast<int16>(Power) : int16{0}));
 				Fighter.Stun += static_cast<int32>(Stun);
 			}

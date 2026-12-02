@@ -3,6 +3,7 @@
 #include "Game/BattleGameFiles.h"
 #include "Game/BattlingGameFiles.h"
 #include "Game/ChapterCardDrawing.h"
+#include "Media/CdImage.h"
 #include "Media/GameFileIndex.h"
 #include "Media/PsxExecutable.h"
 #include "Story/StoryLibrary.h"
@@ -223,6 +224,21 @@ namespace Weltall
 			DiscDrive->Seek(Number);
 		}
 		return Discs[static_cast<std::size_t>(Number)].Image != nullptr;
+	}
+
+	FGameBalance FGameSession::Balance() const
+	{
+		FGameBalance InPlay = PlayerSettings.Balance;
+		const FModProgramChanges Changes = Image().ModChanges();
+		if (Changes.bPerfectWorksRebalance)
+		{
+			InPlay.BattleRules = EBattleRules::Rebalanced;
+		}
+		if (Changes.PerfectWorksArena != EArenaRules::Original)
+		{
+			InPlay.ArenaRules = Changes.PerfectWorksArena;
+		}
+		return InPlay;
 	}
 
 	void FGameSession::SetSettings(const FPlayerSettings& Settings)

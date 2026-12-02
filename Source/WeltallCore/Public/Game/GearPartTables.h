@@ -37,6 +37,7 @@ namespace Weltall
 		WELTALLCORE_API static TResult<FGearPartTables> Parse(std::span<const uint8> GameDataFile, std::span<const uint8> MenuProgram);
 
 		/** Read from the disc as the Menu reads them. */
+		/** Read from the disc, by the original's rules until told otherwise (SetRebalancedRules). */
 		WELTALLCORE_API static TResult<FGearPartTables> Load(const FCdImage& Image, const FGameFileIndex& Index);
 
 		/** A record by id; empty when the table's data ends before it. */
@@ -55,11 +56,11 @@ namespace Weltall
 		WELTALLCORE_API bool SetPilot(int32 Gear, uint8 Pilot);
 
 		/**
-		 * The tables are Perfect Works Build's rebalance's, whose recompute reads a part's defenses as words and gives its
-		 * Deathblow parts' tiers by flags, in the Menu's copy and the gear shop's.
+		 * The tables are read by the rebalanced rules (EBattleRules), whose recompute reads a part's defenses as words and
+		 * gives its Deathblow parts' tiers by flags, in the Menu's copy and the gear shop's.
 		 */
-		bool UsesPerfectWorksRules() const { return bPerfectWorksRules; }
-		void SetPerfectWorksRules(bool bOn) { bPerfectWorksRules = bOn; }
+		bool UsesRebalancedRules() const { return bRebalancedRules; }
+		void SetRebalancedRules(bool bOn) { bRebalancedRules = bOn; }
 
 	private:
 		std::vector<uint8> Frames;
@@ -67,6 +68,6 @@ namespace Weltall
 		std::vector<uint8> Engines;
 		std::vector<uint8> Parts;
 		std::array<uint8, GearCount> Pilots{};
-		bool bPerfectWorksRules = false;
+		bool bRebalancedRules = false;
 	};
 }

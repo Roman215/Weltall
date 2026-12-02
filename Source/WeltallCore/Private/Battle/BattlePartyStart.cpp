@@ -41,11 +41,11 @@ namespace Weltall
 			Figures.MaxEp = Member.MaxEp;
 		}
 
-		void AddEquipment(FBattleCombatant& Member, bool bPerfectWorksRebalance)
+		void AddEquipment(FBattleCombatant& Member, bool bRebalanced)
 		{
 			const std::array<uint8, 8>& Bonus = Member.EquipmentBonuses;
-			// Perfect Works' rebalance adds its own bonuses too, before the agility's cap.
-			const std::array<uint8, 5> Extra = bPerfectWorksRebalance ? Member.ExtraBonuses : std::array<uint8, 5>{};
+			// The rebalanced rules add the record's own bonuses too, before the agility's cap.
+			const std::array<uint8, 5> Extra = bRebalanced ? Member.ExtraBonuses : std::array<uint8, 5>{};
 			Member.Attack = AddByte(AddByte(Member.Attack, Bonus[0]), Extra[0]);
 			Member.Traits = 0;
 			Member.Defense = AddByte(AddByte(Member.Defense, Bonus[1]), Extra[1]);
@@ -165,7 +165,7 @@ namespace Weltall
 				return;
 			}
 			RecordStartFigures(Context, Index, Member);
-			AddEquipment(Member, Context.bPerfectWorksRebalance);
+			AddEquipment(Member, Context.Rebalanced());
 			Member.ExpShare = 5;
 			Member.EtherExpShare = 5;
 			Member.AttackLevel = 0;

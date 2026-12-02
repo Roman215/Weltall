@@ -379,19 +379,30 @@ namespace Weltall
 			}
 		}
 
-		/** The first Deathblow not yet learned whose level and every threshold the member's counters reach; none past the first too high. */
-		uint8 LearnDeathblow(FResultState& S, uint32 Id, const FBattleCombatant& Member)
+		/**
+		 * The first Deathblow not yet learned whose level and every threshold the member's counters reach; none past the first
+		 * too high. Without levels (bLevels false) each move before the list's first unused entry (level FFh) needs level 1.
+		 */
+		uint8 LearnDeathblow(FResultState& S, uint32 Id, const FBattleCombatant& Member, bool bLevels)
 		{
+			constexpr uint8 Unused = 0xFF;
 			const uint32 Limit = (S.Story() & LateTier) != 0 ? 13 : 7;
 			const std::size_t Skills = FResultState::Skills(Id, GameStateLayout::Skills::Deathblows);
+			bool bPastList = false;
 			for (uint32 Number = 0; Number < Limit; ++Number)
 			{
+				uint8 Needed = S.GrowthByte(Id, CharacterSkills::DeathblowLevels + Number);
+				bPastList = bPastList || Needed == Unused;
+				if (!bLevels && !bPastList)
+				{
+					Needed = 1;
+				}
 				const uint16 Bit = static_cast<uint16>(0x8000u >> Number);
 				if ((S.Word(Skills) & Bit) != 0)
 				{
 					continue;
 				}
-				if (S.Byte(FResultState::Character(Id) + Record::Level) < S.GrowthByte(Id, CharacterSkills::DeathblowLevels + Number))
+				if (S.Byte(FResultState::Character(Id) + Record::Level) < Needed)
 				{
 					return 0;
 				}
@@ -502,7 +513,7 @@ namespace Weltall
 				const uint8 Id = Member.Character;
 				if (Id > Maria || Id < ChuChu)
 				{
-					if (const uint8 Learned = LearnDeathblow(S, Id, Member); Learned != 0)
+					if (const uint8 Learned = LearnDeathblow(S, Id, Member, Context.Balance.bDeathblowLevels); Learned != 0)
 					{
 						Result.LearnedDeathblows[Slot] = Learned;
 					}

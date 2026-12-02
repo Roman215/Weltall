@@ -32,6 +32,7 @@ namespace
 	{
 	public:
 		void PlaySystemEffect(uint8 Effect) override { Effects.push_back(Effect); }
+		void PlayEffect(uint8 Effect) override { Effects.push_back(Effect); }
 		void Pause() override {}
 		void Resume() override {}
 		int32 OutputMode() const override { return 1; }

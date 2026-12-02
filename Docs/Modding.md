@@ -475,7 +475,9 @@ on turns the other off. Turn the rebalances on or off when you start a new game,
 items it was made with.
 
 In the mod, some of these parts change the game's program code: the battle dialogue's window sizes, the rebalanced
-party and items, and the arena modes. Weltall makes the same changes in its own code. They were checked against
+party and items, and the arena modes. Weltall makes the same changes in its own code. The rules for battles and for
+the arena are also Weltall's own Balance options, **Battle rules** and **Arena rules** on the Modding page; while the
+mod's Party and items or Battling parts are in use, Weltall plays by those rules whatever the options say. They were checked against
 version 0.11.4 of the mod. With a different version, the battle dialogue, the rebalances and the arena modes stay as
 in the original game, and the log says so. The other parts use the mod's files as they are.
 
@@ -489,6 +491,18 @@ come from the undub's discs.
 The fixes the mod makes in the program code are rows of Weltall's Fixes page, on by default with or without the mod:
 Billy's ether guns, Deus's first fight, the shop pointer, EP in Member Change, names ending in s, Def UP on foot and
 the Gear shop parts. The first four follow fixes first made in the mod.
+
+### Digits in place of punctuation
+
+The script uses its own font: some characters that are digits in the original font become punctuation. If a
+semicolon appears as `1`, or a dash as `3`, turn **External assets** off and restart Weltall, keeping Perfect Works
+and its Script on. If that restores the punctuation, another asset is replacing the mod's font.
+
+Check `Assets/font/font.png` and `font.tsv`, and the native font at `Assets/<disc>/files/01/0006.bin` (for each
+disc folder you use, such as `usa.disc1`). Move those replacements outside `Assets`, then turn External assets
+back on and restart. Keep any font you want to use compatible with the script's punctuation. **Pack text** only
+controls texture packs; it doesn't disable these font replacements. Files under `original` are references and
+don't replace the font. Replacing the PerfectWorks folder doesn't remove files in `Assets`.
 
 ## Sharing mods
 

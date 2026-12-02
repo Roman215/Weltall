@@ -197,8 +197,9 @@ namespace Weltall
 	};
 
 	/**
-	 * A gear's row of the gear table: the moves' strengths and the computer's traits. Perfect Works Build's arena gives each
-	 * gear its own numbers in bytes the game leaves 0 or never reads (the second word, 1Bh on), which only its rules read.
+	 * A gear's row of the gear table: the moves' strengths and the computer's traits. Rebalanced arena data gives each
+	 * gear its own numbers in bytes the game leaves 0 or never reads (the second word, 1Bh on), which only the rebalanced
+	 * arena's rules read (HasArenaFields).
 	 */
 	struct FBattlingGearStats
 	{
@@ -227,6 +228,9 @@ namespace Weltall
 		 * and the move of state n is Strengths[n - 1].
 		 */
 		uint8 StrengthOfState(int32 State) const { return State == 0 ? Traits[3] : Strengths[State - 1]; }
+
+		/** The row gives the rebalanced arena's own numbers (1Bh on); the discs' rows leave them all 0. */
+		bool HasArenaFields() const { return (ArenaDashHeat | ArenaAcceleration | ArenaDeceleration | ArenaEtherHeat | ArenaKnockDown) != 0; }
 	};
 
 	struct FBattlingGearTable

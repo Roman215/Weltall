@@ -15,6 +15,11 @@ namespace Weltall
 		Sound.Lock()->PlaySystemEffect(static_cast<uint32>(Effects.FileId()) << 16 | Effect);
 	}
 
+	void FMenuGameSound::PlayEffect(uint8 Effect)
+	{
+		Sound.Lock()->PlayEffect(static_cast<uint32>(Effects.FileId()) << 16 | Effect);
+	}
+
 	void FMenuGameSound::Pause()
 	{
 		Sound.Lock()->Pause();

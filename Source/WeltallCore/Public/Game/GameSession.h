@@ -176,6 +176,11 @@ namespace Weltall
 
 		/** The player's settings (their defaults until the host gives its own). */
 		const FPlayerSettings& Settings() const { return PlayerSettings; }
+		/**
+		 * The settings' balance in play: the player's, its rules rebalanced too where the mod files read in place of the
+		 * disc's are made for them.
+		 */
+		WELTALLCORE_API FGameBalance Balance() const;
 		/** Counts the times the settings were set: a program reads its options again when it changes. */
 		uint32 SettingsRevision() const { return SettingsSet; }
 		/** Takes the player's settings: the sound follows them at once, the programs from their next frame. */
