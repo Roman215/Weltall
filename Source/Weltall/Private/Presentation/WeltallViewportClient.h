@@ -21,8 +21,18 @@ public:
 	/** A finger on the window goes to the touch screen's pad. */
 	virtual bool InputTouch(FViewport* const InViewport, const FTouchId TouchId, const ETouchType::Type Type, const FVector2D& TouchLocation, const float Force,
 		const uint64 Timestamp) override;
+#if PLATFORM_MAC
+	/** Holds the mouse or lets it go as the window becomes full screen or a window. */
+	virtual void Tick(float DeltaTime) override;
+	/** In a window the mouse's movement reaches the game only while the right button is held. */
+	virtual bool InputAxis(const FInputKeyEventArgs& EventArgs) override;
+#endif
 
 private:
 	void FollowRefreshRate();
 	void KeepFullscreen(bool bFullscreen);
+#if PLATFORM_MAC
+	/** Whether the player's pointer is left free: the game's own window, not full screen. */
+	bool LeavesMouseFree() const;
+#endif
 };

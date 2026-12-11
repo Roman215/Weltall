@@ -1,12 +1,13 @@
-"""Builds standalone packages of the game for Windows, Linux or Android, one folder per configuration.
+"""Builds standalone packages of the game for Windows, Linux, Android or Mac, one folder per configuration.
 
     python Scripts/package.py                         # Development, for Windows
     python Scripts/package.py DebugGame Shipping      # several configurations
     python Scripts/package.py --platform Linux        # for Linux
     python Scripts/package.py --platform Android      # for Android (Scripts/android.py)
+    python Scripts/package.py --platform Mac          # for Mac, on a Mac (Scripts/mac.py)
     python Scripts/package.py --revision my-branch    # another commit than HEAD
     python Scripts/package.py --check-only Shipping   # start an existing package and read its log
-    python Scripts/package.py --archive Shipping      # also write the package as a zip archive for a release
+    python Scripts/package.py --archive Shipping      # also write the package's release files (zip, APK or dmg)
 
 Each package is built from a committed revision, exported into out/package/Weltall: a project tree of
 its own, so its build, cook and staging never lock the files of the editor or of another checkout. The
@@ -26,12 +27,15 @@ out/package/Weltall/Binaries. With --archive, each package that built and ran is
 out/releases as Weltall-<revision>-<Platform>.zip (other configurations than Shipping add their name), without the
 discs (its Games folder empty), and its symbols beside it as ...-symbols.zip, which stays with whoever builds
 releases: it turns a player's crash report into source lines. The zips are Deflate at its highest level, which any
-unzip reads; a Linux package's launcher and executable keep their execute bits in them.
+unzip reads; a Linux package's launcher and executable keep their execute bits in them. A Mac package is written as a
+disk image (.dmg) instead, with its symbols in a zip.
 
 UE_ROOT names an Unreal Engine source build, from the environment or local.env; a Linux package also needs
 LINUX_MULTIARCH_ROOT (the engine's cross-compile toolchain), and its check runs it in WSL_DISTRO. An Android package
 needs ANDROID_HOME (the SDK), NDKROOT and ANDROID_JAVA_HOME (the JDK its Gradle runs on), lands in
 out/builds/<Configuration>/Android as APKs, and is checked on the SDK's emulator; its zip is the released APK itself.
+A Mac package is built on a Mac (UE_ROOT an installed engine or a source build there), lands in out/builds/<Configuration>/Mac as
+Weltall.app, and is checked with its real renderer, which opens a window; it needs Xcode and no other setting.
 """
 
 import argparse
@@ -48,17 +52,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import android
+import mac
 import recomplauncher
 
 REPO = Path(__file__).resolve().parent.parent
 STORY = "Content/Story"
 PROJECT_PATHS = ["Weltall.uproject", "Config", "Content/Story", "Content/Examples", "Shaders", "Source", "Docs", "Build/Windows/Application.ico",
-                 "Build/Android/res"]
+                 "Build/Android/res", "Build/Mac/Resources/Assets.xcassets"]
 PROJECT = REPO / "out" / "package" / "Weltall"
 BUILDS = REPO / "out" / "builds"
 RELEASES = REPO / "out" / "releases"
 CONFIGURATIONS = ["DebugGame", "Development", "Shipping"]
-CREATE_NO_WINDOW = 0x08000000
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 # The player's own folders beside the game, carried into every new build of a package.
 PLAYER_FOLDERS = ["Assets", "Mods"]
 # Portable profiles are kept across local rebuilds but omitted from release archives.
@@ -91,6 +96,7 @@ PLATFORMS = {
     "Windows": Platform("Windows", "Win64", "Weltall/Binaries/Win64", "Weltall.exe", "", (".pdb",)),
     "Linux": Platform("Linux", "Linux", "Weltall/Binaries/Linux", "Weltall.sh", "-Linux", (".debug", ".sym")),
     "Android": Platform("Android", "Android", ".", "", "-Android", ()),
+    "Mac": Platform("Mac", "Mac", "Weltall.app/Contents/MacOS", "Weltall.app", "-Mac", ()),
 }
 
 
@@ -183,9 +189,13 @@ def build(configuration, platform, ue_root):
     # and the builds BuildCookRun starts itself would fail rather than wait.
     ubt = str(engine / "Binaries" / "DotNET" / "UnrealBuildTool" / "UnrealBuildTool.exe")
     uat = str(engine / "Build" / "BatchFiles" / "RunUAT.bat")
+    editor_platform = "Win64"
+    if platform.name == "Mac":
+        ubt, uat = mac.tools(ue_root)
+        editor_platform = "Mac"
     staging = BUILDS / f"{configuration}{platform.log_suffix}.new"
     shutil.rmtree(staging, ignore_errors=True)
-    commands = [[ubt, "WeltallEditor", "Win64", "Development", f"-Project={project}", "-WaitMutex"]]
+    commands = [[ubt, "WeltallEditor", editor_platform, "Development", f"-Project={project}", "-WaitMutex"]]
     if platform.name == "Android":
         # Android's archive is the folder given, where the desktops' is a folder named after the platform inside it.
         commands += android.commands(ubt, uat, project, configuration, staging / platform.name)
@@ -226,6 +236,10 @@ def build(configuration, platform, ue_root):
         return False
     if platform.name != "Android":
         shutil.copytree(PROJECT / "Docs", package / "Docs", dirs_exist_ok=True)
+    if platform.name == "Mac":
+        mac.name_app(package, configuration)
+        mac.remove_home_paths(package)
+        mac.stamp_version(package, project_version())
     shutil.rmtree(previous, ignore_errors=True)
     shutil.rmtree(staging, ignore_errors=True)
     launcher = android.apk(package, configuration, android.RELEASED) if platform.name == "Android" else package / platform.launcher
@@ -306,7 +320,12 @@ def check(configuration, platform, seconds):
     log_path = BUILDS / f"{configuration}{platform.log_suffix}-check.log"
     log_path.unlink(missing_ok=True)
     try:
-        ended = run_on_emulator(package, configuration, seconds, log_path) if platform.name == "Android" else run_desktop(package, platform, seconds, log_path)
+        if platform.name == "Android":
+            ended = run_on_emulator(package, configuration, seconds, log_path)
+        elif platform.name == "Mac":
+            ended = mac.run(package, seconds, REPO / "Games", log_path)
+        else:
+            ended = run_desktop(package, platform, seconds, log_path)
     except RuntimeError as error:
         print(f"{configuration}: FAILED: {error}")
         return False
@@ -385,6 +404,8 @@ def archive(configuration, platform):
     package = BUILDS / configuration / platform.name
     if platform.name == "Android":
         return archive_android(configuration, package)
+    if platform.name == "Mac":
+        return archive_mac(configuration, package)
     revision_file = package / "Revision.txt"
     binaries = package / platform.binaries
     executable = game_program(package, platform)
@@ -411,6 +432,25 @@ def archive(configuration, platform):
     unpacked = sum(path.stat().st_size for path in files)
     print(f"{configuration}: {release.relative_to(REPO)}: {release.stat().st_size / 2**20:.1f} MiB, {unpacked / 2**20:.1f} MiB unpacked; "
           + (f"symbols {symbols_archive.stat().st_size / 2**20:.1f} MiB" if symbols else f"no symbols in {built.relative_to(REPO)}"))
+    return True
+
+
+def archive_mac(configuration, package):
+    """Writes the package's app and Docs as a disk image in RELEASES, and the executable's symbols as a zip beside it."""
+    revision_file = package / "Revision.txt"
+    program = mac.executable(package)
+    if not revision_file.is_file() or program is None:
+        print(f"{configuration}: no Mac package to archive")
+        return False
+    name = f"Weltall-{revision_file.read_text(encoding='utf-8').strip()}-Mac" + ("" if configuration == "Shipping" else f"-{configuration}")
+    RELEASES.mkdir(parents=True, exist_ok=True)
+    release = RELEASES / f"{name}.dmg"
+    mac.archive(package, package / "Docs", RELEASES / ".mac-stage", release)
+    symbols_archive = RELEASES / f"{name}-symbols.zip"
+    symbols_archive.unlink(missing_ok=True)
+    has_symbols = mac.symbols(PROJECT / "Binaries" / "Mac", program.name, symbols_archive)
+    print(f"{configuration}: {release.relative_to(REPO)}: {release.stat().st_size / 2**20:.1f} MiB; "
+          + (f"symbols {symbols_archive.stat().st_size / 2**20:.1f} MiB" if has_symbols else "no executable to take symbols from"))
     return True
 
 
@@ -475,7 +515,7 @@ def main():
                 checked_configurations.remove(configuration)
             if built:
                 (BUILDS / configuration / platform.name / "Revision.txt").write_text(revision + "\n", encoding="utf-8")
-                if platform.name != "Android":
+                if platform.name not in ("Android", "Mac"):
                     ok &= write_launcher_manifest(configuration, platform)
                     link_games(configuration, platform)
     for configuration in checked_configurations:

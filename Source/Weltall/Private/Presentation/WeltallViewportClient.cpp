@@ -14,6 +14,12 @@
 #include "Shell/AndroidDisplay.h"
 #include "UnrealClient.h"
 
+#if PLATFORM_MAC
+#include "Engine/LocalPlayer.h"
+#include "GameFramework/PlayerController.h"
+#include "Widgets/SViewport.h"
+#endif
+
 void UWeltallViewportClient::Init(FWorldContext& WorldContext, UGameInstance* OwningGameInstance, bool bCreateNewAudioDevice)
 {
 	Super::Init(WorldContext, OwningGameInstance, bCreateNewAudioDevice);
@@ -46,6 +52,59 @@ void UWeltallViewportClient::KeepFullscreen(bool bFullscreen)
 		Settings->Change(Updated);
 	}
 }
+
+#if PLATFORM_MAC
+bool UWeltallViewportClient::LeavesMouseFree() const
+{
+	return !GIsEditor && Viewport != nullptr && !Viewport->IsFullscreen();
+}
+
+void UWeltallViewportClient::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	const UGameInstance* Game = GetGameInstance();
+	APlayerController* Player = Game != nullptr ? Game->GetFirstLocalPlayerController() : nullptr;
+	const TSharedPtr<SViewport> Widget = GetGameViewportWidget();
+	if (GIsEditor || Player == nullptr || Player->GetLocalPlayer() == nullptr || !Widget.IsValid() || Viewport == nullptr)
+	{
+		return;
+	}
+	// Full screen holds the mouse as the engine does by default, so that moving it turns the view. In a window the pointer
+	// stays free to leave it, and is held only while a button is down.
+	const bool bFree = LeavesMouseFree();
+	if (bFree == (GetMouseCaptureMode() == EMouseCaptureMode::CaptureDuringMouseDown))
+	{
+		return;
+	}
+	Player->SetShowMouseCursor(bFree);
+	if (bFree)
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetWidgetToFocus(Widget);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		Mode.SetHideCursorDuringCapture(true);
+		Player->SetInputMode(Mode);
+	}
+	else
+	{
+		SetHideCursorDuringCapture(false);
+		Player->SetInputMode(FInputModeGameOnly());
+		// Without this the mouse would be held only from the next click.
+		const TSharedRef<SViewport> Held = Widget.ToSharedRef();
+		Player->GetLocalPlayer()->GetSlateOperations().CaptureMouse(Held).UseHighPrecisionMouseMovement(Held);
+	}
+}
+
+bool UWeltallViewportClient::InputAxis(const FInputKeyEventArgs& EventArgs)
+{
+	const bool bMovement = EventArgs.Key == EKeys::MouseX || EventArgs.Key == EKeys::MouseY;
+	if (bMovement && LeavesMouseFree() && !Viewport->KeyState(EKeys::RightMouseButton))
+	{
+		return true;
+	}
+	return Super::InputAxis(EventArgs);
+}
+#endif
 
 void UWeltallViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 {

@@ -17,6 +17,14 @@
 			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
 		},
 		{
+			"name": "macos",
+			"displayName": "macOS (Apple Clang)",
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/../out/tests/macos",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_CXX_COMPILER": "clang++" },
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+		},
+		{
 			"name": "linux-clang",
 			"inherits": "linux",
 			"displayName": "Linux (Clang)",
@@ -27,11 +35,13 @@
 	"buildPresets": [
 		{ "name": "windows", "configurePreset": "windows", "configuration": "Release" },
 		{ "name": "linux", "configurePreset": "linux" },
-		{ "name": "linux-clang", "configurePreset": "linux-clang" }
+		{ "name": "linux-clang", "configurePreset": "linux-clang" },
+		{ "name": "macos", "configurePreset": "macos" }
 	],
 	"testPresets": [
 		{ "name": "windows", "configurePreset": "windows", "configuration": "Release", "output": { "outputOnFailure": true }, "execution": { "jobs": 0 } },
 		{ "name": "linux", "configurePreset": "linux", "output": { "outputOnFailure": true }, "execution": { "jobs": 0 } },
-		{ "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true }, "execution": { "jobs": 0 } }
+		{ "name": "linux-clang", "configurePreset": "linux-clang", "output": { "outputOnFailure": true }, "execution": { "jobs": 0 } },
+		{ "name": "macos", "configurePreset": "macos", "output": { "outputOnFailure": true }, "execution": { "jobs": 0 } }
 	]
 }

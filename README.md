@@ -97,7 +97,7 @@ Put the USA or undub disc images in the `Games` folder (subfolders work too), th
 64-bit system with a Vulkan graphics driver. If neither disc is there, the game shows where it looked and what
 it found, then starts once you add one. If you start with only Disc 2, the game asks for Disc 1 when you
 choose New Game or load a Disc 1 save, as the original does. For phones and tablets, see
-[Android](#android) below.
+[Android](#android) below, and for Macs, [macOS](#macos).
 
 If your disc images are in another folder, choose it with **Choose folder** on the screen that says no discs
 were found, or with **Options → Saves → Disc folder**. Weltall uses them where they are, without copying them.
@@ -161,6 +161,24 @@ in Regurus. Her departure and the story's scenes still play as written; she is t
 Fei at Bethlehem.
 
 </details>
+
+### macOS
+
+The Mac version runs on Macs with Apple silicon and macOS 14 or later; it draws with Metal. It is new: it has been
+tested only on one Mac running macOS 27, with a keyboard and mouse, so other versions and controllers are unverified.
+
+Open the downloaded disk image and drag `Weltall.app` to Applications, or wherever you like. The discs go in
+`~/Library/Application Support/Weltall/Games` (Weltall makes the folder the first time it runs; in Finder, choose
+**Go → Go to Folder**). Mods and Assets folders are beside it. Settings and saves are in the same
+`Weltall` folder, which holds everything you'd copy to move the game to another Mac.
+
+In a window the mouse pointer stays free: hold the right button and drag to turn the view. In full screen, moving the
+mouse turns it, as on other computers.
+
+The app is not signed by an Apple developer or notarized, so macOS blocks it the first time. On macOS 14, Control-click
+`Weltall.app`, choose **Open**, then **Open** again. On macOS 15 and later, try to open it once, then choose **Open
+Anyway** under **System Settings → Privacy & Security**. From a terminal, `xattr -dr com.apple.quarantine Weltall.app`
+does the same.
 
 ### Android
 
@@ -243,6 +261,7 @@ in Steam's controller settings to a gamepad layout, though that also changes how
 
 On Windows, settings and saves are in `%LOCALAPPDATA%\Weltall`. On Linux, settings are in
 `~/.config/Weltall`. Saves and quick save states are in `Saves` and `States` under `~/.local/share/Weltall`.
+On a Mac, settings, saves and quick save states are all in `~/Library/Application Support/Weltall`.
 
 To keep a self-contained Windows or Linux installation, create a `Portable` folder beside `Games`
 while Weltall is closed. On the next launch, the game copies your existing settings, saves, and quick
@@ -271,6 +290,7 @@ what you were doing. If it crashes, zip and attach the newest crash folder:
 
 - Windows: `%LOCALAPPDATA%\Weltall\Saved\Crashes`
 - Linux: `~/.config/Epic/Weltall/Saved/Crashes`
+- macOS: the newest `Weltall-*.ips` in `~/Library/Logs/DiagnosticReports`, and `~/Library/Logs/Weltall/Weltall.log`
 
 That folder includes the log and crash dump. A save from just before the problem is helpful too. On
 Android, tap **Save the log** on the error screen, or use **Save the log** under **Options → Saves**
@@ -285,7 +305,7 @@ separately. You'll need CMake 3.25+ and a C++20 compiler:
 
 ```sh
 cd Tests
-cmake --preset windows        # or: linux, linux-clang
+cmake --preset windows        # or: linux, linux-clang, macos
 cmake --build --preset windows
 ctest --preset windows
 ```
@@ -323,11 +343,20 @@ python Scripts/package.py                     # Development
 python Scripts/package.py DebugGame Shipping  # any of DebugGame, Development, Shipping
 python Scripts/package.py --platform Linux    # for Linux, with the engine's toolchain in LINUX_MULTIARCH_ROOT
 python Scripts/package.py --platform Android  # for Android
+python Scripts/package.py --platform Mac      # for Mac, on a Mac
 ```
 
 Packages are written to `out/builds/<Configuration>/<Platform>`. Run `Weltall.exe` or `Weltall.sh`
 from there. The script links your checkout's disc images into the package's `Games` folder. Desktop
 packages use the settings and saves described under [Saves and settings](#saves-and-settings).
+
+A Mac package is built on a Mac with Xcode, and its `UE_ROOT` may be an installed engine or a source build, but
+Shipping needs a source build (its target has a build environment of its own). The script checks the app by running
+it for a while with its real renderer, so a window opens (leave the screen unlocked), and fails it if the game stops or leaves a crash report in
+`~/Library/Logs/DiagnosticReports`. The app is signed ad hoc, with your home folder's path (and so your user name)
+taken out of its executable. It reads its discs from `~/Library/Application
+Support/Weltall/Games`, so no `Games` folder is linked beside it; the check is given your checkout's. Its release file
+is a disk image holding `Weltall.app` and `Docs`, and the symbols archive holds the executable's `.dSYM`.
 
 For Android auxiliary controller buttons, apply [the input patch](Scripts/UnrealAuxiliaryButtons.patch)
 to the Unreal Engine 5.8.2 source tree with `git apply` before building.
@@ -348,7 +377,8 @@ start the game and where its saves and logs are.
 `python Scripts/release.py 1.0.5` builds the Windows, Linux and Android Shipping packages from a
 pushed commit whose `ProjectVersion` matches that version. It creates the archives and a GitHub draft
 release with the player downloads and release notes, using the GitHub CLI. Publish the draft from
-the release page.
+the release page. A Mac package is added to that draft from a Mac, with the same commit checked out:
+`python Scripts/release.py 1.0.4 --platforms Mac --attach`.
 
 ## Credits
 
