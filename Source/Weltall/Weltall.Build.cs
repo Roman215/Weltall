@@ -6,7 +6,7 @@ public class Weltall : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "WeltallCore", "RenderCore" });
-		PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "AudioExtensions", "EnhancedInput", "ImageWrapper", "InputCore", "InputDevice", "Renderer", "RHI", "Slate", "SlateCore" });
+		PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "AudioExtensions", "EnhancedInput", "HTTP", "InputCore", "InputDevice", "Renderer", "RHI", "Slate", "SlateCore" });
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
 			// Windows' HID and device setup functions, for the gamepads XInput does not read; COM and the shell's folder dialog.

@@ -22,6 +22,12 @@ namespace Weltall
 		constexpr int32 ArcLabelX = 0x16;
 		constexpr int32 ArcLabelY = -0x22;
 		constexpr int32 LabelRows = 13;
+		/** The bar behind a command's name, over the orb's place. */
+		constexpr int32 BarX = 0x14;
+		constexpr int32 BarY = -0x24;
+		constexpr int32 BarRows = 0x10;
+		constexpr FDrawColor BarEdge = {0, 0x40, 0};
+		constexpr FDrawColor BarTop = {0x80, 0x80, 0};
 	}
 
 	std::span<const FMenuArcCommand> FMenuModule::SubCommandRow(int32 Row) const
@@ -145,6 +151,20 @@ namespace Weltall
 	{
 		Pointer.clear();
 		Resources.Sheet().Draw(PointerFrame, ArcX[static_cast<std::size_t>(Place)], ArcY[static_cast<std::size_t>(Place)], FullScale, Pointer);
+		const int16 Left = static_cast<int16>(ArcX[static_cast<std::size_t>(Place)] + BarX);
+		const int16 Top = static_cast<int16>(ArcY[static_cast<std::size_t>(Place)] + BarY);
+		const int16 Right = static_cast<int16>(Left + BarWidth);
+		const int16 Bottom = static_cast<int16>(Top + BarRows);
+		SelectionBar.Code = MenuGpu::GouraudQuad | MenuGpu::SemiTransparent;
+		SelectionBar.Corners = {{{Left, Top, 0, 0, BarTop}, {Right, Top, 0, 0, BarTop}, {Left, Bottom, 0, 0, {}}, {Right, Bottom, 0, 0, {}}}};
+		for (std::size_t Edge = 0; Edge < SelectionEdges.size(); ++Edge)
+		{
+			SelectionEdges[Edge].Code = MenuGpu::FlatPolyline;
+			SelectionEdges[Edge].LinePoints = 3;
+			SelectionEdges[Edge].Corners[0] = {Left, Top, 0, 0, BarEdge};
+			SelectionEdges[Edge].Corners[1] = Edge == 0 ? FMenuCorner{Right, Top, 0, 0, {}} : FMenuCorner{Left, Bottom, 0, 0, {}};
+			SelectionEdges[Edge].Corners[2] = {Right, Bottom, 0, 0, {}};
+		}
 		Flags[MenuFlag::Selection] = 1;
 	}
 
@@ -174,8 +194,27 @@ namespace Weltall
 		Flags[static_cast<std::size_t>(FirstFlag + Index)] = 1;
 	}
 
+	void FMenuModule::AddFlatLabels(std::span<const FMenuLabel> Labels, int32 FirstFlag)
+	{
+		for (std::size_t Label = 0; Label < Labels.size(); ++Label)
+		{
+			if (Flags[static_cast<std::size_t>(FirstFlag) + Label] != 0)
+			{
+				Table.Add(PiecesEntry, Labels[Label].Quad);
+			}
+		}
+	}
+
 	void FMenuModule::AddSelection()
 	{
+		if (bNamesCommands && Flags[MenuFlag::Selection] != 0)
+		{
+			for (const FMenuPrimitive& Edge : SelectionEdges)
+			{
+				Table.Add(PiecesEntry, Edge);
+			}
+			Table.Add(PiecesEntry, SelectionBar);
+		}
 		Table.Add(PiecesEntry, SelectionMode);
 		if (Flags[MenuFlag::Pointer] != 0 && !Pointer.empty())
 		{

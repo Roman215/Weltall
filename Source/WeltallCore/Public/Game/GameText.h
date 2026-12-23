@@ -2,6 +2,7 @@
 
 #include "Foundation/Result.h"
 #include "Foundation/Types.h"
+#include "Text/MesCharacters.h"
 
 #include <span>
 #include <string>
@@ -71,5 +72,5 @@ namespace Weltall
 		FGameTextFile File);
 
 	/** A file of messages (MessageBlocks.h) holding every message of Tables, in the font's characters. */
-	WELTALLCORE_API std::string WriteGameText(FGameTextFile File, std::span<const FGameTextTable> Tables);
+	WELTALLCORE_API std::string WriteGameText(FGameTextFile File, std::span<const FGameTextTable> Tables, const FMesCharacters& Characters = FMesCharacters::Font());
 }

@@ -9,8 +9,8 @@
 
 namespace Weltall
 {
-	/** The message font's code for a character of plain text: its letters, digits, space and marks; none for any other. */
-	WELTALLCORE_API std::optional<FMesCode> MesCodeOfCharacter(char Character);
+	/** A font's code for a character of plain text: its letters, digits, space and marks; none for any other (FMesFont::CodeOf). */
+	WELTALLCORE_API std::optional<FMesCode> MesCodeOfCharacter(char Character, const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/**
 	 * The plain character of a full-width Shift-JIS one of a save's title or a place's name: a letter, a digit,
@@ -18,7 +18,7 @@ namespace Weltall
 	 */
 	WELTALLCORE_API std::optional<char> PlainOfFullWidth(uint8 Lead, uint8 Second);
 
-	/** The message font's code for such a full-width character. */
+	/** The USA font's code for such a full-width character. */
 	WELTALLCORE_API std::optional<FMesCode> MesCodeOfFullWidth(uint8 Lead, uint8 Second);
 
 	/** The full-width Shift-JIS character (lead, second byte) of a plain one PlainOfFullWidth gives; none for any other. */

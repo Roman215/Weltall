@@ -11,18 +11,22 @@
 
 namespace Weltall::Testing
 {
-	TResult<FPlayedGame> FPlayedGame::Open(const FGameLibrary& Library)
+	TResult<FPlayedGame> FPlayedGame::Open(const FGameLibrary& Library, EDiscEdition Edition)
 	{
+		if (Edition == EDiscEdition::Japanese)
+		{
+			return Open(Library.Find(EDiscRelease::JapanDisc1), Library.Find(EDiscRelease::JapanDisc2));
+		}
 		return Open(Library.Find(EDiscRelease::UsaDisc1), Library.Find(EDiscRelease::UsaDisc2));
 	}
 
 	TResult<FPlayedGame> FPlayedGame::Open(const FIso9660* First, const FIso9660* Second)
 	{
 		FPlayedGame Game;
-		for (const EDiscRelease Release : {EDiscRelease::UsaDisc1, EDiscRelease::UsaDisc2})
+		for (std::size_t Number = 0; Number < Game.Discs.size(); ++Number)
 		{
-			FPlayedDisc& Disc = Game.Discs[Release == EDiscRelease::UsaDisc1 ? 0 : 1];
-			Disc.Iso = Release == EDiscRelease::UsaDisc1 ? First : Second;
+			FPlayedDisc& Disc = Game.Discs[Number];
+			Disc.Iso = Number == 0 ? First : Second;
 			if (Disc.Iso == nullptr)
 			{
 				continue;
@@ -101,6 +105,25 @@ namespace Weltall::Testing
 		}
 		Session->Game() = std::move(*Loaded);
 		return Session;
+	}
+
+	FPadState FPlayedGame::PadLike(FPadState Held) const
+	{
+		if (!Discs[0].Identity.bJapaneseCommands)
+		{
+			return Held;
+		}
+		constexpr uint16 Cross = FPadState::Bit(EPadButton::Cross);
+		constexpr uint16 Circle = FPadState::Bit(EPadButton::Circle);
+		constexpr uint16 Triangle = FPadState::Bit(EPadButton::Triangle);
+		constexpr uint16 Square = FPadState::Bit(EPadButton::Square);
+		const uint16 Pressed = Held.Buttons;
+		Held.Buttons = static_cast<uint16>(Pressed & ~(Circle | Cross | Square | Triangle));
+		for (const auto& [From, To] : {std::pair{Circle, Cross}, {Cross, Circle}, {Square, Triangle}, {Triangle, Square}})
+		{
+			Held.Buttons = static_cast<uint16>(Held.Buttons | ((Pressed & From) != 0 ? To : 0));
+		}
+		return Held;
 	}
 
 	std::vector<FOriginalSave> ReadCardFolderSaves(const std::filesystem::path& Folder)

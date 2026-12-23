@@ -25,4 +25,7 @@ namespace Weltall
 
 	/** Parses the text of a CUE sheet; relative file names are resolved against SheetDirectory. */
 	WELTALLCORE_API TResult<std::vector<FCueTrack>> ParseCueSheet(std::string_view Text, const std::filesystem::path& SheetDirectory);
+
+	/** The tracks of the CUE sheet in the file Sheet, whichever program wrote it (WrittenText). */
+	WELTALLCORE_API TResult<std::vector<FCueTrack>> ReadCueSheet(const std::filesystem::path& Sheet);
 }

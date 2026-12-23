@@ -60,8 +60,8 @@ namespace
 			FFieldRenderOptions Options;
 			Options.AntiAliasing = EFieldAntiAliasing::None;
 			Options.Sorting = EFieldSorting::PaintersOrder;
-			FFieldSceneDraw Draw;
-			BuildFieldFrameDraw(Scene, Frame, Previous, 1.0f, Mesh, Options, Draw);
+			Weltall::FFieldSceneDraw Draw;
+			Weltall::BuildFieldFrameDraw(Scene, Frame, Previous, 1.0f, Mesh, Options, Draw);
 			return RenderFieldSceneOffscreen(Mesh, Vram, Draw, JoinsSize);
 		}
 

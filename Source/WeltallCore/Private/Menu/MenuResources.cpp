@@ -7,6 +7,7 @@
 #include "Foundation/LittleEndian.h"
 #include "Foundation/Sha1.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 #include "Media/PsxExecutable.h"
 #include "Menu/MenuPortFrames.h"
 #include "Text/MesResident.h"
@@ -29,10 +30,6 @@ namespace Weltall
 		/** The game's data file: the items', the equipment's and the gears' tables. */
 		constexpr int32 GameDataFileNumber = 2;
 		constexpr int32 MainModuleFile = 5;
-		constexpr int32 MemberModuleFile = 6;
-		constexpr int32 NameModuleFile = 8;
-		constexpr int32 ShopModuleFile = 9;
-		constexpr int32 GearShopModuleFile = 10;
 		/** The data file's sections: the save icon's TIM, the TIM archive, the sprite sheet, the text, the portraits. */
 		constexpr uint32 SaveIconSection = 1;
 		constexpr uint32 ArchiveSection = 2;
@@ -538,7 +535,7 @@ namespace Weltall
 		{
 			return Data.Error();
 		}
-		const TResult<std::vector<uint8>> Module = ReadMenuFile(Image, Index, MainModuleFile);
+		const TResult<std::vector<uint8>> Module = ReadProgramFile(Image, Index, EProgramFile::MenuMain);
 		if (!Module)
 		{
 			return Module.Error();
@@ -564,7 +561,8 @@ namespace Weltall
 			return Resources;
 		}
 		Resources->bFrench = IsMainModule(Index, *Module, FrenchMainModule);
-		Resources->bKilograms = Resources->bFrench || IsMainModule(Index, *Module, ItalianMainModule);
+		Resources->bJapanese = Index.IsJapanese();
+		Resources->bKilograms = Resources->bJapanese || Resources->bFrench || IsMainModule(Index, *Module, ItalianMainModule);
 		if (Resources->bFrench)
 		{
 			Resources->FrenchChapters = ReadFrenchChapters(*Module);
@@ -581,7 +579,7 @@ namespace Weltall
 			}
 		}
 		Resources->UsePlayersMessages(Image);
-		const TResult<std::vector<uint8>> Member = ReadMenuFile(Image, Index, MemberModuleFile);
+		const TResult<std::vector<uint8>> Member = ReadProgramFile(Image, Index, EProgramFile::MenuMember);
 		if (!Member)
 		{
 			return Member.Error();
@@ -592,7 +590,7 @@ namespace Weltall
 			return MemberTables.Error();
 		}
 		Resources->MemberTables = *MemberTables;
-		const TResult<std::vector<uint8>> NameModule = ReadMenuFile(Image, Index, NameModuleFile);
+		const TResult<std::vector<uint8>> NameModule = ReadProgramFile(Image, Index, EProgramFile::MenuName);
 		if (!NameModule)
 		{
 			return NameModule.Error();
@@ -603,7 +601,7 @@ namespace Weltall
 			return NameTables.Error();
 		}
 		Resources->NameTables = std::move(*NameTables);
-		const TResult<std::vector<uint8>> ShopModule = ReadMenuFile(Image, Index, ShopModuleFile);
+		const TResult<std::vector<uint8>> ShopModule = ReadProgramFile(Image, Index, EProgramFile::MenuShop);
 		if (!ShopModule)
 		{
 			return ShopModule.Error();
@@ -614,7 +612,7 @@ namespace Weltall
 			return ShopTables.Error();
 		}
 		Resources->ShopTables = *ShopTables;
-		const TResult<std::vector<uint8>> GearShopModule = ReadMenuFile(Image, Index, GearShopModuleFile);
+		const TResult<std::vector<uint8>> GearShopModule = ReadProgramFile(Image, Index, EProgramFile::MenuGear);
 		if (!GearShopModule)
 		{
 			return GearShopModule.Error();

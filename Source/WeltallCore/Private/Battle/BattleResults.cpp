@@ -44,9 +44,32 @@ namespace Weltall
 			}
 		}
 
+		/** Amounts are applied and shown whole, not from the record's 16 bits: a gear's as the fix has it, any without the damage cap. */
+		bool TakesWhole(const FBattleContext& Context)
+		{
+			return Context.RuleOptions.bWholeAmounts || !Context.Balance.bDamageCap;
+		}
+
 		bool Drops(uint16 Value, uint16 Amount)
 		{
 			return static_cast<int32>(static_cast<int16>(Value)) - static_cast<int32>(static_cast<int16>(Amount)) < 1;
+		}
+
+		/**
+		 * Story mode: a hit of the party's fells its enemy, whatever it did, but one with exactly the most HP the game gives:
+		 * its own way of keeping an enemy up that the story does not let the party beat, or not yet. A mod's may have more.
+		 */
+		bool FallsToOneHit(const FBattleContext& Context, std::size_t Slot, uint8 Result)
+		{
+			constexpr uint16 MostHp = 9999;
+			constexpr uint32 MostGearHp = 99999;
+			if (!Context.Balance.bStoryMode || Slot < FBattleContext::PartySlotCount || !FBattleContext::IsParty(Context.Action.ActorSlot)
+				|| (Result != BattleResults::HpDamage && Result != BattleResults::HalvedDamage))
+			{
+				return false;
+			}
+			const FBattleCombatant& Enemy = Context.Combatants[Slot];
+			return Context.Slots[Slot].InGear != 0 ? Enemy.GearPart.MaxHp != MostGearHp : Enemy.MaxHp != MostHp;
 		}
 
 		void KnockOut(FBattleContext& Context, std::size_t Slot)
@@ -78,7 +101,7 @@ namespace Weltall
 			Performance.WholeTotals[Slot] = static_cast<uint32>(Context.TurnWholeTotals[Slot]);
 			Performance.WholeTotalKinds[Slot] = Context.TurnWholeTotalKinds[Slot];
 		}
-		Performance.bShownWhole = Context.RuleOptions.bWholeAmounts;
+		Performance.bShownWhole = TakesWhole(Context);
 		ApplyBattleResults(Context, Record);
 		if (Context.Show != nullptr)
 		{
@@ -104,7 +127,10 @@ namespace Weltall
 			const uint16 Amount = Performance.Amounts[Slot];
 			const bool bGear = Context.Slots[Slot].InGear != 0;
 			FBattleGearPart& Gear = Combatant.GearPart;
-			const uint32 GearAmount = Context.RuleOptions.bWholeAmounts ? Performance.WholeAmounts[Slot] : Amount;
+			const uint32 GearAmount = TakesWhole(Context) ? Performance.WholeAmounts[Slot] : Amount;
+			// More than a character's HP can be, whose 16 bits are compared signed.
+			const bool bPastAnyHp = !Context.Balance.bDamageCap && Performance.WholeAmounts[Slot] > 0x7FFF;
+			const bool bFalls = FallsToOneHit(Context, Slot, Performance.Results[Slot]);
 			switch (Performance.Results[Slot])
 			{
 			case BattleResults::HpDamage:
@@ -113,7 +139,7 @@ namespace Weltall
 			case BattleResults::TurnHpLoss:
 				if (!bGear)
 				{
-					if (Drops(Combatant.Hp, Amount))
+					if (bFalls || bPastAnyHp || Drops(Combatant.Hp, Amount))
 					{
 						Combatant.Hp = 0;
 						Combatant.Status |= 0x8000;
@@ -127,7 +153,7 @@ namespace Weltall
 				else
 				{
 					const uint32 Left = Gear.Hp - GearAmount;
-					if (static_cast<int32>(Left) < 1)
+					if (bFalls || static_cast<int32>(Left) < 1)
 					{
 						Gear.Hp = 0;
 						Gear.Status |= 0x8000;
@@ -148,7 +174,7 @@ namespace Weltall
 				if (!bGear || Context.bItemHealsPilot)
 				{
 					Combatant.Hp = static_cast<uint16>(Combatant.Hp + Amount);
-					if (Combatant.MaxHp < Combatant.Hp)
+					if (bPastAnyHp || Combatant.MaxHp < Combatant.Hp)
 					{
 						Combatant.Hp = Combatant.MaxHp;
 					}

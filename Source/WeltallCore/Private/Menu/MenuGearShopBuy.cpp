@@ -336,7 +336,7 @@ namespace Weltall
 		// The fitted armor's, frame's or engine's half price, for a tune-up's trade-in: the last row's kind's.
 		uint32 FittedHalf = 0;
 		const std::span<const uint8> Record = Services.Game->Block().subspan(GearOffset(CurrentGear), GearSize);
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Row = 0; Row < PageRows; ++Row)
 		{
 			const std::size_t Index = static_cast<std::size_t>(Top + Row);
@@ -388,7 +388,7 @@ namespace Weltall
 		const EGearGoods Kind = At < Entries.size() ? EntryKinds[At] : EGearGoods::Part;
 		constexpr std::array<FMenuResources::EText, 5> Helps = {FMenuResources::EText::GearArmorHelp, FMenuResources::EText::GearFrameHelp,
 			FMenuResources::EText::GearEngineHelp, FMenuResources::EText::GearShopPartHelp, FMenuResources::EText::GearShopWeaponHelp};
-		std::fill(DetailImage.Units.begin(), DetailImage.Units.end(), uint16{0});
+		DetailImage.Blank();
 		Scene.Detail.Width = static_cast<uint8>(RenderString(DetailTyping, DetailImage, Resources.Text(Helps[static_cast<std::size_t>(Kind)]).String(Id), 0));
 		const uint32 Price = GoodsPrice(Id, Kind);
 		const uint32 Users = GoodsUsers(Id, Kind);
@@ -467,7 +467,7 @@ namespace Weltall
 		const std::array<uint16, 2> Glyphs = {static_cast<uint16>(OwnedCount / 10 == 0 ? BlankGlyph : OwnedCount / 10 + FirstDigitGlyph),
 			static_cast<uint16>(OwnedCount % 10 + FirstDigitGlyph)};
 		GlyphText(Glyphs, GlyphScratch);
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		Scene.Stored.Width = static_cast<uint8>(RenderString(NameTyping, NameImage, GlyphScratch, 1));
 		NameImage.Rect = {StripX, StripY, StripWidth, RowHeight};
 		Upload(NameImage);
@@ -480,7 +480,7 @@ namespace Weltall
 	void FMenuGearShop::ShowEquippedName(EGearGoods Kind)
 	{
 		const std::span<const uint8> Record = Services.Game->Block().subspan(GearOffset(CurrentGear), GearSize);
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		if (Kind == EGearGoods::Armor || Kind == EGearGoods::Frame || Kind == EGearGoods::Engine)
 		{
 			const std::size_t Slot = Kind == EGearGoods::Armor ? ArmorSlot : (Kind == EGearGoods::Frame ? FrameSlot : EngineSlot);

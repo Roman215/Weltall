@@ -28,7 +28,8 @@ using namespace Weltall::Testing;
 
 // Through the whole game loop with the real show: each character performs every Deathblow and Ether it can learn, on foot
 // and in its gears, one a turn, battle after battle until all have played to their end; and the enemies of the story's
-// battles, its bosses among them, act through their scripts while the party guards.
+// battles, its bosses among them, act through their scripts while the party guards; and the same battles in story mode,
+// where a hit of the party's ends each but the two it is meant to lose.
 namespace
 {
 	constexpr std::size_t CharacterRecords = 0x26C;
@@ -361,7 +362,7 @@ namespace
 			REQUIRE(Looped);
 			FGameLoop& Loop = **Looped;
 			const auto Frame = [&](FPadState Held) {
-				const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop.VblanksPerFrame()), Held);
+				const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop.VblanksPerFrame()), Game.PadLike(Held));
 				Unheard.Advance(PsxTiming::FrameSeconds * static_cast<double>(PerVblank.size()));
 				return Loop.Frame(PerVblank);
 			};
@@ -533,6 +534,8 @@ namespace
 		return Looks;
 	}
 
+	/** Chu-Chu's giant form, which counts as her gear. */
+	constexpr uint8 GiantChuChu = 7;
 	/** The party a story battle is fought by. */
 	constexpr std::array<uint8, 3> StoryParty = {Fei, Citan, Elly};
 
@@ -541,6 +544,10 @@ namespace
 	{
 		uint16 Map = 0;
 		uint8 Formation = 0;
+		/** The party its map's script stages, where the battle needs that one. */
+		std::array<uint8, 3> Party = StoryParty;
+		/** Whether the script has the party meet an enemy in a gear on foot. */
+		bool bOnFoot = false;
 	};
 
 	/**
@@ -563,9 +570,9 @@ namespace
 	 * Id), whose events have slot 0's object play sequences of an extension a new game's party never installs.
 	 */
 	constexpr std::array<FStoryBattle, 44> StoryEventBattles = {{
-		{2, 1}, {2, 2}, {2, 3}, {24, 15}, {62, 2}, {70, 15}, {79, 0}, {84, 1}, {130, 1}, {130, 2}, {130, 3}, {130, 4}, {131, 0},
+		{2, 1}, {2, 2}, {2, 3}, {24, 15, StoryParty, true}, {62, 2}, {70, 15}, {79, 0}, {84, 1}, {130, 1}, {130, 2}, {130, 3}, {130, 4}, {131, 0},
 		{152, 13}, {152, 14}, {152, 15}, {161, 10}, {174, 14}, {174, 15}, {190, 13}, {192, 12}, {199, 3}, {199, 4}, {199, 5}, {199, 6},
-		{199, 7}, {223, 15}, {245, 8}, {247, 15}, {270, 15}, {273, 6}, {311, 10}, {323, 8}, {388, 12}, {388, 15}, {442, 15}, {456, 14},
+		{199, 7}, {223, 15}, {245, 8}, {247, 15}, {270, 15}, {273, 6}, {311, 10}, {323, 8}, {388, 12}, {388, 15}, {442, 15}, {456, 14, {{ChuChu, NoMember, NoMember}}},
 		{613, 5}, {619, 14}, {655, 13}, {660, 0}, {666, 3}, {713, 5}, {719, 8},
 	}};
 
@@ -574,8 +581,46 @@ namespace
 	constexpr int32 BattleStartLimit = 600;
 	constexpr uint8 InGearFlag = 0x80;
 
+	/** Asks for the battle as its map's script would, the party with plenty of HP and in its gears where an enemy rides one. */
+	void AskForBattle(FGameLoop& Loop, FGameSession& Session, const FStoryBattle& Wanted, bool bEvent)
+	{
+		FGameState& State = Session.Game();
+		FEventContext& Context = Loop.Field()->Runtime().Context();
+		REQUIRE(Context.RunningMap == Wanted.Map);
+		const std::optional<std::array<uint8, FKernelState::FormationBytes>> Record = Session.Kernel().Formation(Wanted.Formation);
+		REQUIRE(Record);
+		const FBattleFormation Formation = FBattleFormation::FromRecord(*Record);
+		REQUIRE(((Formation.Flags & FormationFlags::EventBattle) != 0) == bEvent);
+		const bool bInGears = !Wanted.bOnFoot && std::any_of(Formation.EnemyTypes.begin(), Formation.EnemyTypes.end(),
+			[](uint8 Type) { return (Type & 0x7F) != FBattleFormation::EmptyType && (Type & InGearFlag) != 0; });
+		for (int32 Slot = 0; Slot < 3; ++Slot)
+		{
+			State.SetPartySlotInGear(Slot, bInGears ? 1 : 0);
+		}
+		for (const uint8 Member : Wanted.Party)
+		{
+			if (Member != NoMember)
+			{
+				Refill(State, Member);
+			}
+		}
+		Context.bBattleRequested = true;
+		Context.Requests.bScriptedBattle = true;
+		Context.Requests.bLeavingField = true;
+		Context.Requests.BattleKind = 0;
+		Context.Encounters.Formation = Wanted.Formation;
+	}
+
+	/** Everyone joined, the battle's party chosen, Chu-Chu with her giant form as her gear. */
+	void StageParty(FGameState& State, const FStoryBattle& Wanted)
+	{
+		State.SetJoinedCharacters(AllCharacters);
+		REQUIRE(State.SetCharacterGear(ChuChu, GiantChuChu));
+		State.SetParty(Wanted.Party);
+	}
+
 	/**
-	 * The battle fought from a new game by Fei, Citan and Elly (in their gears where an enemy rides one), who never fall and
+	 * The battle fought from a new game by its party (in their gears where an enemy rides one), who never fall and
 	 * only guard or charge, while the enemies act through their scripts and the battle's event runs: the battle must start,
 	 * and nothing stop, until it ends or the enemies have had EnemyFrames.
 	 */
@@ -588,13 +633,10 @@ namespace
 		auto Started = Game.Start(0, nullptr, Sound->get());
 		REQUIRE(Started);
 		FGameSession& Session = **Started;
-		FGameState& State = Session.Game();
-		State.SetJoinedCharacters(AllCharacters);
-		State.SetParty(StoryParty);
+		StageParty(Session.Game(), Wanted);
 		auto Looped = FGameLoop::EnterField(Session, Wanted.Map);
 		REQUIRE(Looped);
 		FGameLoop& Loop = **Looped;
-		bool bInGears = false;
 		bool bFought = false;
 		int32 Fought = 0;
 		for (int32 Count = 0; Fought < EnemyFrames; ++Count)
@@ -609,33 +651,15 @@ namespace
 				}
 				if (Loop.Field() != nullptr && Loop.Field()->Runtime().Context().bFieldRunning)
 				{
-					FEventContext& Context = Loop.Field()->Runtime().Context();
-					REQUIRE(Context.RunningMap == Wanted.Map);
-					const std::optional<std::array<uint8, FKernelState::FormationBytes>> Record = Session.Kernel().Formation(Wanted.Formation);
-					REQUIRE(Record);
-					const FBattleFormation Formation = FBattleFormation::FromRecord(*Record);
-					REQUIRE(((Formation.Flags & FormationFlags::EventBattle) != 0) == bEvent);
-					bInGears = std::any_of(Formation.EnemyTypes.begin(), Formation.EnemyTypes.end(),
-						[](uint8 Type) { return (Type & 0x7F) != FBattleFormation::EmptyType && (Type & InGearFlag) != 0; });
-					for (int32 Slot = 0; Slot < 3; ++Slot)
-					{
-						State.SetPartySlotInGear(Slot, bInGears ? 1 : 0);
-					}
-					for (const uint8 Member : StoryParty)
-					{
-						Refill(State, Member);
-					}
-					Context.bBattleRequested = true;
-					Context.Requests.bScriptedBattle = true;
-					Context.Requests.bLeavingField = true;
-					Context.Requests.BattleKind = 0;
-					Context.Encounters.Formation = Wanted.Formation;
+					AskForBattle(Loop, Session, Wanted, bEvent);
 				}
 			}
 			else if (Loop.Program() == EGameProgram::Battle)
 			{
-				const FBattlePartyInput& Party = Loop.Battle()->Runtime().Context().Party;
+				const FBattleContext& Battle = Loop.Battle()->Runtime().Context();
+				const FBattlePartyInput& Party = Battle.Party;
 				const EBattlePartyRoutine Top = Party.Depth > 0 ? Party.Routines[Party.Depth - 1].Routine : EBattlePartyRoutine::None;
+				const bool bInGears = Battle.Slots[Party.Actor].InGear != 0;
 				const bool bRingState = bInGears ? Party.MenuState >= GearAttackCommand && Party.MenuState <= GearRingEnd
 												 : Party.MenuState >= 1 && Party.MenuState <= 10 && Party.MenuState != AttackModeState;
 				const bool bRing = Top == EBattlePartyRoutine::Turn && Party.bIconsShown && Party.ShownState == Party.MenuState && bRingState;
@@ -660,7 +684,7 @@ namespace
 				REQUIRE(bFought);
 				break;
 			}
-			const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop.VblanksPerFrame()), Held);
+			const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop.VblanksPerFrame()), Game.PadLike(Held));
 			Unheard.Advance(PsxTiming::FrameSeconds * static_cast<double>(PerVblank.size()));
 			if (const auto Error = Loop.Frame(PerVblank))
 			{
@@ -668,6 +692,113 @@ namespace
 			}
 		}
 		CHECK(bFought);
+	}
+
+	/** The frames a battle of story mode may take, its event's scenes and its result with it. */
+	constexpr int32 StoryModeFrames = 24000;
+	/** The two battles the party is meant to lose, to Rico and to the gear without a name: their enemies have the most HP there is. */
+	constexpr std::array<FStoryBattle, 2> LostBattles = {{{199, 7}, {192, 12}}};
+
+	/** What a player presses who only strikes, once a turn, waits while nobody can be reached, and goes on through everything else. */
+	FPadState Striking(const FBattleRuntime& Battle)
+	{
+		const FBattlePartyInput& Party = Battle.Context().Party;
+		if (Party.InputMode == 2 || !Battle.IsFought())
+		{
+			return Press(EPadButton::Cross);
+		}
+		const EBattlePartyRoutine Top = Party.Depth > 0 ? Party.Routines[Party.Depth - 1].Routine : EBattlePartyRoutine::None;
+		if (Top == EBattlePartyRoutine::SelectTarget)
+		{
+			return Press(EPadButton::Cross);
+		}
+		if (Top != EBattlePartyRoutine::Turn)
+		{
+			return {};
+		}
+		const bool bInGear = Battle.Context().Slots[Party.Actor].InGear != 0;
+		const uint8 Attacking = bInGear ? GearAttackModeState : AttackModeState;
+		if (Party.MenuState == Attacking || Party.MenuState == (bInGear ? FadingGearAttackModeState : FadingAttackModeState))
+		{
+			return Press(Party.ButtonCount == 0 ? EPadButton::Cross : EPadButton::Circle);
+		}
+		const bool bRing = bInGear ? Party.MenuState >= GearAttackCommand && Party.MenuState <= GearRingEnd : Party.MenuState >= 1 && Party.MenuState <= 10;
+		if (!bRing || !Party.bIconsShown || Party.ShownState != Party.MenuState)
+		{
+			return {};
+		}
+		const bool bReached = Battle.Context().SlotTargets[Party.Actor] < FBattleContext::SlotCount;
+		const uint8 Command = bReached ? (bInGear ? GearAttackCommand : AttackCommand) : (bInGear ? ChargeCommand : GuardCommand);
+		return Press(Party.MenuState == Command ? EPadButton::Cross : TowardCommand(Command));
+	}
+
+	/**
+	 * The battle fought in story mode by the same party of a new game, whose player only strikes and goes on: it must be won,
+	 * its event's scenes play through and the story come back to a field or go on to a movie.
+	 */
+	void CheckStoryMode(const FPlayedGame& Game, const FStoryBattle& Wanted, bool bEvent)
+	{
+		INFO("map " << Wanted.Map << ", formation " << int32(Wanted.Formation));
+		auto Sound = FGameSoundSession::Start(*Game.Discs[0].Iso);
+		REQUIRE(Sound);
+		FUnheardGameSound Unheard(*(*Sound)->Sound());
+		auto Started = Game.Start(0, nullptr, Sound->get());
+		REQUIRE(Started);
+		FGameSession& Session = **Started;
+		FPlayerSettings Settings = Session.Settings();
+		Settings.Balance.bStoryMode = true;
+		Session.SetSettings(Settings);
+		StageParty(Session.Game(), Wanted);
+		auto Looped = FGameLoop::EnterField(Session, Wanted.Map);
+		REQUIRE(Looped);
+		FGameLoop& Loop = **Looped;
+		bool bFought = false;
+		uint8 End = BattleEnd::Running;
+		for (int32 Count = 0;; ++Count)
+		{
+			REQUIRE(Count < StoryModeFrames);
+			FPadState Held;
+			if (Loop.Program() == EGameProgram::Battle)
+			{
+				const FBattleRuntime& Battle = Loop.Battle()->Runtime();
+				bFought = bFought || Battle.IsFought();
+				Held = (Count & 1) == 0 ? Striking(Battle) : FPadState{};
+				if (Battle.Context().End != BattleEnd::Running)
+				{
+					End = Battle.Context().End;
+				}
+			}
+			else if (End != BattleEnd::Running)
+			{
+				break;
+			}
+			else if (!bFought && Loop.Field() != nullptr && Loop.Field()->Runtime().Context().bFieldRunning)
+			{
+				AskForBattle(Loop, Session, Wanted, bEvent);
+			}
+			const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop.VblanksPerFrame()), Game.PadLike(Held));
+			Unheard.Advance(PsxTiming::FrameSeconds * static_cast<double>(PerVblank.size()));
+			if (const auto Error = Loop.Frame(PerVblank))
+			{
+				FAIL(Error->Message);
+			}
+		}
+		CHECK(End == BattleEnd::Won);
+	}
+
+	void CheckStoryMode(const FIso9660& Disc, std::span<const FStoryBattle> Battles, bool bEvent, std::size_t First, std::size_t Count)
+	{
+		auto Opened = FPlayedGame::Open(&Disc, FindDisc(EDiscRelease::UsaDisc2));
+		REQUIRE(Opened);
+		for (std::size_t Index = First; Index < std::min(First + Count, Battles.size()); ++Index)
+		{
+			const FStoryBattle& Wanted = Battles[Index];
+			if (std::none_of(LostBattles.begin(), LostBattles.end(),
+					[&Wanted](const FStoryBattle& Lost) { return Lost.Map == Wanted.Map && Lost.Formation == Wanted.Formation; }))
+			{
+				CheckStoryMode(*Opened, Wanted, bEvent);
+			}
+		}
 	}
 
 	/** The battles of a list from First, Count of them, which have battle events where bEvent. */
@@ -684,17 +815,132 @@ namespace
 
 namespace
 {
-	void CheckBrazilianEnemies(std::span<const FStoryBattle> Battles, bool bEvent, std::size_t First, std::size_t Count)
+	/** Two discs' battles of a list from First, Count of them. */
+	void CheckEnemiesAct(const FIso9660* FirstDisc, const FIso9660* SecondDisc, std::span<const FStoryBattle> Battles, bool bEvent, std::size_t First, std::size_t Count)
 	{
-		REQUIRE_BRAZILIAN_DISC(Disc, EDiscRelease::UsaDisc1);
-		REQUIRE_BRAZILIAN_DISC(Other, EDiscRelease::UsaDisc2);
-		auto Opened = FPlayedGame::Open(Disc, Other);
+		auto Opened = FPlayedGame::Open(FirstDisc, SecondDisc);
 		REQUIRE(Opened);
 		for (std::size_t Index = First; Index < std::min(First + Count, Battles.size()); ++Index)
 		{
 			CheckEnemiesAct(*Opened, Battles[Index], bEvent);
 		}
 	}
+
+	void CheckBrazilianEnemies(std::span<const FStoryBattle> Battles, bool bEvent, std::size_t First, std::size_t Count)
+	{
+		REQUIRE_BRAZILIAN_DISC(Disc, EDiscRelease::UsaDisc1);
+		REQUIRE_BRAZILIAN_DISC(Other, EDiscRelease::UsaDisc2);
+		CheckEnemiesAct(Disc, Other, Battles, bEvent, First, Count);
+	}
+
+	void CheckJapaneseEnemies(std::span<const FStoryBattle> Battles, bool bEvent, std::size_t First, std::size_t Count)
+	{
+		REQUIRE_DISC(Disc, EDiscRelease::JapanDisc1);
+		REQUIRE_DISC(Other, EDiscRelease::JapanDisc2);
+		CheckEnemiesAct(Disc, Other, Battles, bEvent, First, Count);
+	}
+
+	void CheckJapaneseMoves(std::initializer_list<FStriker> Strikers)
+	{
+		REQUIRE_DISC(Disc, EDiscRelease::JapanDisc1);
+		auto Opened = FPlayedGame::Open(Disc, FindDisc(EDiscRelease::JapanDisc2));
+		REQUIRE(Opened);
+		for (const FStriker& Striker : Strikers)
+		{
+			CheckEveryMove(*Opened, Striker);
+		}
+	}
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 22 to 58", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 0, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 82 to 180", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 10, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 181 to 252", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 20, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 260 to 348", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 30, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 348 to 418", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 40, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 418 to 483", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 50, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 491 to 607", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 60, 10);
+}
+
+TEST_CASE("Japanese story battles without events play without a stop, maps 622 to 717", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryBattles, false, 70, 13);
+}
+
+TEST_CASE("Japanese story battles with events play without a stop, maps 2 to 130", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryEventBattles, true, 0, 9);
+}
+
+TEST_CASE("Japanese story battles with events play without a stop, maps 130 to 174", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryEventBattles, true, 9, 9);
+}
+
+TEST_CASE("Japanese story battles with events play without a stop, maps 174 to 223", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryEventBattles, true, 18, 9);
+}
+
+TEST_CASE("Japanese story battles with events play without a stop, maps 245 to 442", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryEventBattles, true, 27, 9);
+}
+
+TEST_CASE("Japanese story battles with events play without a stop, maps 456 to 719", "[Battle][Content]")
+{
+	CheckJapaneseEnemies(StoryEventBattles, true, 36, 8);
+}
+
+TEST_CASE("Every Deathblow and Ether of Fei's and Elly's plays to its end on the Japanese release", "[Battle][Content]")
+{
+	CheckJapaneseMoves({{Fei, {}, OnFoot(13, 8), std::nullopt}, {Elly, {}, OnFoot(11, 12), std::nullopt}});
+}
+
+TEST_CASE("Every Deathblow and Ether of Citan's and Bart's plays to its end on the Japanese release", "[Battle][Content]")
+{
+	CheckJapaneseMoves({{Citan, {}, OnFoot(11, 11), std::nullopt}, {SwordCitan, {}, Moves(EMove::Deathblow, 11), std::nullopt}, {Bart, {}, OnFoot(11, 10), std::nullopt}});
+}
+
+TEST_CASE("Every Deathblow and Ether of Billy's and Rico's plays to its end on the Japanese release", "[Battle][Content]")
+{
+	CheckJapaneseMoves({{Billy, {}, OnFoot(10, 10), std::nullopt}, {Rico, {}, OnFoot(10, 4), std::nullopt}});
+}
+
+TEST_CASE("Every Deathblow and Ether of Emeralda's, Chu-Chu's and Maria's plays to its end on the Japanese release", "[Battle][Content]")
+{
+	CheckJapaneseMoves({{Emeralda, {}, OnFoot(10, 8), std::nullopt}, {GrownEmeralda, {}, OnFoot(10, 8), std::nullopt},
+		{ChuChu, {}, Moves(EMove::Ether, 8), std::nullopt}, {Maria, {}, Moves(EMove::Ether, 5), std::nullopt}});
+}
+
+TEST_CASE("Weltall's Deathblows play to their end on the Japanese release", "[Battle][Content]")
+{
+	CheckJapaneseMoves({{Fei, {}, GearDeathblows(1, 3), 0}});
 }
 
 // On foot: as many Deathblows and Ethers as each learns by the levels of its growth record.
@@ -1329,3 +1575,54 @@ TEST_CASE("The enemies of the story's battle events act without a stop, maps 456
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	CheckEnemiesAct(*Disc, StoryEventBattles, true, 36, 8);
 }
+
+TEST_CASE("Story battles without events are won in story mode, part 1", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryBattles, false, 0, 21);
+}
+
+TEST_CASE("Story battles without events are won in story mode, part 2", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryBattles, false, 21, 21);
+}
+
+TEST_CASE("Story battles without events are won in story mode, part 3", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryBattles, false, 42, 21);
+}
+
+TEST_CASE("Story battles without events are won in story mode, part 4", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryBattles, false, 63, 21);
+}
+
+TEST_CASE("Story battles with events are won in story mode, part 1", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryEventBattles, true, 0, 11);
+}
+
+TEST_CASE("Story battles with events are won in story mode, part 2", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryEventBattles, true, 11, 11);
+}
+
+TEST_CASE("Story battles with events are won in story mode, part 3", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryEventBattles, true, 22, 11);
+}
+
+TEST_CASE("Story battles with events are won in story mode, part 4", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	CheckStoryMode(*Disc, StoryEventBattles, true, 33, 11);
+}
+
+
+

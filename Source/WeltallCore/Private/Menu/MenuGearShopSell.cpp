@@ -290,7 +290,7 @@ namespace Weltall
 
 	void FMenuGearShop::RenderSellRows(int32 Top)
 	{
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Row = 0; Row < PageRows; ++Row)
 		{
 			const std::size_t At = static_cast<std::size_t>(Top + Row);
@@ -313,7 +313,7 @@ namespace Weltall
 	uint32 FMenuGearShop::ShowSellDetail(uint8 Id, EGearGoods Kind)
 	{
 		// The goods' name and their sale price, half the price, in the two planes of one strip.
-		std::fill(DetailImage.Units.begin(), DetailImage.Units.end(), uint16{0});
+		DetailImage.Blank();
 		Scene.Detail.Width = static_cast<uint8>(RenderString(DetailTyping, DetailImage, GoodsName(Id, Kind), 0));
 		const uint32 Price = GoodsPrice(Id, Kind) >> 1;
 		const uint32 Users = GoodsUsers(Id, Kind);

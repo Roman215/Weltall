@@ -5,6 +5,7 @@
 #include "RenderingThread.h"
 #include "Rendering/FieldSceneRendering.h"
 #include "Rendering/MovieRendering.h"
+#include "Rendering/TouchControlsRendering.h"
 
 namespace
 {
@@ -32,13 +33,13 @@ namespace
 	}
 }
 
-TArray<FColor> RenderDrawListOffscreen(const FDrawListTextures& Textures, const FDrawListFrame& Frame, FIntPoint Size, Weltall::FScreenSize Screen)
+TArray<FColor> RenderDrawListOffscreen(const FVramTexture& Vram, const FDrawListFrame& Frame, FIntPoint Size, Weltall::FScreenSize Screen)
 {
-	return RenderOffscreen(Size, [&Textures, &Frame, Size, Screen](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
+	return RenderOffscreen(Size, [&Vram, &Frame, Size, Screen](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
 		const FIntRect Area(FIntPoint::ZeroValue, Size);
 		AddClearRenderTargetPass(GraphBuilder, Color, FLinearColor::Black, Area);
-		AddDrawListPasses(GraphBuilder, Textures, Frame, Color, Area, Screen);
+		AddDrawListPasses(GraphBuilder, Vram, Frame, Color, Area, Screen);
 	});
 }
 
@@ -52,7 +53,7 @@ TArray<FColor> RenderMovieOffscreen(const FMoviePictureTexture& Picture, FIntPoi
 	});
 }
 
-TArray<FColor> RenderFieldSceneOffscreen(const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const FFieldSceneDraw& Draw, FIntPoint Size)
+TArray<FColor> RenderFieldSceneOffscreen(const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size)
 {
 	return RenderOffscreen(Size, [&Mesh, &Vram, &Draw, Size](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
@@ -71,10 +72,11 @@ TArray<FColor> RenderPassesOffscreen(FIntPoint Size, TFunctionRef<void(FRDGBuild
 	});
 }
 
-TArray<FColor> RenderScreenFrameOffscreen(const IScreenFrame& Frame, FIntPoint Size, const Weltall::FDisplayOptions& Options)
+TArray<FColor> RenderScreenFrameOffscreen(const IScreenFrame& Frame, FIntPoint Size, const Weltall::FDisplayOptions& Options, const Weltall::FTouchControlsDraw& Touch)
 {
-	return RenderOffscreen(Size, [&Frame, Size, &Options](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
+	return RenderOffscreen(Size, [&Frame, Size, &Options, &Touch](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
-		AddDisplayFramePasses(GraphBuilder, Color, FIntRect(FIntPoint::ZeroValue, Size), Options, &Frame);
+		AddDisplayFramePasses(GraphBuilder, Color, FIntRect(FIntPoint::ZeroValue, Size), Options, &Frame, Touch.IsShown());
+		AddTouchControlsPasses(GraphBuilder, Color, Touch);
 	});
 }

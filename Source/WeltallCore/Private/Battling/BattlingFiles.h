@@ -12,9 +12,7 @@ namespace Weltall
 
 	namespace BattlingFiles
 	{
-		/** The program's own directory and the directories of its data and its gears. */
-		inline constexpr int32 ProgramDirectory = 1;
-		inline constexpr int32 ProgramFile = 13;
+		/** The directories of its data and its gears. */
 		inline constexpr int32 DataDirectory = 48;
 		inline constexpr int32 GearDirectory = 49;
 

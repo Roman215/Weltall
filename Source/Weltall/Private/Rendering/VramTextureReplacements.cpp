@@ -1,12 +1,14 @@
 #include "Rendering/VramTexture.h"
 
 #include "Graphics/TextureRegion.h"
-#include "Rendering/TextureModLibrary.h"
-#include "TextureReplacementBindings.h"
+#include "RHIGlobals.h"
+#include "Rendering/TextureMods.h"
 #include "TextureReplacementGpu.h"
+#include "Textures/TextureReplacements.h"
 
 FVramTexture::FVramTexture()
-	: ReplacementBindings(MakeUnique<FTextureReplacementBindings>()), ReplacementGpu(MakeUnique<FTextureReplacementGpu>())
+	: BoundReplacements(MakeUnique<Weltall::FTextureReplacements>(TextureMods(), static_cast<Weltall::int32>(GMaxTextureDimensions))),
+	ReplacementGpu(MakeUnique<FTextureReplacementGpu>())
 {
 }
 
@@ -17,19 +19,30 @@ const FTextureReplacementResources& FVramTexture::Replacements() const
 	return ReplacementGpu->Resources();
 }
 
-void FVramTexture::FollowReplacements(const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions, std::span<const Weltall::FTexturePictureSeed> Seeds)
+bool FVramTexture::Follow(const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions, std::span<const Weltall::FTexturePictureSeed> Seeds,
+	std::span<const Weltall::FDrawnPicture> Pictures)
 {
-	if (!FTextureModLibrary::IsActive())
-	{
-		if (!bReplacementsBound) return;
-		ReplacementBindings->Reset();
-		ReplacementGpu->Update({});
-		bReplacementsBound = false;
-		return;
-	}
-	if (ReplacementBindings->Follow(Vram, Regions, Seeds, [this](const Weltall::FTextureRegion& Region, bool bOwnColours) { return IsReplacementExcluded(Region, bOwnColours); }))
-	{
-		ReplacementGpu->Update(ReplacementBindings->Bound());
-	}
-	bReplacementsBound = !ReplacementBindings->Bound().IsEmpty();
+	SendReplacements(BoundReplacements->Follow(Vram, Regions, Seeds, Pictures));
+	return Follow(Vram);
+}
+
+bool FVramTexture::FollowPictures(const Weltall::FVram& Vram, const Weltall::FDisplayTextureUses& Uses)
+{
+	SendReplacements(BoundReplacements->Follow(Vram, Uses));
+	return Follow(Vram);
+}
+
+void FVramTexture::SetReplacementExclusions(std::span<const Weltall::FVramRect> Rectangles)
+{
+	BoundReplacements->SetExclusions(Rectangles);
+}
+
+void FVramTexture::ReleaseUnusedReplacements(const Weltall::FVram& Vram)
+{
+	if (!TextureMods().IsActive()) SendReplacements(BoundReplacements->Follow(Vram, std::span<const Weltall::FTextureRegion>()));
+}
+
+void FVramTexture::SendReplacements(std::optional<Weltall::FTextureReplacementUploads> Uploads)
+{
+	if (Uploads) ReplacementGpu->Send(MoveTemp(*Uploads));
 }

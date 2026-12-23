@@ -7,6 +7,8 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <set>
+#include <string_view>
 
 using namespace Weltall;
 
@@ -136,7 +138,8 @@ TEST_CASE("The font's narrow glyphs keep within their 8 pixels: a glyph typed ov
 				CHECK_FALSE(bPast);
 			}
 		}
-		CHECK(Narrow == 80);
+		// The font's own eighty, and the port's accented letters.
+		CHECK(Narrow == 80 + 54);
 	}
 }
 
@@ -190,4 +193,40 @@ TEST_CASE("The French translation's font draws the star at D2h", "[Text][Content
 {
 	REQUIRE_PATCHED_DISC(Disc, EDiscRelease::UsaDisc1);
 	CHECK(Testing::LoadMesResident(*Disc).Font.Star() == FMesCode{0, 0xD2});
+}
+
+TEST_CASE("The port's accented letters are the font's own with a mark, as wide as those", "[Text][Content]")
+{
+	constexpr std::string_view Letters = "áéíóúýàèìòùâêîôûäëïöüÿãõñçÁÉÍÓÚÝÀÈÌÒÙÂÊÎÔÛÄËÏÖÜÃÕÑÇ¿¡Ÿ";
+	constexpr std::string_view Plain = "aeiouyaeiouaeiouaeiouyaoncAEIOUYAEIOUAEIOUAEIOUAONC?!Y";
+	for (const EDiscRelease Release : {EDiscRelease::UsaDisc1, EDiscRelease::JapanDisc1})
+	{
+		REQUIRE_DISC(Disc, Release);
+		const FMesFont Font = Testing::LoadMesResident(*Disc).Font;
+		std::set<FMesFont::FGlyphRows> Drawn;
+		std::set<FMesFont::FGlyphRows> Capitals;
+		for (std::size_t Index = 0; Index < Plain.size(); ++Index)
+		{
+			const std::string_view Letter = Letters.substr(Index * 2, 2);
+			INFO(Letter);
+			const std::optional<FMesCode> Code = FMesFont::AccentedCodeOf(Letter);
+			const std::optional<FMesCode> PlainCode = Font.CodeOf(Plain[Index]);
+			REQUIRE(Code);
+			REQUIRE(PlainCode);
+			CHECK(Font.WidthUnits(*Code) == Font.WidthUnits(*PlainCode));
+			const std::optional<FMesFont::FGlyphRows> Rows = Font.Rows(*Code);
+			REQUIRE(Rows);
+			CHECK(*Rows != *Font.Rows(*PlainCode));
+			// A capital made lower for its mark may be a small letter's shape (O); no two of the same case are alike.
+			const bool bCapital = Plain[Index] >= 'A' && Plain[Index] <= 'Z';
+			CHECK((bCapital ? Capitals : Drawn).insert(*Rows).second);
+			for (const uint16 Row : *Rows)
+			{
+				// Within the 8 pixels a narrow glyph advances, its outline's column left free.
+				CHECK((Row & 0x03FF) == 0);
+			}
+		}
+	}
+	CHECK_FALSE(FMesFont::AccentedCodeOf("œ"));
+	CHECK_FALSE(FMesFont::AccentedCodeOf("e"));
 }

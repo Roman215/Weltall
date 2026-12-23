@@ -245,7 +245,7 @@ namespace Weltall
 		}
 		if (Carry.bLimiter)
 		{
-			NewGame.SetStoryFlags(static_cast<uint16>(NewGame.StoryFlags() | (ClearFile.StoryFlags() & Limiter)));
+			NewGame.SetStoryFlags(static_cast<uint16>(NewGame.StoryFlags() | Limiter));
 		}
 		NewGame.SetClearGame(Carry.bKeepElly ? EClearGame::KeepElly : EClearGame::NewGamePlus);
 	}

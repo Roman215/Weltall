@@ -9,7 +9,8 @@ namespace Weltall
 	inline EBattleMessageLayout BattleMessageLayoutForProgram(std::span<const uint8> Program)
 	{
 		const std::string Hash = FSha1::ToHex(FSha1::Hash(Program));
-		if (Hash == "1b50f6e31037aef08dea344fee7807d8653dad9e")
+		// Perfect Works Build's, up to 0.11.4 and from 0.12 on (its arrow alone changed).
+		if (Hash == "1b50f6e31037aef08dea344fee7807d8653dad9e" || Hash == "99d49416f6a32075b2feb6e24076864abbe7f323")
 		{
 			return EBattleMessageLayout::PerfectWorks;
 		}

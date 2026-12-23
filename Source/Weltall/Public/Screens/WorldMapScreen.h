@@ -5,7 +5,7 @@
 #include "Game/CharacterLooks.h"
 #include "Game/PartyOrder.h"
 #include "Input/PadLatch.h"
-#include "Rendering/WorldMapRendering.h"
+#include "Scene/WorldMapFrameDraw.h"
 #include "Screens/GameScreen.h"
 #include "Timing/TickClock.h"
 #include "WorldMap/WorldMapCameraOffsets.h"
@@ -15,8 +15,6 @@
 #include <memory>
 #include <optional>
 #include <vector>
-
-class FWorldMapView;
 
 namespace Weltall
 {
@@ -40,8 +38,9 @@ struct FWorldMapStart
 	uint16 Yaw = 0xC00;
 	/** 1 the map; 2-5 the Yggdrasil's scripted voyages. */
 	uint16 Scene = 1;
-	/** The party's three characters (FFh none), each with the gear of its own number. */
+	/** The party's three characters (FFh none), each with the gear of its own number unless Gears gives another. */
 	std::array<uint8, 3> Party{0, 2, 3};
+	std::optional<std::array<uint8, 3>> Gears;
 	/** The order the player keeps the party in: the story's, unless set. */
 	Weltall::FPartyOrder Order;
 	/** The looks the player has switched (FCharacterLooks): the story's, unless set. */
@@ -72,9 +71,9 @@ public:
 
 	/** The world map entered on a disc, which must outlive the screen; null, with the reason logged, when it cannot start. */
 	static TSharedPtr<FWorldMapScreen> Open(const Weltall::FIso9660& Disc, FStartSound StartSound, const FWorldMapStart& Start,
-		const FWorldMapRenderOptions& Options);
+		const Weltall::FWorldMapRenderOptions& Options);
 
-	FWorldMapScreen(const Weltall::FIso9660& InDisc, const FWorldMapRenderOptions& Options);
+	FWorldMapScreen(const Weltall::FIso9660& InDisc, const Weltall::FWorldMapRenderOptions& InOptions);
 	virtual ~FWorldMapScreen() override;
 
 	virtual void Update(double DeltaSeconds, Weltall::FPadState Held) override;
@@ -85,10 +84,13 @@ public:
 	bool HasStopped() const { return bStopped; }
 
 private:
-	bool Start(Weltall::FGameSoundSession& Sound, const FWorldMapStart& Start, const FWorldMapRenderOptions& Options);
+	struct FDisplay;
+
+	bool Start(Weltall::FGameSoundSession& Sound, const FWorldMapStart& Start);
 	void RunFrame();
 
 	const Weltall::FIso9660& Disc;
+	const Weltall::FWorldMapRenderOptions Options;
 	std::unique_ptr<Weltall::FPsxExecutable> Executable;
 	std::unique_ptr<Weltall::FGameFileIndex> Index;
 	std::unique_ptr<Weltall::FGameSession> Session;
@@ -96,7 +98,6 @@ private:
 	Weltall::FTickClock Vblanks;
 	Weltall::FPadLatch Latch;
 	std::vector<Weltall::FPadState> HeldPerVblank;
-	TUniquePtr<FWorldMapView> View;
-	TSharedRef<const IScreenFrame> Blank;
+	TUniquePtr<FDisplay> Display;
 	bool bStopped = false;
 };

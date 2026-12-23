@@ -12,7 +12,7 @@ namespace Weltall
 	{
 		static constexpr float MinZoom = 0.5f;
 		static constexpr float MaxZoom = 2.0f;
-		static constexpr float MinTilt = -10.0f;
+		static constexpr float MinTilt = -20.0f;
 		static constexpr float MaxTilt = 20.0f;
 
 		float Zoom = 1.0f;

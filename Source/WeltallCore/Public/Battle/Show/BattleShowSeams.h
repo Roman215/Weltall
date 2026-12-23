@@ -11,6 +11,7 @@ namespace Weltall
 	struct FBattleContext;
 	struct FBattleEventCue;
 	struct FBattleHudFrame;
+	struct FMesExtent;
 
 	/**
 	 * The sound driver as the show calls it. Sounds are named by the driver's number: a set's id in the
@@ -101,6 +102,8 @@ namespace Weltall
 		virtual void PlayMenuCue(EBattleMenuCue Cue, uint8 Slot, uint8 Arg) = 0;
 		/** A battle event's instruction that is the HUD's: a message's window and portrait, the gear cockpit opened and closed. */
 		virtual void PlayEventCue(const FBattleEventCue& Cue) = 0;
+		/** The window an event's message needs as the HUD types it (IBattleShow::MeasureEventMessage). */
+		virtual FMesExtent MeasureEventMessage(std::span<const uint8> Text, int32 MostUnits) const = 0;
 		/** The HUD met what its game reads or writes outside what the port models: the battle stops. */
 		virtual bool HasStopped() const = 0;
 	};

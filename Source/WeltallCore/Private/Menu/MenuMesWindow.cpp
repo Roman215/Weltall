@@ -106,9 +106,10 @@ namespace Weltall
 		// Only the line's own width of its own plane is drawn; the rest of the strip is what earlier lines left.
 		const int32 Pitch = Window.WidthUnits() + ImageMargin;
 		Units.resize(static_cast<std::size_t>(Pitch) * TextRows);
-		DrawMesTypedLines(Font, Window, Units, Pitch, [this, &Place, &Uploads, Pitch](int32 Strip)
+		DrawMesTypedLines(Font, Window, MesImageOf(Font, Units, Pitch, Glyphs), [this, &Place, &Uploads, Pitch](int32 Strip)
 		{
 			Uploads.push_back(FVramImage{{Place.VramX, static_cast<int16>(Place.VramY + Strip / 2 * TextRows), static_cast<int16>(Pitch), TextRows}, Units});
+			Uploads.back().Glyphs = Glyphs;
 		});
 	}
 }

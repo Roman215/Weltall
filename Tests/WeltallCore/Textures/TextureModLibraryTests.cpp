@@ -1,0 +1,395 @@
+#include "Foundation/AssetKey.h"
+#include "Foundation/Crc32.h"
+#include "Graphics/BeetleTextureNames.h"
+#include "Graphics/Png.h"
+#include "Graphics/TextureRegion.h"
+#include "Graphics/TextureSheet.h"
+#include "Support/TestFolder.h"
+#include "Support/ZipWriter.h"
+#include "Textures/TextureModLibrary.h"
+
+#include <catch_amalgamated.hpp>
+
+#include <algorithm>
+#include <array>
+#include <filesystem>
+#include <mutex>
+#include <span>
+#include <string>
+#include <vector>
+
+using namespace Weltall;
+using namespace Weltall::Testing;
+
+namespace
+{
+	constexpr int64 MostPixels = 1 << 20;
+	const std::string Originals(TextureOriginalsFolder);
+
+	using FColor = std::array<uint8, 4>;
+	constexpr FColor White{255, 255, 255, 255};
+
+	std::string TextOf(const std::vector<uint8>& Bytes)
+	{
+		return {Bytes.begin(), Bytes.end()};
+	}
+
+	std::vector<uint8> SolidPng(int32 Width, int32 Height, const FColor& Color = White)
+	{
+		std::vector<uint8> Rgba;
+		for (int32 Pixel = 0; Pixel < Width * Height; ++Pixel)
+		{
+			Rgba.insert(Rgba.end(), Color.begin(), Color.end());
+		}
+		return WritePng(Rgba, Width, Height);
+	}
+
+	/** A PNG of clear pixels but the red of one of its top row. */
+	std::vector<uint8> MarkedPng(int32 Width, int32 Height, int32 MarkedColumn, uint8 Red)
+	{
+		std::vector<uint8> Rgba(static_cast<std::size_t>(Width * Height * 4));
+		Rgba[static_cast<std::size_t>(MarkedColumn) * 4] = Red;
+		return WritePng(Rgba, Width, Height);
+	}
+
+	FImageRgba8 Picture(int32 Width, int32 Height)
+	{
+		return {Width, Height, std::vector<uint8>(static_cast<std::size_t>(Width * Height * 4), 200)};
+	}
+
+	std::string PngName(uint64 Key)
+	{
+		return AssetKeyName(Key) + ".png";
+	}
+
+	std::string PackName(const std::vector<uint16>& Upload, const std::vector<uint16>& Palette)
+	{
+		return BeetleTextureFileName({Crc32OfUnits(Upload), Crc32OfUnits(Palette)});
+	}
+
+	/** A library of a fresh folder's, and what it warned of. */
+	struct FLibrary
+	{
+		explicit FLibrary(const char* Name) : Folder(Name) {}
+
+		void Configure(bool bReplacements, bool bCapture, uint8 Kinds = 0xFF) { Library.Configure({Folder.Path, bReplacements, bCapture, Kinds}); }
+		/** Finds the folder's pictures again. */
+		void Refresh()
+		{
+			Configure(false, false);
+			Configure(true, false);
+		}
+		/** Key's lookup once its reading, if one starts, has arrived. */
+		FTextureModLookup Read(uint64 Key, int32 Width, int32 Height, int64 MaxPixels = MostPixels)
+		{
+			const FTextureModLookup Lookup = Library.Find(Key, Width, Height, MaxPixels);
+			if (!Lookup.bPending)
+			{
+				return Lookup;
+			}
+			Library.FinishDecodes();
+			return Library.Find(Key, Width, Height, MaxPixels);
+		}
+		int32 WarningsOf(std::string_view Text)
+		{
+			const std::lock_guard Lock(Guard);
+			return static_cast<int32>(std::ranges::count_if(Warnings, [Text](const std::string& Line) { return Line.find(Text) != std::string::npos; }));
+		}
+
+		FTestFolder Folder;
+		std::mutex Guard;
+		std::vector<std::string> Warnings;
+		FTextureModLibrary Library{[this](EReport Kind, const std::string& Line)
+		{
+			if (Kind >= EReport::Warning)
+			{
+				const std::lock_guard Lock(Guard);
+				Warnings.push_back(Line);
+			}
+		}, 0};
+	};
+}
+
+TEST_CASE("Textures are captured and replaced by pictures of their key, at any size up to 16 times theirs", "[textures]")
+{
+	FLibrary Mods("WeltallTextureModLibrary");
+	FTextureModLibrary& Library = Mods.Library;
+	constexpr uint64 Key = 0x0123456789ABCDEFull;
+	const std::string Captured = Originals + "/captured/";
+	Mods.Configure(false, true);
+	CHECK(Library.NeedsCapture(Key));
+	Library.Capture(Key, Picture(4, 2));
+	CHECK_FALSE(Library.NeedsCapture(Key));
+	CHECK(Mods.Read(Key, 4, 2).Image == nullptr);
+	Library.WaitForCaptures();
+	const std::string Saved = Mods.Folder.Read(Captured + PngName(Key));
+	const auto Written = ReadPng(std::span(reinterpret_cast<const uint8*>(Saved.data()), Saved.size()), MostPixels);
+	REQUIRE(Written);
+	CHECK(Written->Pixels == Picture(4, 2).Pixels);
+
+	// An edited copy may sit anywhere outside the originals, with a description before its key.
+	Mods.Folder.Put("village/door-" + PngName(Key), TextOf(SolidPng(8, 4)));
+	const uint64 Stretched = Key + 1;
+	Mods.Folder.Put(PngName(Stretched), TextOf(SolidPng(6, 5)));
+	const uint64 TooLarge = Key + 4;
+	Mods.Folder.Put(PngName(TooLarge), TextOf(SolidPng(65, 2)));
+	const uint64 OriginalOnly = Key + 2;
+	Mods.Folder.Put(Originals + "/field/" + PngName(OriginalOnly), TextOf(SolidPng(4, 2)));
+	// Hidden files and folders are left out: macOS's companion of a copied file ("._" and its name, an AppleDouble
+	// header and no picture) sorts before the picture it stands beside.
+	std::string Companion(4096, '\0');
+	Companion[1] = 5;
+	Companion[2] = 0x16;
+	Companion[3] = 7;
+	Companion[5] = 2;
+	Mods.Folder.Put("village/._door-" + PngName(Key), Companion);
+	const uint64 Hidden = Key + 3;
+	Mods.Folder.Put(".backup/" + PngName(Hidden), TextOf(SolidPng(4, 2)));
+	Mods.Configure(true, false);
+	CHECK(Library.Find(Key, 4, 2, MostPixels).bPending);
+	CHECK(Library.Find(Key, 4, 2, MostPixels).bPending);
+	const auto Replacement = Mods.Read(Key, 4, 2).Image;
+	REQUIRE(Replacement);
+	CHECK(Replacement->Width == 8);
+	CHECK(Replacement->Height == 4);
+	CHECK(Replacement->Rgba[2] == 255);
+	const FTextureModLookup Again = Library.Find(Key, 4, 2, MostPixels);
+	CHECK(Again.Image == Replacement);
+	CHECK_FALSE(Again.bPending);
+	const auto Other = Mods.Read(Stretched, 4, 2).Image;
+	REQUIRE(Other);
+	CHECK(Other->Width == 6);
+	CHECK(Other->Height == 5);
+	CHECK(Mods.Warnings.empty());
+	CHECK(Mods.Read(TooLarge, 4, 2).Image == nullptr);
+	CHECK(Mods.WarningsOf("at most 16 times 4 x 2") == 1);
+	CHECK_FALSE(Library.Find(TooLarge, 4, 2, MostPixels).bPending);
+	CHECK(Mods.Read(OriginalOnly, 4, 2).Image == nullptr);
+	CHECK(Mods.Read(Hidden, 4, 2).Image == nullptr);
+
+	Mods.Configure(false, true);
+	CHECK_FALSE(Library.NeedsCapture(OriginalOnly));
+	Mods.Configure(false, false);
+	CHECK_FALSE(Library.IsActive());
+	CHECK(Mods.Read(Key, 4, 2).Image == nullptr);
+
+	// A queued capture keeps its original folder across a change of settings.
+	constexpr uint64 Queued = Key + 5;
+	Mods.Configure(false, true);
+	Library.Capture(Queued, Picture(2, 2));
+	Library.Configure({Mods.Folder.Path / "other", false, false});
+	Library.WaitForCaptures();
+	CHECK(std::filesystem::exists(Mods.Folder.Path / (Captured + PngName(Queued))));
+}
+
+TEST_CASE("A texture sheet is read once for all its pictures, each cut at its edges' nearest pixels", "[textures]")
+{
+	FLibrary Mods("WeltallTextureModSheets");
+	FTextureModLibrary& Library = Mods.Library;
+	// A layout beside a PNG twice its size, its second picture a texel to the right of its first.
+	const FTextureSheetLayout Layout{9, 4, {{0x5100, 0, 0, 4, 2}, {0x5200, 5, 0, 4, 4}}};
+	Mods.Folder.Put("party/cells-0.png", TextOf(MarkedPng(18, 8, 10, 77)));
+	Mods.Folder.Put("party/cells-0.tsv", WriteTextureSheetLayout(Layout));
+	Mods.Configure(true, false);
+	const uint64 Started = Library.DecodesStarted();
+	CHECK(Library.Find(0x5200, 4, 4, MostPixels).bPending);
+	CHECK(Library.Find(0x5100, 4, 2, MostPixels).bPending);
+	CHECK(Library.DecodesStarted() - Started == 1);
+	CHECK(Library.FinishDecodes());
+	const auto OnSheet = Library.Find(0x5200, 4, 4, MostPixels).Image;
+	REQUIRE(OnSheet);
+	CHECK(OnSheet->Width == 8);
+	CHECK(OnSheet->Rgba[0] == 77);
+	CHECK(Library.Find(0x5100, 4, 2, MostPixels).Image);
+
+	// Sized otherwise by its layout than its region is, a picture is refused.
+	Mods.Refresh();
+	CHECK(Mods.Read(0x5100, 4, 4).Image == nullptr);
+	CHECK(Mods.WarningsOf("holds key 0000000000005100 at 4 x 2, where it is drawn 4 x 4") == 1);
+
+	// The same sheet at one and a half times its layout's height and fourteen ninths of its width.
+	Mods.Folder.Put("party/cells-0.png", TextOf(MarkedPng(14, 6, 8, 99)));
+	Mods.Refresh();
+	const auto Cut = Mods.Read(0x5200, 4, 4).Image;
+	const auto Beside = Library.Find(0x5100, 4, 2, MostPixels).Image;
+	REQUIRE(Cut);
+	REQUIRE(Beside);
+	CHECK(Cut->Width == 6);
+	CHECK(Cut->Height == 6);
+	CHECK(Cut->Rgba[0] == 99);
+	CHECK(Beside->Width == 6);
+	CHECK(Beside->Height == 3);
+}
+
+TEST_CASE("Texture budgets keep the images renderers hold and defer decoding", "[textures]")
+{
+	FLibrary Mods("WeltallTextureModBudget");
+	FTextureModLibrary& Library = Mods.Library;
+	const std::string Small = TextOf(SolidPng(512, 512));
+	const std::string Large = TextOf(SolidPng(4096, 4096));
+	constexpr uint64 First = 0x1000;
+	constexpr uint64 Deferred = 0x2000;
+	Mods.Folder.Put(PngName(First), Small);
+	Mods.Folder.Put(PngName(Deferred), Small);
+	for (uint64 Number = 0; Number < 4; ++Number)
+	{
+		Mods.Folder.Put(PngName(0x3000 + Number), Large);
+	}
+	Mods.Configure(true, false);
+	const auto Held = Mods.Read(First, 256, 256).Image;
+	REQUIRE(Held);
+
+	const FTextureModLookup OverBudget = Mods.Read(Deferred, 256, 256, 512 * 511);
+	CHECK(OverBudget.Image == nullptr);
+	CHECK(OverBudget.bOverBudget);
+	// Its size is known now: the file is not read again while the budget is too small.
+	Mods.Folder.Put(PngName(Deferred), "Not a PNG");
+	const FTextureModLookup Again = Library.Find(Deferred, 256, 256, 512 * 511);
+	CHECK(Again.Image == nullptr);
+	CHECK_FALSE(Again.bPending);
+	CHECK(Again.bOverBudget);
+	Mods.Folder.Put(PngName(Deferred), Small);
+	CHECK(Mods.Read(Deferred, 256, 256, 512 * 512).Image);
+
+	// Asked for together, the large pictures are read side by side; together they fill the cache.
+	for (uint64 Number = 0; Number < 4; ++Number)
+	{
+		Library.Find(0x3000 + Number, 256, 256, 4096 * 4096);
+	}
+	CHECK(Library.FinishDecodes());
+	for (uint64 Number = 0; Number < 4; ++Number)
+	{
+		CHECK(Library.Find(0x3000 + Number, 256, 256, 4096 * 4096).Image);
+	}
+	CHECK(Library.Find(First, 256, 256, MostPixels).Image == Held);
+}
+
+TEST_CASE("A capture follows no link out of the originals", "[textures]")
+{
+	FLibrary Mods("WeltallTextureModLinks");
+	constexpr uint64 Key = 0x42;
+	const std::filesystem::path Partial = Mods.Folder.Path / (Originals + "/captured/" + PngName(Key) + ".partial");
+	const std::string Mod = "Existing mod contents must survive a capture.";
+	Mods.Folder.Put("existing-mod.png", Mod);
+	Mods.Folder.Put(Originals + "/captured/other.txt", "");
+	std::error_code Error;
+	std::filesystem::create_symlink(Mods.Folder.Path / "existing-mod.png", Partial, Error);
+	if (Error)
+	{
+		WARN("Links cannot be made here");
+		return;
+	}
+	Mods.Configure(false, true);
+	Mods.Library.Capture(Key, Picture(2, 2));
+	Mods.Library.WaitForCaptures();
+	CHECK(Mods.Folder.Read("existing-mod.png") == Mod);
+	CHECK_FALSE(std::filesystem::exists(Mods.Folder.Path / (Originals + "/captured/" + PngName(Key))));
+}
+
+TEST_CASE("A Beetle pack's pictures of the kinds the player hides are not read", "[textures]")
+{
+	FLibrary Mods("WeltallBeetlePackKinds");
+	// A line of typed text: a 4-bit upload of 4 x 8 units through a palette of 16 colours, and a pack's picture of it.
+	FVram Vram;
+	FVramImage Line{{64, 0, 4, 8}, std::vector<uint16>(32, 0x1111)};
+	Line.Kind = EVramUploadKind::Text;
+	Vram.Upload(Line);
+	const FVramImage Clut{{0, 480, 16, 1}, std::vector<uint16>(16, 0x03E0)};
+	Vram.Upload(Clut);
+	const FTextureRegion Region{PackTextureView({64, 0, ETextureDepth::Indexed4}, {0, 480}), 0, 0, 16, 8};
+	Mods.Folder.Put("Xenogears-texture-replacements/" + PackName(Line.Units, Clut.Units) + ".png", TextOf(SolidPng(16, 8)));
+
+	const uint64 Key = TextureRegionKey(Vram, Region);
+	Mods.Configure(true, false, static_cast<uint8>(0xFF & ~(1u << static_cast<uint32>(EVramUploadKind::Text))));
+	const FTextureModLookup Hidden = Mods.Library.FindPacked(Vram, Region, Key, MostPixels);
+	CHECK_FALSE(Hidden.bPending);
+	CHECK(Hidden.Image == nullptr);
+
+	Mods.Configure(true, false);
+	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).bPending);
+	CHECK(Mods.Library.FinishDecodes());
+	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).Image);
+}
+
+TEST_CASE("Zipped texture packs are read in place", "[textures]")
+{
+	FLibrary Mods("WeltallTextureArchives");
+	// Pictures of 16 x 4 texels in one 4-bit page, each one index throughout, through one palette.
+	FVram Vram;
+	const FVramImage Clut{{0, 480, 16, 1}, std::vector<uint16>(16, 0x001F)};
+	Vram.Upload(Clut);
+	const uint32 View = PackTextureView({64, 0, ETextureDepth::Indexed4}, {0, 480});
+	std::vector<FTextureRegion> Regions;
+	std::vector<std::vector<uint16>> Units;
+	for (uint8 Number = 0; Number < 5; ++Number)
+	{
+		Units.push_back(std::vector<uint16>(16, static_cast<uint16>(0x1111 * (Number + 1))));
+		Vram.Upload({{64, static_cast<int16>(Number * 4), 4, 4}, Units.back()});
+		Regions.push_back({View, 0, static_cast<uint8>(Number * 4), 16, 4});
+	}
+	const auto NameOfKey = [&](std::size_t Number) { return AssetKeyName(TextureRegionKey(Vram, Regions[Number])); };
+	// An HD pack's own kind of picture: 16 x 4 as four BC7 blocks, each pixel grey and opaque (mode 5, both endpoints alike).
+	std::vector<uint8> Bc7;
+	for (const uint32 Value : {0x37434258u, 1u, 16u, 4u, 1u, 0u, 64u, 0u})
+	{
+		for (int32 Byte = 0; Byte < 4; ++Byte)
+		{
+			Bc7.push_back(static_cast<uint8>(Value >> (8 * Byte)));
+		}
+	}
+	uint64 Block = 1ull << 5;
+	for (int32 At = 8; At < 50; At += 7)
+	{
+		Block |= 64ull << At;
+	}
+	for (int32 Byte = 0; Byte < 4 * 16; ++Byte)
+	{
+		Bc7.push_back(Byte % 16 < 8 ? static_cast<uint8>(Block >> (8 * (Byte % 16))) : uint8{0});
+	}
+	constexpr FColor Blue{0, 0, 255, 255};
+	constexpr FColor Green{0, 255, 0, 255};
+	constexpr FColor Yellow{255, 255, 0, 255};
+	constexpr FColor Red{255, 0, 0, 255};
+	const std::string Layout = "sheet\t16\t4\n" + NameOfKey(3) + "\t0\t0\t16\t4\n";
+	Mods.Folder.Put("Some pack.ZIP", TextOf(MakeZip({
+		{"pack/" + PackName(Units[0], Clut.Units) + ".png", SolidPng(32, 8, Blue)},
+		{"pack/" + PackName(Units[1], Clut.Units) + ".bc7", Bc7},
+		{"own/wall-" + NameOfKey(2) + ".png", SolidPng(32, 8, Green)},
+		{"sheets/walls.png", SolidPng(32, 8, Yellow)},
+		{"sheets/walls.tsv", {Layout.begin(), Layout.end()}},
+		// What macOS keeps beside a file, and the originals of a folder zipped whole: neither is a replacement.
+		{"__MACOSX/pack/" + PackName(Units[4], Clut.Units) + ".png", SolidPng(32, 8)},
+		{Originals + "/wall-" + NameOfKey(4) + ".png", SolidPng(32, 8)},
+	})));
+	Mods.Configure(true, false);
+	const auto Read = [&](std::size_t Number) -> std::shared_ptr<const FTextureModImage>
+	{
+		const uint64 Key = TextureRegionKey(Vram, Regions[Number]);
+		const auto Ask = [&]()
+		{
+			const FTextureModLookup Own = Mods.Library.Find(Key, 16, 4, MostPixels);
+			return Own.Image || Own.bPending ? Own : Mods.Library.FindPacked(Vram, Regions[Number], Key, MostPixels);
+		};
+		Ask();
+		Mods.Library.FinishDecodes();
+		return Ask().Image;
+	};
+	const auto ColorOf = [&Read](std::size_t Number)
+	{
+		const auto Image = Read(Number);
+		return Image ? FColor{Image->Rgba[0], Image->Rgba[1], Image->Rgba[2], 255} : FColor{};
+	};
+	CHECK(ColorOf(0) == Blue);
+	CHECK(ColorOf(1) == FColor{129, 129, 129, 255});
+	CHECK(ColorOf(2) == Green);
+	CHECK(ColorOf(3) == Yellow);
+	CHECK(Read(4) == nullptr);
+	CHECK(Mods.Warnings.empty());
+
+	// A pack unpacked beside it, nearer the folder's top, comes first; a broken archive is passed over.
+	Mods.Folder.Put(PackName(Units[0], Clut.Units) + ".png", TextOf(SolidPng(32, 8, Red)));
+	Mods.Folder.Put("broken.zip", "not an archive");
+	Mods.Refresh();
+	CHECK(Mods.WarningsOf("Cannot read texture pack") == 1);
+	CHECK(ColorOf(0) == Red);
+}

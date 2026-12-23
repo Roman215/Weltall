@@ -4,8 +4,8 @@
 #include "OffscreenRender.h"
 #include "Presentation/DrawList.h"
 #include "RenderingThread.h"
-#include "Rendering/DrawListTextures.h"
 #include "Rendering/ScreenArea.h"
+#include "Rendering/VramTexture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -44,10 +44,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawListRenderingTest, "Weltall.Rendering.Draw
 
 bool FDrawListRenderingTest::RunTest(const FString&)
 {
-	const Weltall::FVram Vram = MakeVram();
-	const Weltall::FDrawTexture Textures[] = {Texture(), Texture(Weltall::EBlendMode::Add)};
-	FDrawListTextures Resources(std::span<const Weltall::FVram>(&Vram, 1), Textures);
-	BeginInitResource(&Resources);
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeVram());
 
 	const Weltall::FDrawColor Grey{64, 64, 64};
 	Weltall::FDrawList List;
@@ -77,8 +76,8 @@ bool FDrawListRenderingTest::RunTest(const FString&)
 	List.Primitives.push_back(AllBlended);
 
 	const FIntPoint Size(320, 240);
-	const TArray<FColor> Pixels = RenderDrawListOffscreen(Resources, FDrawListFrame{&List}, Size, {Size.X, Size.Y});
-	BeginReleaseResource(&Resources);
+	const TArray<FColor> Pixels = RenderDrawListOffscreen(Units, FDrawListFrame{&List}, Size, {Size.X, Size.Y});
+	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
 	if (!TestEqual(TEXT("The frame was read back"), Pixels.Num(), Size.X * Size.Y))
 	{
@@ -118,10 +117,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawListSpanTest, "Weltall.Rendering.DrawListS
 
 bool FDrawListSpanTest::RunTest(const FString&)
 {
-	const Weltall::FVram Vram = MakeVram();
-	const Weltall::FDrawTexture Textures[] = {Texture()};
-	FDrawListTextures Resources(std::span<const Weltall::FVram>(&Vram, 1), Textures);
-	BeginInitResource(&Resources);
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeVram());
 
 	// The texture's row spread over a display wider than the screen placed in its middle, whatever the corners say.
 	Weltall::FDrawList List;
@@ -130,11 +128,11 @@ bool FDrawListSpanTest::RunTest(const FString&)
 	Picture.Clip = {-1000, -1000, 2320, 2240};
 	List.Primitives.push_back(Picture);
 	const FIntPoint Size(480, 240);
-	const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&Resources, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
+	const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&Units, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
-		AddDrawListPasses(GraphBuilder, Resources, FDrawListFrame{&List}, Color, FIntRect(80, 0, 400, 240), {320, 240});
+		AddDrawListPasses(GraphBuilder, Units, FDrawListFrame{&List}, Color, FIntRect(80, 0, 400, 240), {320, 240});
 	});
-	BeginReleaseResource(&Resources);
+	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
 	if (!TestEqual(TEXT("The frame was read back"), Pixels.Num(), Size.X * Size.Y))
 	{
@@ -158,10 +156,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawListAnchorRightTest, "Weltall.Rendering.Dr
 
 bool FDrawListAnchorRightTest::RunTest(const FString&)
 {
-	const Weltall::FVram Vram = MakeVram();
-	const Weltall::FDrawTexture Textures[] = {Texture()};
-	FDrawListTextures Resources(std::span<const Weltall::FVram>(&Vram, 1), Textures);
-	BeginInitResource(&Resources);
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeVram());
 
 	Weltall::FDrawList List;
 	List.Primitives.push_back(SolidRect(240, 130, 20, 20, {255, 0, 0}));
@@ -183,9 +180,9 @@ bool FDrawListAnchorRightTest::RunTest(const FString&)
 		FDrawListFrame Frame{&List};
 		Frame.RightShift = Left + Weltall::CompassRightEdge(Width, Size.Y, Case.Placement) - ScreenRect.Max.X;
 		Frame.bHideRightAnchored = Case.Placement == ECompassPlacement::Off;
-		const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&Resources, &Frame, &ScreenRect](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
+		const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&Units, &Frame, &ScreenRect](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 		{
-			AddDrawListPasses(GraphBuilder, Resources, Frame, Color, ScreenRect, {320, 224});
+			AddDrawListPasses(GraphBuilder, Units, Frame, Color, ScreenRect, {320, 224});
 		});
 		if (TestEqual(TEXT("The frame was read back"), Pixels.Num(), Size.X * Size.Y))
 		{
@@ -203,7 +200,7 @@ bool FDrawListAnchorRightTest::RunTest(const FString&)
 			}
 		}
 	}
-	BeginReleaseResource(&Resources);
+	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
 	return true;
 }
@@ -213,10 +210,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawListOwnTexelsTest, "Weltall.Rendering.AShr
 
 bool FDrawListOwnTexelsTest::RunTest(const FString&)
 {
-	const Weltall::FVram Vram = MakeVram();
-	const Weltall::FDrawTexture Textures[] = {Texture()};
-	FDrawListTextures Resources(std::span<const Weltall::FVram>(&Vram, 1), Textures);
-	BeginInitResource(&Resources);
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeVram());
 
 	// The row's last two texels (green, white) drawn at half size over one of the screen's pixels, as the menus draw
 	// their pointer over a save: the texels stepped from half a texel in, so the pixel's left edge lies in the red
@@ -239,8 +235,8 @@ bool FDrawListOwnTexelsTest::RunTest(const FString&)
 	List.Primitives.push_back(Kept);
 	const int32 Fine = 8;
 	const FIntPoint Size(320 * Fine, 240 * Fine);
-	const TArray<FColor> Pixels = RenderDrawListOffscreen(Resources, FDrawListFrame{&List}, Size, {320, 240});
-	BeginReleaseResource(&Resources);
+	const TArray<FColor> Pixels = RenderDrawListOffscreen(Units, FDrawListFrame{&List}, Size, {320, 240});
+	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
 	if (!TestEqual(TEXT("The frame was read back"), Pixels.Num(), Size.X * Size.Y))
 	{
@@ -259,24 +255,6 @@ bool FDrawListOwnTexelsTest::RunTest(const FString&)
 	Is(TEXT("a picture naming its texels, at its left edge: its green"), 30 * Fine, Row, FColor(0, 255, 0));
 	Is(TEXT("the same, its second pixel: its green"), 30 * Fine + 1, Row, FColor(0, 255, 0));
 	Is(TEXT("the same, its right edge: its white"), 30 * Fine + Fine - 1, Row, FColor(255, 255, 255));
-	return true;
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FDrawListTexturesRefreshTest, "Weltall.Rendering.DrawListTexturesFollowVramUploads",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FDrawListTexturesRefreshTest::RunTest(const FString&)
-{
-	Weltall::FVram Vrams[] = {MakeVram(), MakeVram()};
-	const Weltall::FDrawTexture Textures[] = {Texture(), {1, {0, 0, Weltall::ETextureDepth::Indexed4, Weltall::EBlendMode::Average}, {0, 256}}};
-	const FDrawListTextures First(Vrams, Textures);
-	TestTrue(TEXT("a new set is current"), First.IsCurrent(Vrams, Textures));
-	Vrams[1].Upload({{0, 0, 1, 1}, {0x0123}});
-	TestFalse(TEXT("an upload into one of its VRAM states puts it out of date"), First.IsCurrent(Vrams, Textures));
-	const FDrawListTextures Second(Vrams, Textures, &First);
-	TestTrue(TEXT("the set made after the upload is current"), Second.IsCurrent(Vrams, Textures));
-	TestEqual(TEXT("its textures keep their order"), Second.LayerOf(Textures[1]), 1u);
-	TestFalse(TEXT("another list of textures is not the one it was made for"), Second.IsCurrent(Vrams, std::span(Textures, 1)));
 	return true;
 }
 

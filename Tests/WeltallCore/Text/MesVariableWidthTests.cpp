@@ -85,7 +85,7 @@ TEST_CASE("A variable-width glyph is drawn as the French translation's routine d
 			Unit = static_cast<uint16>(G.Next());
 		}
 		const FMesFont Font = VariableWidthFont(Glyph, Width);
-		DrawMesGlyph(&Font, {0, CaseCode}, Units, Pitch, X, Plane);
+		DrawMesGlyph(&Font, {0, CaseCode}, FMesImage{Units, Pitch}, X, Plane);
 		FOracleDigest Image;
 		for (const uint16 Unit : Units)
 		{

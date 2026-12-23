@@ -23,8 +23,7 @@ namespace Weltall
 		constexpr int16 BoxRowX = 0x3C0;
 		constexpr int16 BoxRowUnits = 0x3C;
 		constexpr int16 TextRows = 13;
-		/** Box 0 (the name box) is centred at x 64 near the top; the others at x 154 at the foot (FBattleHudPlaces). */
-		constexpr int16 NameBoxCentre = 0x40;
+		/** Box 0 (the name box) is near the top; the others are centred at x 154 at the foot (FBattleHudPlaces). */
 		constexpr int16 NameBoxY = 0x2C;
 		constexpr int16 BoxCentre = 0x9A;
 	}
@@ -284,7 +283,7 @@ namespace Weltall
 
 	void FBattleHud::BeginMessageBoxes()
 	{
-		OpenWindow(NameWindow, 8, 0x2A, 0x70, 0x12, false);
+		OpenWindow(NameWindow, 8, 0x2A, Resources.Tables.Places.NameWindowWidth, 0x12, false);
 		Windows[NameWindow].bShown = false;
 		OpenWindow(BoxWindow, 0x20, Resources.Tables.Places.MessageWindowY, 0xF4, 0x12, false);
 		Windows[BoxWindow].bShown = false;
@@ -375,7 +374,7 @@ namespace Weltall
 			FMenuPrimitive& Quad = Record.Quad[Buffer];
 			if (Box == 0)
 			{
-				SetTextQuad(Quad, static_cast<int16>(NameBoxCentre - Half), NameBoxY, 0, 0, Record.Width);
+				SetTextQuad(Quad, static_cast<int16>(Resources.Tables.Places.NameBoxCentre - Half), NameBoxY, 0, 0, Record.Width);
 			}
 			else
 			{

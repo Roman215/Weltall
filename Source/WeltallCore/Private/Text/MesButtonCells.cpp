@@ -69,19 +69,21 @@ namespace Weltall
 		std::vector<FTextButtonCell>& Out)
 	{
 		const int32 Unit = Font != nullptr ? Font->UnitPixels() : UnitPixels;
-		for (const FMesPlacedGlyph& Glyph : Glyphs)
+		const FMesEncoding& Encoding = Font != nullptr ? Font->Encoding() : FMesEncoding::Usa();
+		for (std::size_t Index = 0; Index < Glyphs.size(); ++Index)
 		{
+			const FMesPlacedGlyph& Glyph = Glyphs[Index];
 			const int32 At = Glyph.XUnits * Unit - First;
 			if (Font == nullptr || At < 0 || At + ButtonGlyphPixels > Pixels)
 			{
 				continue;
 			}
-			if (const std::optional<EPadButton> Button = Font->FaceButton(Glyph.Code))
+			if (const std::optional<EPadButton> Button = Font->FaceButton(Glyph.Code); Button && IsMesButtonGlyph(Ahead, Index, Encoding))
 			{
 				Out.push_back({Primitive, static_cast<int16>(At), ButtonGlyphPixels, *Button});
 			}
 		}
-		FindMesButtonWords(Ahead, Words);
+		FindMesButtonWords(Ahead, Words, Encoding);
 		for (const FMesButtonWord& Word : Words)
 		{
 			if (Word.FirstGlyph >= Glyphs.size())

@@ -116,10 +116,10 @@ def project_version():
     return found.group(1).strip()
 
 
-def export_revision(revision):
-    """Writes the project's files at revision into PROJECT, touching only those whose bytes changed."""
+def export_revision(revision, project=PROJECT, paths=PROJECT_PATHS):
+    """Writes the files of paths at revision into project, touching only those whose bytes changed."""
     # An older revision may lack a path (the icons came later): git archive refuses one it does not have.
-    present = [path for path in PROJECT_PATHS
+    present = [path for path in paths
                if subprocess.run(["git", "-C", str(REPO), "cat-file", "-e", f"{revision}:{path}"], capture_output=True).returncode == 0]
     archive = subprocess.run(["git", "-C", str(REPO), "archive", "--format=tar", revision, *present],
                              capture_output=True, check=True).stdout
@@ -128,14 +128,14 @@ def export_revision(revision):
         for member in tar.getmembers():
             if not member.isfile():
                 continue
-            target = PROJECT / member.name
+            target = project / member.name
             wanted.add(target)
             data = tar.extractfile(member).read()
             if not target.is_file() or target.read_bytes() != data:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
-    for root in PROJECT_PATHS:
-        base = PROJECT / root
+    for root in paths:
+        base = project / root
         for path in [base] if base.is_file() else sorted(base.rglob("*"), reverse=True):
             if path.is_file() and path not in wanted:
                 path.unlink()
@@ -277,10 +277,10 @@ def write_launcher_manifest(configuration, platform):
     return True
 
 
-def link_games(configuration, platform):
+def link_games(package):
     """Hard-links the checkout's discs beside the package: removing either side never removes the other's."""
     source = REPO / "Games"
-    target = BUILDS / configuration / platform.name / "Games"
+    target = package / "Games"
     for disc in (p for p in source.rglob("*") if p.is_file()):
         link = target / disc.relative_to(source)
         if link.exists():
@@ -289,7 +289,7 @@ def link_games(configuration, platform):
         try:
             os.link(disc, link)
         except OSError:
-            print(f"{configuration}: could not link the discs (another drive?); copy them into {target}")
+            print(f"Could not link the discs (another drive?); copy them into {target}")
             return
 
 
@@ -477,7 +477,7 @@ def main():
                 (BUILDS / configuration / platform.name / "Revision.txt").write_text(revision + "\n", encoding="utf-8")
                 if platform.name != "Android":
                     ok &= write_launcher_manifest(configuration, platform)
-                    link_games(configuration, platform)
+                    link_games(BUILDS / configuration / platform.name)
     for configuration in checked_configurations:
         checked = check(configuration, platform, args.check_seconds)
         ok &= checked

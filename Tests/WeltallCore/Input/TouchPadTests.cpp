@@ -245,6 +245,54 @@ TEST_CASE("The stick layout puts a stick in the cross's place, a DualShock's lef
 	CHECK(Pressed.StickButtons == 0);
 }
 
+TEST_CASE("The touch pad is laid out anew, its fingers lifted, when the display's shape or the player's stick changes", "[Input]")
+{
+	FTouchPad Pad;
+	CHECK(Pad.Aspect() == 0.0f);
+	CHECK(Pad.Follow(PhoneAspect, ETouchMovement::Cross));
+	CHECK(Pad.Aspect() == PhoneAspect);
+	const FTouchControl Cross = ControlOf(Pad, ETouchControlKind::Button, EPadButton::Cross);
+	Pad.Press(1, Cross.X, Cross.Y);
+	CHECK_FALSE(Pad.Follow(PhoneAspect, ETouchMovement::Cross));
+	CHECK(Pad.HeldButtons() == Bit(EPadButton::Cross));
+	CHECK(Pad.Follow(PhoneAspect, ETouchMovement::Stick));
+	CHECK(Pad.HeldButtons() == 0);
+	CHECK(ControlOf(Pad, ETouchControlKind::Stick).Radius > 0.0f);
+	CHECK(Pad.Follow(1.5f, ETouchMovement::Stick));
+	CHECK(ControlOf(Pad, ETouchControlKind::Button, EPadButton::Cross).X < Cross.X);
+}
+
+TEST_CASE("The touch pad joins what the other devices hold, its stick a DualShock's", "[Input]")
+{
+	constexpr uint16 L1 = Bit(EPadButton::L1);
+	FPadState Held;
+	Held.Buttons = L1 | Bit(EPadButton::Up);
+	Held.ZoomButtons = L1;
+	Held.StickX = 0x20;
+	FPadState Touched;
+	Touched.Buttons = L1 | Bit(EPadButton::Cross);
+	// The touch pad's own camera button turns the view, whatever the keys' does.
+	FPadState Both = WithTouch(Held, Touched);
+	CHECK(Both.Buttons == (L1 | Bit(EPadButton::Up) | Bit(EPadButton::Cross)));
+	CHECK(Both.ZoomButtons == 0);
+	CHECK(Both.StickX == 0x20);
+	CHECK_FALSE(Both.bAnalog);
+	CHECK(WithTouch(Held, {}) == Held);
+
+	FTouchPad Pad = FTouchPad::Standard(PhoneAspect, ETouchMovement::Stick);
+	const FTouchControl& Stick = ControlOf(Pad, ETouchControlKind::Stick);
+	Pad.Press(1, Stick.X + Stick.Radius * 0.5f, Stick.Y);
+	Both = WithTouch({}, Pad.Take(FControlBindings::Defaults()));
+	CHECK(Both.Buttons == Bit(EPadButton::Right));
+	CHECK(Both.StickButtons == Bit(EPadButton::Right));
+	CHECK(Both.StickX == 0xC0);
+	CHECK(Both.bAnalog);
+	// A key held in the same direction makes it no longer the stick's alone.
+	Held = {};
+	Held.Buttons = Bit(EPadButton::Right);
+	CHECK(WithTouch(Held, Pad.Take(FControlBindings::Defaults())).StickButtons == 0);
+}
+
 TEST_CASE("A finger put down tells whether it landed on a control, which the device's vibration answers", "[Input]")
 {
 	FTouchPad Pad = FTouchPad::Standard(PhoneAspect, ETouchMovement::Stick);

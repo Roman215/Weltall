@@ -148,10 +148,10 @@ TEST_CASE("A CHD the game cannot read says why", "[Media]")
 	const auto NoteOf = [&Library](const std::filesystem::path& File)
 	{
 		const auto Found = std::find_if(Library.Notes().begin(), Library.Notes().end(), [&File](const FLibraryNote& Note) { return Note.File == File; });
-		return Found == Library.Notes().end() ? std::string() : Found->Text;
+		return Found == Library.Notes().end() ? std::string() : Found->Text();
 	};
-	CHECK(NoteOf(Folder / "old.chd") == "Cannot be read: a CHD of an old version (chdman's copy command makes a new one of it).");
-	CHECK(NoteOf(Folder / "junk.chd") == "Not a CD's image the game can read.");
+	CHECK(NoteOf(Folder / "old.chd") == "Couldn't read it: a CHD of an old version (chdman's copy command makes a new one of it).");
+	CHECK(NoteOf(Folder / "junk.chd") == "This isn't a disc image Weltall can read.");
 	std::error_code Error;
 	std::filesystem::remove_all(Folder, Error);
 }

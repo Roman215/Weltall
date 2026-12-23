@@ -40,6 +40,7 @@ namespace Weltall
 		WELTALLCORE_API void HideMessageBoxes() override;
 		WELTALLCORE_API void PlayMenuCue(EBattleMenuCue Cue, uint8 Slot, uint8 Arg) override;
 		WELTALLCORE_API void PlayEventCue(const FBattleEventCue& Cue) override;
+		WELTALLCORE_API FMesExtent MeasureEventMessage(std::span<const uint8> Text, int32 MostUnits) const override;
 		WELTALLCORE_API bool HasStopped() const override;
 
 		/** Why the HUD stopped, if it did. */

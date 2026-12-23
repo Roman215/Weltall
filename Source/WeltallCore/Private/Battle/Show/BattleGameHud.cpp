@@ -323,6 +323,12 @@ namespace Weltall
 		}
 	}
 
+	FMesExtent FBattleGameHud::MeasureEventMessage(std::span<const uint8> Message, int32 MostUnits) const
+	{
+		constexpr int32 ArrowUnits = 3;
+		return MeasureMessage(Text, Message, MostUnits, ArrowUnits);
+	}
+
 	void FBattleGameHud::PlayEventCue(const FBattleEventCue& Cue)
 	{
 		const std::array<uint16, 5>& Args = Cue.Args;

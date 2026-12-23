@@ -1,5 +1,7 @@
 #include "Screens/WorldMapScreen.h"
 
+#include "Display/WorldMapDisplay.h"
+#include "DisplayScreenFrame.h"
 #include "Game/GameSession.h"
 #include "Game/GameState.h"
 #include "Game/WorldMapProgram.h"
@@ -7,9 +9,9 @@
 #include "Media/GameFileIndex.h"
 #include "Media/Iso9660.h"
 #include "Media/PsxExecutable.h"
+#include "Rendering/GameDisplayDevice.h"
 #include "Timing/PsxTiming.h"
 #include "WeltallLog.h"
-#include "WorldMapView.h"
 
 namespace
 {
@@ -18,35 +20,36 @@ namespace
 	constexpr uint8 NoCharacter = 0xFF;
 	/** The world map's places are counted from this place number. */
 	constexpr uint16 FirstWorldMapPlace = 0x400;
-
-	class FBlankFrame final : public IScreenFrame
-	{
-	public:
-		virtual void AddPasses(FRDGBuilder&, FRDGTextureRef, const FScreenArea&) const override {}
-	};
 }
 
+struct FWorldMapScreen::FDisplay
+{
+	FGameDisplayDevice Device;
+	Weltall::FWorldMapDisplay Map{Device};
+	FDisplayScreenFrames Frames;
+};
+
 TSharedPtr<FWorldMapScreen> FWorldMapScreen::Open(const Weltall::FIso9660& Disc, FStartSound StartSound, const FWorldMapStart& Start,
-	const FWorldMapRenderOptions& Options)
+	const Weltall::FWorldMapRenderOptions& Options)
 {
 	TSharedRef<FWorldMapScreen> Screen = MakeShared<FWorldMapScreen>(Disc, Options);
 	Weltall::FGameSoundSession* Sound = StartSound();
-	if (Sound == nullptr || !Screen->Start(*Sound, Start, Options))
+	if (Sound == nullptr || !Screen->Start(*Sound, Start))
 	{
 		return nullptr;
 	}
 	return Screen;
 }
 
-FWorldMapScreen::FWorldMapScreen(const Weltall::FIso9660& InDisc, const FWorldMapRenderOptions& Options)
-	: Disc(InDisc), Vblanks(Weltall::PsxTiming::FrameSeconds), View(MakeUnique<FWorldMapView>(Options)), Blank(MakeShared<FBlankFrame>())
+FWorldMapScreen::FWorldMapScreen(const Weltall::FIso9660& InDisc, const Weltall::FWorldMapRenderOptions& InOptions)
+	: Disc(InDisc), Options(InOptions), Vblanks(Weltall::PsxTiming::FrameSeconds), Display(MakeUnique<FDisplay>())
 {
 	HeldPerVblank.reserve(MostVblanksPerWorldMapFrame);
 }
 
 FWorldMapScreen::~FWorldMapScreen() = default;
 
-bool FWorldMapScreen::Start(Weltall::FGameSoundSession& Sound, const FWorldMapStart& Start, const FWorldMapRenderOptions& Options)
+bool FWorldMapScreen::Start(Weltall::FGameSoundSession& Sound, const FWorldMapStart& Start)
 {
 	auto Read = Weltall::ReadBootExecutable(Disc);
 	auto Identity = Weltall::IdentifyDisc(Disc);
@@ -87,7 +90,7 @@ bool FWorldMapScreen::Start(Weltall::FGameSoundSession& Sound, const FWorldMapSt
 		const uint8 Character = Start.Party[static_cast<std::size_t>(Slot)];
 		if (Character != NoCharacter)
 		{
-			Game.SetCharacterGear(Character, Character);
+			Game.SetCharacterGear(Character, Start.Gears ? (*Start.Gears)[static_cast<std::size_t>(Slot)] : Character);
 		}
 		Game.SetPartySlotInGear(Slot, Start.bInGears && Character != NoCharacter ? 1 : 0);
 	}
@@ -106,7 +109,7 @@ bool FWorldMapScreen::Start(Weltall::FGameSoundSession& Sound, const FWorldMapSt
 	}
 	Program = std::move(*Entered);
 	Program->SetCulling(Options.Culling);
-	View->Follow(*Program, true, nullptr);
+	Display->Map.Follow(*Program, Options, true, {});
 	return true;
 }
 
@@ -141,7 +144,7 @@ void FWorldMapScreen::RunFrame()
 		UE_LOG(LogWeltall, Display, TEXT("The world map ended, handing over to program %d"), static_cast<int32>(Session->Kernel().NextProgram));
 		bStopped = true;
 	}
-	View->Follow(*Program, false, nullptr);
+	Display->Map.Follow(*Program, Options, false, {});
 }
 
 void FWorldMapScreen::AddViewInput(const Weltall::FFieldViewInput& Input)
@@ -154,13 +157,13 @@ void FWorldMapScreen::AddViewInput(const Weltall::FFieldViewInput& Input)
 
 TSharedRef<const IScreenFrame> FWorldMapScreen::CaptureFrame() const
 {
-	if (!Program)
+	const TSharedRef<FDisplayScreenFrame> Next = Display->Frames.Take();
+	if (Program)
 	{
-		return Blank;
+		// The display lies between the last two frames: as far past the latest as the vertical blanks since it say.
+		const float Alpha = bStopped ? 1.0f
+			: FMath::Clamp((static_cast<float>(HeldPerVblank.size()) + Vblanks.Alpha()) / static_cast<float>(Program->VblanksPerFrame()), 0.0f, 1.0f);
+		Display->Map.Capture(*Program, Options, Alpha, {}, Next->Frame);
 	}
-	// The display lies between the last two frames: as far past the latest as the vertical blanks since it say.
-	const float Alpha = bStopped ? 1.0f
-		: FMath::Clamp((static_cast<float>(HeldPerVblank.size()) + Vblanks.Alpha()) / static_cast<float>(Program->VblanksPerFrame()), 0.0f, 1.0f);
-	const TSharedPtr<const IScreenFrame> Frame = View->Capture(*Program, Alpha, nullptr);
-	return Frame ? Frame.ToSharedRef() : Blank;
+	return Next;
 }

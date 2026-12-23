@@ -12,6 +12,9 @@
 // A texture and CLUT as FVramTexture::Pack packs them.
 #define PSX_NO_TEXTURE 0xFFFFFFFF
 
+// From this view on, a texture is a picture's of its own (FDrawnPicture): nothing of it lies in VRAM.
+#define PSX_FIRST_PICTURE 0x01000000
+
 // What a texel does in its primitive.
 #define TEXEL_TRANSPARENT 0
 #define TEXEL_PLAIN 1
@@ -60,6 +63,8 @@ FPsxTexel PsxTexelOf(uint Color)
 // wrap within the page's 256 x 256 as the GPU's 8-bit coordinates do.
 uint PsxFetchColor(Texture2D<uint> Vram, uint Texture, int2 UV, out uint Index)
 {
+	Index = 0;
+	if (Texture >= PSX_FIRST_PICTURE) return 0;
 	const uint U = uint(UV.x) & 255;
 	const uint V = uint(UV.y) & 255;
 	const int PageX = int(Texture & 0xF) * 64;
@@ -100,7 +105,7 @@ FPsxTexel PsxFetchTexel(Texture2D<uint> Vram, uint Texture, int2 UV)
 FPsxTexel PsxFetchUpscaledTexel(Texture2D<uint> Vram, Texture2D<uint> Upscaled4, Texture2D<uint> Upscaled8, uint Texture, int2 UV)
 {
 	const uint Depth = (Texture >> 5) & 3;
-	if (Depth >= 2 || ((Texture >> 7) & 1) != 0)
+	if (Depth >= 2 || ((Texture >> 7) & 1) != 0 || Texture >= PSX_FIRST_PICTURE)
 	{
 		return PsxFetchTexel(Vram, Texture, UV >> UPSCALE_SHIFT);
 	}

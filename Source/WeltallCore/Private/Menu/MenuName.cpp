@@ -17,10 +17,7 @@ namespace Weltall
 		constexpr int16 TextClutY = 0x1D1;
 		constexpr int16 WhiteClutY = 0x1C0;
 		constexpr uint16 White = 0x7FFF;
-		/** People's names (numbers below 11) are 9 glyphs long, the gears' 10. */
 		constexpr uint8 FirstGearName = 11;
-		constexpr int32 PeopleLength = 9;
-		constexpr int32 GearLength = 10;
 		/** Crescens' name shows the grown Emeralda once she has joined. */
 		constexpr uint8 CrescensName = 20;
 		constexpr uint8 GrownEmeralda = 10;
@@ -31,7 +28,7 @@ namespace Weltall
 		constexpr std::size_t CopiedBytes = 18;
 		/** The byte a confirmed name is trimmed of at its end: a blank in the Japanese font, "s" in the American. */
 		constexpr uint8 TrimmedByte = 0x4F;
-		/** The American font's blank, which the fix trims instead. */
+		/** The American font's blank, which the fix trims there instead. */
 		constexpr uint8 AmericanBlank = 0x10;
 		constexpr int32 GridWindow = 2;
 		constexpr int32 PromptWindow = 3;
@@ -40,8 +37,6 @@ namespace Weltall
 		constexpr int32 ClosedDepth = 0x600;
 		/** The cursor starts on "End". */
 		constexpr int32 EndColumn = 0x16;
-		constexpr int32 EndRow = 4;
-		constexpr int32 LastRow = 4;
 		/** The grid's blocks: six columns of nine rows of six bytes, the rows' last byte a spacer. */
 		constexpr int32 RowBytes = 6;
 		constexpr int32 BlockColumns = 6;
@@ -53,6 +48,8 @@ namespace Weltall
 			constexpr uint16 Untyped = 0x1C;
 			constexpr uint16 Deleted = 0x0F;
 			constexpr uint16 End = 0x1F;
+			/** Where the end stands before anything is typed, whatever the name's length. */
+			constexpr std::size_t FirstEnd = 9;
 		}
 
 		namespace GridCell
@@ -96,7 +93,8 @@ namespace Weltall
 		}
 	}
 
-	FMenuName::FMenuName(const FMenuServices& InServices, const FMenuRequest& InRequest) : FMenuModule(InServices, InRequest)
+	FMenuName::FMenuName(const FMenuServices& InServices, const FMenuRequest& InRequest) : FMenuModule(InServices, InRequest),
+		  Places(Services.Text.Font->Encoding().IsJapanese() ? FMenuNamePlaces::Japanese() : FMenuNamePlaces{})
 	{
 	}
 
@@ -134,12 +132,12 @@ namespace Weltall
 		uint8& Owner = Flags[MenuFlag::Party];
 		if (Number < FirstGearName)
 		{
-			MaxLength = PeopleLength;
+			MaxLength = Places.PeopleLength;
 			Owner = Number;
 		}
 		else
 		{
-			MaxLength = GearLength;
+			MaxLength = Places.GearLength;
 			const bool bGrown = Number == CrescensName && (Game.JoinedCharacters() & GrownEmeraldaJoined) != 0;
 			const std::size_t Pilot = static_cast<std::size_t>(Number - FirstGearName);
 			Owner = bGrown ? GrownEmeralda : (Pilot < Entries.size() ? Entries[Pilot] : FGameState::EmptySlot);
@@ -214,6 +212,7 @@ namespace Weltall
 	TMenuTask<> FMenuName::EnterName()
 	{
 		const bool bFrench = Resources.IsFrench();
+		const bool bJapanese = Services.Text.Font->Encoding().IsJapanese();
 		const std::span<const uint8> Old = Services.Game->Block().subspan(static_cast<std::size_t>(Request.Param) * NameBytes, NameBytes);
 		Text.fill(0);
 		if (bFrench)
@@ -229,7 +228,7 @@ namespace Weltall
 		else
 		{
 			Glyphs.fill(Glyph::Untyped);
-			Glyphs[PeopleLength] = Glyph::End;
+			Glyphs[Glyph::FirstEnd] = Glyph::End;
 			std::copy(Old.begin(), Old.end(), Text.begin());
 		}
 		co_await BuildScreen();
@@ -239,7 +238,8 @@ namespace Weltall
 		{
 			co_await Frame();
 		}
-		OpenWindow(GridWindow, 0x38, 0x26, 0xD0, 0x60, true, false, PiecesEntry, false);
+		OpenWindow(GridWindow, static_cast<int16>(Places.WindowX), static_cast<int16>(Places.WindowY), static_cast<uint16>(Places.WindowWidth),
+			static_cast<uint16>(Places.WindowHeight), true, false, PiecesEntry, false);
 		while (!Growths[GridWindow].bGrown)
 		{
 			co_await Frame();
@@ -248,7 +248,7 @@ namespace Weltall
 		Flags[MenuFlag::HelpLabels] = 1;
 		Flags[MenuFlag::HelpLabels + 3] = 1;
 		int32 Column = EndColumn;
-		int32 Row = EndRow;
+		int32 Row = Places.LastRow;
 		int32 DrawnColumn = 0xFF;
 		int32 DrawnRow = 0xFF;
 		bool bRenders = false;
@@ -283,7 +283,7 @@ namespace Weltall
 				}
 				break;
 			case EMenuCode::Down:
-				Row = Row + 1 > LastRow ? 0 : Row + 1;
+				Row = Row + 1 > Places.LastRow ? 0 : Row + 1;
 				if (Cell(Row, Column) == GridCell::Wall)
 				{
 					Row = 0;
@@ -305,7 +305,7 @@ namespace Weltall
 				}
 				break;
 			case EMenuCode::Up:
-				Row = Row - 1 < 0 ? LastRow : Row - 1;
+				Row = Row - 1 < 0 ? Places.LastRow : Row - 1;
 				if (IsBlank(Cell(Row, Column)))
 				{
 					--Row;
@@ -321,7 +321,8 @@ namespace Weltall
 				// The French translation's inserts at the cursor while the name's tenth byte is free.
 				else if (bFrench ? Text[Glyphs.size() - 1] == 0 : Position < MaxLength)
 				{
-					if (IsBlank(Typed))
+					// The Japanese release types a blank cell's own glyph.
+					if (IsBlank(Typed) && !bJapanese)
 					{
 						Typed = GridCell::Space;
 					}
@@ -415,22 +416,26 @@ namespace Weltall
 
 	void FMenuName::WriteNames()
 	{
-		// The same name into each slot: copied up to its end, then cut after its last byte that is not a blank.
+		// The same name into each slot: copied up to its end, then cut after its last byte that is not a blank. A glyph's
+		// second byte is no blank, which the Japanese release's program doesn't mind.
 		const std::span<uint8> Block = Services.Game->Block();
-		const uint8 Trimmed = Services.Options.bNamesKeepTrailingS ? AmericanBlank : TrimmedByte;
+		const uint8 Trimmed = Services.Options.bNamesKeepTrailingS && !Services.Text.Font->Encoding().IsJapanese() ? AmericanBlank : TrimmedByte;
+		const uint8 Lead = Services.Text.Font->LeadByte();
 		std::size_t Kept = 0;
 		for (const uint8 Slot : NameSlots)
 		{
 			const std::span<uint8> Name = Block.subspan(static_cast<std::size_t>(Slot) * NameBytes, NameBytes);
 			std::fill(Name.begin(), Name.end(), uint8{0});
 			std::size_t Copied = 0;
+			bool bSecond = false;
 			while (Copied < CopiedBytes && Text[Copied] != 0)
 			{
 				Name[Copied] = Text[Copied];
-				if (Text[Copied] != Trimmed)
+				if (bSecond || Text[Copied] != Trimmed)
 				{
 					Kept = Copied;
 				}
+				bSecond = !bSecond && Text[Copied] >= Lead;
 				++Copied;
 			}
 			std::fill(Name.begin() + static_cast<std::ptrdiff_t>(Kept) + 1, Name.end(), uint8{0});

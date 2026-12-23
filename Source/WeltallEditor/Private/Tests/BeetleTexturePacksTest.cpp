@@ -12,7 +12,7 @@
 #include "OffscreenRender.h"
 #include "Presentation/DrawList.h"
 #include "Rendering/DrawListRendering.h"
-#include "Rendering/TextureModLibrary.h"
+#include "Rendering/TextureMods.h"
 #include "Rendering/VramTexture.h"
 #include "RenderingThread.h"
 
@@ -20,7 +20,7 @@
 
 namespace
 {
-	bool SavePng(const FString& File, int32 Width, int32 Height, TFunctionRef<FColor(int32, int32)> Pixel)
+	TArray64<uint8> PngBytes(int32 Width, int32 Height, TFunctionRef<FColor(int32, int32)> Pixel)
 	{
 		TArray<uint8> Pixels;
 		Pixels.SetNumUninitialized(Width * Height * 4);
@@ -38,7 +38,12 @@ namespace
 		}
 		IImageWrapperModule& Module = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 		const auto Png = Module.CreateImageWrapper(EImageFormat::PNG);
-		return Png && Png->SetRaw(Pixels.GetData(), Pixels.Num(), Width, Height, ERGBFormat::RGBA, 8) && FFileHelper::SaveArrayToFile(Png->GetCompressed(), *File);
+		return Png && Png->SetRaw(Pixels.GetData(), Pixels.Num(), Width, Height, ERGBFormat::RGBA, 8) ? Png->GetCompressed() : TArray64<uint8>();
+	}
+
+	bool SavePng(const FString& File, int32 Width, int32 Height, TFunctionRef<FColor(int32, int32)> Pixel)
+	{
+		return FFileHelper::SaveArrayToFile(PngBytes(Width, Height, Pixel), *File);
 	}
 
 	FString PackName(std::span<const Weltall::uint16> Upload, std::span<const Weltall::uint16> Palette)
@@ -62,7 +67,7 @@ bool FBeetleTexturePacksTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// A 4-bit picture of 4 x 8 units (16 x 8 texels) through index 1, opaque green; a later upload over its last column of
@@ -94,13 +99,13 @@ bool FBeetleTexturePacksTest::RunTest(const FString&)
 	// An alternative of the same name in a folder within the pack, which Beetle never reads, though its path sorts first.
 	const bool bAlternative = SavePng(Pack / TEXT("- alternate") / PackName(Picture.Units, Clut.Units), 32, 16, [](int32, int32) { return FColor::White; });
 	if (!TestTrue(TEXT("The pack's pictures are saved"), bSaved && bAlternative)) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	ON_SCOPE_EXIT { BeginReleaseResource(&Texture); FlushRenderingCommands(); };
 	Texture.Follow(Vram, std::span(&Region, 1));
-	FTextureModLibrary::WaitForDecodes();
+	TextureMods().FinishDecodes();
 	Texture.Follow(Vram, std::span(&Region, 1));
 	Weltall::FDrawList List;
 	const Weltall::FDrawColor Grey{64, 64, 64};
@@ -129,10 +134,10 @@ bool FBeetleTexturePacksTest::RunTest(const FString&)
 	// Weltall's own replacement of the region comes first.
 	const FString Own = Folder / (FString(UTF8_TO_TCHAR(Weltall::AssetKeyName(Weltall::TextureRegionKey(Vram, Region)).c_str())) + TEXT(".png"));
 	if (!TestTrue(TEXT("Weltall's own picture is saved"), SavePng(Own, 16, 8, [](int32, int32) { return FColor::Cyan; }))) return false;
-	FTextureModLibrary::Configure(Folder, false, false);
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	Texture.Follow(Vram, std::span(&Region, 1));
-	FTextureModLibrary::WaitForDecodes();
+	TextureMods().FinishDecodes();
 	Texture.Follow(Vram, std::span(&Region, 1));
 	const auto WithOwn = Render();
 	if (TestEqual(TEXT("The frame with Weltall's own picture is read"), WithOwn.Num(), 512 * 512))
@@ -148,15 +153,15 @@ bool FBeetleTexturePacksTest::RunTest(const FString&)
 	{
 		return false;
 	}
-	FTextureModLibrary::Configure(Folder, false, false);
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	Page.X = 80 / 64 * 64;
 	const Weltall::FTextureRegion Reduced{FVramTexture::Pack(Page, Position), static_cast<Weltall::uint8>((80 - Page.X) * 4), 0, 8, 2};
 	const uint64 ReducedKey = Weltall::TextureRegionKey(Vram, Reduced);
-	TestTrue(TEXT("A packed picture is made in the background"), FTextureModLibrary::FindPacked(Vram, Reduced, ReducedKey, 1 << 20).bPending);
-	FTextureModLibrary::WaitForDecodes();
-	const FTextureModLookup Found = FTextureModLibrary::FindPacked(Vram, Reduced, ReducedKey, 1 << 20);
-	if (TestTrue(TEXT("The reduced palette's picture is found"), Found.Image.IsValid()))
+	TestTrue(TEXT("A packed picture is made in the background"), TextureMods().FindPacked(Vram, Reduced, ReducedKey, 1 << 20).bPending);
+	TextureMods().FinishDecodes();
+	const Weltall::FTextureModLookup Found = TextureMods().FindPacked(Vram, Reduced, ReducedKey, 1 << 20);
+	if (TestTrue(TEXT("The reduced palette's picture is found"), Found.Image != nullptr))
 	{
 		TestEqual(TEXT("At the pack's scale"), Found.Image->Width, 16);
 		TestTrue(TEXT("Its pixels' kinds are its alpha's"), Found.Image->bKindsFromAlpha);
@@ -175,7 +180,7 @@ bool FBeetleTexturePacksWholePageTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// As the memory cards' screen has them: a save icon of 16 x 16 texels through a palette whose colour 0 is opaque white,
@@ -203,21 +208,21 @@ bool FBeetleTexturePacksWholePageTest::RunTest(const FString&)
 	{
 		return false;
 	}
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	// The views as a menu leaves them, no picture known in either: each its whole page, the icon's pack part a region of its own.
-	TArray<Weltall::FTextureRegion> Regions{Weltall::WholeTextureView(FVramTexture::Pack(Page, IconPosition)),
+	std::vector<Weltall::FTextureRegion> Regions{Weltall::WholeTextureView(FVramTexture::Pack(Page, IconPosition)),
 		Weltall::WholeTextureView(FVramTexture::Pack(Page, TextPosition))};
-	FTextureModLibrary::AddPackedPartRegions(Vram, Regions[0], Regions);
-	FTextureModLibrary::AddPackedPartRegions(Vram, Regions[1], Regions);
-	if (!TestEqual(TEXT("The icon's palette has its one part as a region"), Regions.Num(), 3)) return false;
+	TextureMods().AddPackedPartRegions(Vram, Regions[0], Regions);
+	TextureMods().AddPackedPartRegions(Vram, Regions[1], Regions);
+	if (!TestEqual(TEXT("The icon's palette has its one part as a region"), static_cast<int32>(Regions.size()), 3)) return false;
 	TestTrue(TEXT("The part is the icon's upload"), Regions[2] == Weltall::FTextureRegion{Regions[0].View, 0, 0, 16, 16});
 
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	ON_SCOPE_EXIT { BeginReleaseResource(&Texture); FlushRenderingCommands(); };
-	const std::span<const Weltall::FTextureRegion> Drawn(Regions.GetData(), Regions.Num());
+	const std::span<const Weltall::FTextureRegion> Drawn(Regions);
 	Texture.Follow(Vram, Drawn);
-	FTextureModLibrary::WaitForDecodes();
+	TextureMods().FinishDecodes();
 	Texture.Follow(Vram, Drawn);
 	Texture.Follow(Vram, Drawn);
 	Weltall::FDrawList List;

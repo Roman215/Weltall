@@ -379,14 +379,15 @@ namespace Weltall
 			for (int32 Strip = 0; 2 * Strip < Text.Lines(); ++Strip)
 			{
 				Scratch.Rect = {Place[0], static_cast<int16>(Place[1] + Strip * LineRows), static_cast<int16>(Pitch), static_cast<int16>(LineRows)};
-				Scratch.Units.assign(static_cast<std::size_t>(Pitch * LineRows), 0);
+				Scratch.Blank(static_cast<std::size_t>(Pitch * LineRows));
+				const FMesImage Typed = MesImageOf(&Font, Scratch);
 				for (int32 Plane = 0; Plane < 2 && 2 * Strip + Plane < Text.Lines(); ++Plane)
 				{
 					for (const FMesPlacedGlyph& Glyph : Text.Row(2 * Strip + Plane).Glyphs)
 					{
 						if (Font.IsVariableWidth())
 						{
-							DrawMesGlyph(&Font, Glyph.Code, Scratch.Units, Pitch, Glyph.XUnits, Plane, Glyph.StepBudget);
+							DrawMesGlyph(&Font, Glyph.Code, Typed, Glyph.XUnits, Plane, Glyph.StepBudget);
 							continue;
 						}
 						const FMesFont::FCell Cell = Font.Cell(Glyph.Code);
@@ -401,11 +402,13 @@ namespace Weltall
 								Unit = static_cast<uint16>(Unit | Value << (Pixel % UnitPixels * 4 + Plane * 2));
 							}
 						}
+						MarkMesGlyph(Font, Glyph.Code, Typed, Glyph.XUnits, Plane);
 					}
 				}
 				Vram.Upload(Scratch);
 			}
 		}
+		Scratch.Glyphs.Marks.clear();
 	}
 
 	uint32 BuildFieldScreenLayer(const FEventContext& Context, const FFieldDrawingTables& Tables, EFieldFrame Kind, FDrawList& Layer,

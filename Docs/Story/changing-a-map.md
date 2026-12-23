@@ -119,5 +119,5 @@ Walking into the trigger runs `script 3`.
 ## Making a patch optional
 
 `option NAME` applies the document only when that player setting is enabled. Supported settings
-include `fix.rps_helper` and `fix.wide_view_staging`. Adding another requires a corresponding option
+include `fix.rps_helper`, `fix.wide_view_staging` and `fix.scenes_end_in_the_dark`. Adding another requires a corresponding option
 and support in `FStoryPacks`.

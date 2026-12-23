@@ -3,6 +3,7 @@
 #include "Foundation/LittleEndian.h"
 #include "Game/EllysHair.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <algorithm>
 #include <string>
@@ -19,10 +20,10 @@ namespace Weltall
 		constexpr uint32 BankMagic = 0x20736477;
 		constexpr uint32 EffectsMagic = 0x73646573;
 
-		/** The setup program and where its table of the characters' two files lies in it. */
+		/** The sounds of a battle's start, beside its setup program. */
 		constexpr int32 SetupDirectory = 12;
 		constexpr int32 StartSoundsFile = 2;
-		constexpr int32 SetupFile = 4;
+		/** Where the setup program's table of the characters' two files lies in it, and those of their textures. */
 		constexpr std::size_t CharacterFilesOffset = 0x55BC;
 		constexpr std::size_t TextureWidthsOffset = 0x562C;
 		constexpr std::size_t FirstColumnOffset = 0x5638;
@@ -102,7 +103,7 @@ namespace Weltall
 
 	TResult<FBattleSpriteFiles> FBattleSpriteFiles::Load(const FCdImage& Image, const FGameFileIndex& Index)
 	{
-		TResult<std::vector<uint8>> Setup = ReadWhole(Image, Index, SetupDirectory, SetupFile);
+		TResult<std::vector<uint8>> Setup = ReadProgramFile(Image, Index, EProgramFile::BattleSetup);
 		if (!Setup)
 		{
 			return Setup.Error();

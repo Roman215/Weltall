@@ -12,9 +12,6 @@ namespace Weltall
 	class FCdImage;
 	class FGameFileIndex;
 
-	/** The Battle program as the kernel loads it (directory 1 file 16, unpacked), whose tables the battle reads. */
-	WELTALLCORE_API TResult<std::vector<uint8>> ReadBattleProgram(const FCdImage& Image, const FGameFileIndex& Index);
-
 	/**
 	 * The Battle program's own tables that the party's commands read: the Deathblows' button patterns
 	 * and the Deathblow each completes, the basic attacks' chain, the gears' attack commands, the AP

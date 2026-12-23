@@ -18,8 +18,6 @@ namespace
 		TEXT("ViewTurn"), TEXT("ViewTilt"), TEXT("ViewZoom"), TEXT("ViewReset"), TEXT("SaveState"), TEXT("LoadState"), TEXT("NextStateSlot"),
 		TEXT("PreviousStateSlot"), TEXT("MessageLog")};
 
-	/** A stick's travel the player's resting thumb does not reach. */
-	constexpr float StickDeadZone = 0.2f;
 	/** How far a wheel's notch zooms the view (halvings of the distance). */
 	constexpr float ZoomPerWheelNotch = 0.125f;
 
@@ -84,7 +82,7 @@ void UPadActions::Map(const Weltall::FControlBindings& Bindings)
 			if (Key.IsGamepadKey() && Key.IsAxis1D())
 			{
 				UInputModifierDeadZone* DeadZone = NewObject<UInputModifierDeadZone>(Keys);
-				DeadZone->LowerThreshold = StickDeadZone;
+				DeadZone->LowerThreshold = Weltall::ViewStickDeadZone;
 				DeadZone->Type = EDeadZoneType::Axial;
 				Mapping.Modifiers.Add(DeadZone);
 			}
@@ -155,7 +153,8 @@ Weltall::FPadState UPadActions::ReadHeld(const UEnhancedPlayerInput& Input) cons
 	if (Stick != 0)
 	{
 		const TPair<FKey, FKey> Axes = PadStick::Axes(Stick);
-		PadStick::Report(Input.GetRawKeyValue(Axes.Key), Input.GetRawKeyValue(Axes.Value), Held);
+		const float Up = Input.GetRawKeyValue(Axes.Value) * static_cast<float>(Weltall::AxisWay(TCHAR_TO_UTF8(*Axes.Value.GetFName().ToString())));
+		PadStick::Report(Input.GetRawKeyValue(Axes.Key), Up, Held);
 	}
 	return Held;
 }

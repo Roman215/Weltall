@@ -30,15 +30,27 @@ namespace Weltall
 
 		/**
 		 * The game's save from a card: its file name must be the game's, and its checksum must hold,
-		 * as the Menu requires before it loads one.
+		 * as the Menu requires before it loads one. bJapanese takes the Japanese release's instead of the American one's.
 		 */
-		WELTALLCORE_API static TResult<FOriginalSave> FromCard(const FCardSave& Save);
+		WELTALLCORE_API static TResult<FOriginalSave> FromCard(const FCardSave& Save, bool bJapanese = false);
+
+		/**
+		 * The name of a save's file on a card: the first disc's product code, then its slot's character from '0'; the
+		 * Japanese release's the play time's seven digits and one it takes at random, here its slot's.
+		 */
+		WELTALLCORE_API static std::string FileName(bool bJapanese, int32 Slot, uint32 PlayTime);
+
+		/** The play clock's hours, minutes and seconds in seven digits, HHHMMSS. */
+		WELTALLCORE_API static std::array<uint8, 7> PlayTimeDigits(uint32 PlayTime);
 
 		/** A save's game data, refused unless it is DataSize bytes and its checksum holds. */
 		WELTALLCORE_API static TResult<FOriginalSave> FromData(std::span<const uint8> Data);
 
 		/** Game data of DataSize bytes as the game writes it: its last byte set to the checksum of the others. */
 		WELTALLCORE_API static FOriginalSave WithChecksum(std::vector<uint8> Data);
+
+		/** The slot the data says it is in, its checksum made good again. */
+		WELTALLCORE_API void SetCardSlot(int32 Slot);
 
 		/** The data as the game reads it. */
 		std::span<const uint8> Data() const { return Bytes; }

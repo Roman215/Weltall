@@ -60,6 +60,11 @@ namespace Weltall
 	/** The VRAM units the picture a region shows lies in, its columns counted on past VRAM's right edge where its page wraps. */
 	WELTALLCORE_API FVramRect TextureRegionUnits(const FTextureRegion& Region);
 
+	/** VRAM's revision over the units a region's picture lies in: the same while nothing writes them (FVram::RevisionOver). */
+	WELTALLCORE_API uint32 TextureRegionRevision(const FVram& Vram, const FTextureRegion& Region);
+	/** The same over the CLUT a view is read through, 0 for a direct page. */
+	WELTALLCORE_API uint32 TextureViewClutRevision(const FVram& Vram, uint32 View);
+
 	/** The rectangle from the first texel to the last, both included; the last are raised to the first where they lie before them. */
 	WELTALLCORE_API FTextureRegion TextureRegionBetween(uint32 View, uint8 FirstU, uint8 FirstV, uint8 LastU, uint8 LastV);
 

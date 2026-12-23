@@ -96,7 +96,7 @@ namespace Weltall
 		Services.Sound = &Session.Sound().WorldMapMusic();
 		Services.Options = Session.Settings().Fixes.WorldMap;
 		Services.bMirroredSpritePartsPlacedByArt = Session.Settings().Fixes.Field.bSpriteFramesAligned;
-		Services.EncounterRate = Session.Settings().Balance.Encounters;
+		Services.EncounterRate = Session.Settings().Balance.EncounterRate();
 		Program->SettingsSeen = Session.SettingsRevision();
 		Services.GearLock = Session.Kernel().Field.bGearsLocked ? 1 : 0;
 		Services.Story = Session.Story();
@@ -171,7 +171,7 @@ namespace Weltall
 			// often battles come.
 			MapRuntime->Context().Options = Session.Settings().Fixes.WorldMap;
 			MapRuntime->Context().Sprites.bMirroredPartsPlacedByArt = Session.Settings().Fixes.Field.bSpriteFramesAligned;
-			MapRuntime->Context().Encounters.Rate = Session.Settings().Balance.Encounters;
+			MapRuntime->Context().Encounters.Rate = Session.Settings().Balance.EncounterRate();
 			Presenter->SetGearStandIns(Session.Settings().Field.GearModels);
 			SettingsSeen = Session.SettingsRevision();
 		}

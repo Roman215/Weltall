@@ -6,6 +6,7 @@
 #include "Media/CdImage.h"
 #include "Media/GameFileIndex.h"
 #include "Media/PsxExecutable.h"
+#include "Menu/MenuLanguage.h"
 #include "Story/StoryLibrary.h"
 
 #include <algorithm>
@@ -30,7 +31,7 @@ namespace Weltall
 		  DrawingTables(std::move(Tables)), MovieCues(std::move(Cues)), BattleData(std::move(Battle))
 	{
 		Discs[static_cast<std::size_t>(DiscNumberOf(Release))] = FGameDisc{&Image, &Index};
-		const std::size_t Language = Release == EDiscRelease::UndubDisc1 || Release == EDiscRelease::UndubDisc2 ? 1 : 0;
+		const std::size_t Language = HasJapaneseVoices(Release) ? 1 : 0;
 		VoiceDiscs[Language][static_cast<std::size_t>(DiscNumberOf(Release))] = {&Image, &Index};
 		// The game stops at the cases no script reaches until the host lets play carry past them.
 		UnreachedCases.bStops = true;
@@ -42,10 +43,6 @@ namespace Weltall
 		const FDiscIdentity& Identity, FGameSoundSession& Sound)
 	{
 		const EDiscRelease Release = Identity.Release;
-		if (!IsPlayableRelease(Release))
-		{
-			return MakeError("playing requires a USA or supported undub disc");
-		}
 		const EDiscRelease Layout = GameplayRelease(Release);
 		TResult<FGteArctangents> Arctangents = FGteArctangents::Read(Executable);
 		if (!Arctangents)
@@ -85,7 +82,7 @@ namespace Weltall
 		std::unique_ptr<FGameSession> Session(new FGameSession(
 			Image, Index, Release, Sound, std::move(*Arctangents), std::move(*Text), std::move(*Tables), std::move(*Cues), std::move(*Battle)));
 		Session->KernelGlobals = FKernelState::PowerOn(DiscNumberOf(Release));
-		Session->KernelPad.SetJapaneseCommands(Identity.bJapaneseCommands);
+		Session->KernelPad.SetJapaneseCommands(Identity.bJapaneseCommands, IsJapaneseRelease(Release));
 		Session->BattlingData = std::move(*Battling);
 		Session->ChapterList = std::move(*Chapters);
 		if (auto Error = Session->InitNewGame())
@@ -119,7 +116,7 @@ namespace Weltall
 		EVoiceLanguage Language = PlayerSettings.VoiceLanguage;
 		if (Language == EVoiceLanguage::Automatic)
 		{
-			Language = DiscRelease == EDiscRelease::UndubDisc1 || DiscRelease == EDiscRelease::UndubDisc2 ? EVoiceLanguage::Japanese : EVoiceLanguage::English;
+			Language = HasJapaneseVoices(DiscRelease) ? EVoiceLanguage::Japanese : EVoiceLanguage::English;
 		}
 		return Language;
 	}
@@ -162,7 +159,8 @@ namespace Weltall
 	TResult<std::optional<FMovieSubtitles>> FGameSession::MovieSubtitles(int32 Number) const
 	{
 		const int32 Disc = DiscNumber();
-		if (PlayerSettings.MovieSubtitles == EMovieSubtitles::Off || Disc < 0 || Disc >= static_cast<int32>(Discs.size()))
+		// The Japanese release has none, and its movies are numbered its own way.
+		if (IsJapaneseRelease(DiscRelease) || PlayerSettings.MovieSubtitles == EMovieSubtitles::Off || Disc < 0 || Disc >= static_cast<int32>(Discs.size()))
 		{
 			return std::optional<FMovieSubtitles>();
 		}
@@ -174,17 +172,27 @@ namespace Weltall
 		{
 			return std::optional<FMovieSubtitles>();
 		}
-		const FGameDisc& Undub = bOwn ? Movie : VoiceDiscs[1][static_cast<std::size_t>(Disc)];
-		const FPerfectWorksSubtitles* Mod = PerfectWorksSubtitles[static_cast<std::size_t>(Disc)];
 		const EMovieSubtitleSource Source = PlayerSettings.MovieSubtitleSource;
+		const FGameDisc& Undub = VoiceDiscs[1][static_cast<std::size_t>(Disc)];
+		const FGameDisc& Played = Discs[static_cast<std::size_t>(Disc)];
+		FGameDisc From = bOwn ? Movie : Undub;
+		if (Source == EMovieSubtitleSource::Undub && Undub.Image != nullptr)
+		{
+			From = Undub;
+		}
+		else if (Source == EMovieSubtitleSource::ThisDisc && Played.Image != nullptr && !Played.Index->MovieSubtitles().Entries().empty())
+		{
+			From = Played;
+		}
+		const FPerfectWorksSubtitles* Mod = PerfectWorksSubtitles[static_cast<std::size_t>(Disc)];
 		const bool bModFirst = Source == EMovieSubtitleSource::PerfectWorks || (Source == EMovieSubtitleSource::Automatic && bPerfectWorksInUse);
-		const bool bFromMod = Mod != nullptr && (bModFirst || Undub.Image == nullptr);
-		const FMovieSubtitleEntry* Entry = bFromMod ? Mod->Table().Find(Number) : Undub.Image != nullptr ? Undub.Index->MovieSubtitles().Find(Number) : nullptr;
+		const bool bFromMod = Mod != nullptr && (bModFirst || From.Image == nullptr);
+		const FMovieSubtitleEntry* Entry = bFromMod ? Mod->Table().Find(Number) : From.Image != nullptr ? From.Index->MovieSubtitles().Find(Number) : nullptr;
 		if (Entry == nullptr)
 		{
 			return std::optional<FMovieSubtitles>();
 		}
-		TResult<FMovieSubtitles> MovieLines = bFromMod ? Mod->Load(*Entry) : FMovieSubtitles::Load(*Undub.Image, *Undub.Index, *Entry);
+		TResult<FMovieSubtitles> MovieLines = bFromMod ? Mod->Load(*Entry) : FMovieSubtitles::Load(*From.Image, *From.Index, *Entry);
 		if (!MovieLines)
 		{
 			return MovieLines.Error();
@@ -194,13 +202,33 @@ namespace Weltall
 
 	FSoundSources FGameSession::SoundSources() const
 	{
+		if (IsJapaneseRelease(DiscRelease))
+		{
+			FSoundSources Japanese;
+			Japanese.bJapaneseRelease = true;
+			Japanese.Languages = Languages;
+			return Japanese;
+		}
 		const auto Given = [](const std::array<FGameDisc, 2>& Track) { return Track[0].Image != nullptr || Track[1].Image != nullptr; };
 		const auto Subtitled = [](const std::array<FGameDisc, 2>& Track) {
 			return std::any_of(Track.begin(), Track.end(), [](const FGameDisc& Disc) { return Disc.Image != nullptr && !Disc.Index->MovieSubtitles().Entries().empty(); });
 		};
 		const bool bUsaPlayed = DiscRelease == EDiscRelease::UsaDisc1 || DiscRelease == EDiscRelease::UsaDisc2;
 		return {Given(VoiceDiscs[0]) || bUsaPlayed, Given(VoiceDiscs[1]), PerfectWorksSubtitles[0] != nullptr || PerfectWorksSubtitles[1] != nullptr,
-			bPerfectWorksInUse, Subtitled(VoiceDiscs[0])};
+			bPerfectWorksInUse, Subtitled(VoiceDiscs[0]), false, Languages};
+	}
+
+	void FGameSession::SetLanguages(FGameLanguages InLanguages)
+	{
+		Languages = std::move(InLanguages);
+		FollowMenuLanguage();
+	}
+
+	void FGameSession::FollowMenuLanguage()
+	{
+		const EDiscLanguage Game = Languages.Text() != EDiscLanguage::Automatic ? Languages.Text()
+			: IsJapaneseRelease(DiscRelease) ? EDiscLanguage::Japanese : EDiscLanguage::English;
+		SetMenuLanguage(ShownMenuLanguage(PlayerSettings.MenuLanguage, Game));
 	}
 
 	TResult<FGameDisc> FGameSession::DriveDisc() const
@@ -245,6 +273,7 @@ namespace Weltall
 	{
 		PlayerSettings = Settings;
 		FollowVoiceLanguage();
+		FollowMenuLanguage();
 		++SettingsSet;
 		GameSound.Apply(Settings.SoundOutput, Settings.Volumes, Settings.Fixes.SoundDriver, Settings.Fixes.Music);
 	}

@@ -93,6 +93,7 @@ namespace Weltall
 		double RepeatIn = 0.0;
 		FVram PictureVram;
 		std::vector<uint16> Image;
+		FVramGlyphs ImageGlyphs;
 		std::vector<int32> Typed;
 		FMesButtonCells ButtonFinder;
 	};

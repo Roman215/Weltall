@@ -26,7 +26,7 @@ namespace Weltall
 		constexpr int32 BurstSteps = 0x20;
 		constexpr int32 BurstGrowth = 0x330;
 		constexpr uint32 Powers[] = {10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000};
-		/** The digits the original draws (its amounts are 16 bits), and an amount drawn whole, past 16 bits. */
+		/** The digits the original draws (its amounts are 16 bits), and an amount drawn whole, past 16 bits: one more is drawn past them. */
 		constexpr int32 Digits = 5;
 		constexpr int32 WholeDigits = 6;
 		constexpr uint32 Largest16 = 0xFFFF;
@@ -37,10 +37,10 @@ namespace Weltall
 			return FormatBattleNumber(Value, Value > Largest16 ? WholeDigits : Digits);
 		}
 
-		/** Where an amount's text starts, centred: the original's table, and six characters as it spaces the others. */
+		/** Where an amount's text starts, centred: the original's table, and longer ones as it spaces the others. */
 		int32 CentredStart(uint8 Characters)
 		{
-			return Characters == WholeDigits ? -4 * WholeDigits : CentredStarts[Characters];
+			return Characters >= WholeDigits ? -4 * Characters : CentredStarts[Characters];
 		}
 
 		uint8 Darken(uint8 Value, int32 By)

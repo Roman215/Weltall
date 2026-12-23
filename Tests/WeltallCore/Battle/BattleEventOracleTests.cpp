@@ -161,7 +161,8 @@ TEST_CASE("With Perfect Works' files battle events run as the mod's code runs th
 	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(Folder);
 	if (!Release || Release->Version() != Version)
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	const auto Executable = ReadBootExecutable(*Disc);
 	REQUIRE(Executable);

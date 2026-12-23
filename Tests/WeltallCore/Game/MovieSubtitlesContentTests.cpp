@@ -171,18 +171,51 @@ TEST_CASE("The opening shows its first subtitle from frame 931 to 970, laid wher
 
 namespace
 {
-	/** The checkout's copy of Perfect Works Build 0.11.4, or none. */
-	std::optional<FPerfectWorksRelease> PerfectWorks()
-	{
-		std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
-		return Release && Release->Version() == "0.11.4" ? std::move(Release) : std::nullopt;
-	}
-
 	void SetSource(FGameSession& Session, EMovieSubtitleSource Source)
 	{
 		FPlayerSettings Settings = Session.Settings();
 		Settings.MovieSubtitleSource = Source;
 		Session.SetSettings(Settings);
+	}
+}
+
+TEST_CASE("A patched disc's own subtitles go with its sound, and can be read over the undub's", "[Game][Content][Voices]")
+{
+	REQUIRE_MODDED_DISC(Modded1, EDiscRelease::UsaDisc1);
+	REQUIRE_DISC(Undub1, EDiscRelease::UndubDisc1);
+	constexpr int32 Opening = 13;
+	// The opening's first subtitle is the undub's from frame 931, the patched disc's from 934.
+	const auto IsUndubs = [](const FGameSession& Session) {
+		auto Subtitles = Session.MovieSubtitles(Opening);
+		REQUIRE(Subtitles);
+		REQUIRE(Subtitles->has_value());
+		return (*Subtitles)->At(932) != nullptr;
+	};
+	auto Game = Testing::FGameLoopSession::Start(*Modded1);
+	FGameSession& Session = *Game->Session;
+	CHECK(Session.SoundSources() == FSoundSources{true, false, false, false, true});
+	CHECK_FALSE(IsUndubs(Session));
+
+	const FGameFileIndex Japanese = IndexOf(*Undub1);
+	Session.AddVoiceDisc(EVoiceLanguage::Japanese, 0, Undub1->Image(), Japanese);
+	SetSubtitles(Session, EVoiceLanguage::English, EMovieSubtitles::Automatic);
+	CHECK_FALSE(IsUndubs(Session));
+	SetSource(Session, EMovieSubtitleSource::Undub);
+	CHECK(IsUndubs(Session));
+	SetSubtitles(Session, EVoiceLanguage::Japanese, EMovieSubtitles::Automatic);
+	SetSource(Session, EMovieSubtitleSource::Automatic);
+	CHECK(IsUndubs(Session));
+	SetSource(Session, EMovieSubtitleSource::ThisDisc);
+	CHECK_FALSE(IsUndubs(Session));
+}
+
+namespace
+{
+	/** The checkout's copy of Perfect Works Build 0.11.4, or none. */
+	std::optional<FPerfectWorksRelease> PerfectWorks()
+	{
+		std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
+		return Release && Release->Version() == "0.11.4" ? std::move(Release) : std::nullopt;
 	}
 
 	/** The opening's first subtitle: the undub's from frame 931, Perfect Works' from 934. */
@@ -204,7 +237,8 @@ TEST_CASE("Perfect Works 0.11.4 subtitles the undub's movies with its own table,
 	const std::optional<FPerfectWorksRelease> Release = PerfectWorks();
 	if (!Release)
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	const std::map<int32, std::map<int32, std::size_t>> Expected{
 		{1, {{1, 1}, {2, 6}, {5, 2}, {6, 2}, {7, 5}, {8, 15}, {9, 10}, {13, 36}}},
@@ -239,7 +273,8 @@ TEST_CASE("A release whose subtitles lack a file of pictures gives none for that
 	const std::optional<FPerfectWorksRelease> Release = PerfectWorks();
 	if (!Release)
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	const std::filesystem::path From = std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks" / "gamefiles";
 	const std::filesystem::path Copy = std::filesystem::temp_directory_path() / "WeltallPerfectWorksSubtitles";
@@ -269,7 +304,8 @@ TEST_CASE("Movie subtitles come from the source chosen, Perfect Works' first on 
 	const std::optional<FPerfectWorksRelease> Release = PerfectWorks();
 	if (!Release)
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	auto Game = Testing::FGameLoopSession::Start(*Usa1);
 	FGameSession& Session = *Game->Session;

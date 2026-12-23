@@ -1,7 +1,9 @@
 #include "Text/MesButtonWords.h"
 
 #include "Text/MesGlyphs.h"
+#include "Text/MesText.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <optional>
@@ -34,23 +36,88 @@ namespace Weltall
 		/** A line's end read on past (MesLineEnd): a gap between words, as a space is. */
 		constexpr char LineBreak = '\n';
 
-		/** The plain character of each single-byte code of the message font, NotPlain for the others. */
-		const std::array<char, 256>& PlainOfCodes()
+		/** The plain character of each code of a font's first page and of its first lead byte's, NotPlain for the others. */
+		struct FPlainOfCodes
 		{
-			static const std::array<char, 256> Table = []
+			explicit FPlainOfCodes(const FMesEncoding& Encoding) : LeadByte(Encoding.LeadByte)
 			{
-				std::array<char, 256> Made{};
-				Made.fill(NotPlain);
+				First.fill(NotPlain);
+				Second.fill(NotPlain);
 				for (int32 Character = ' '; Character < 0x7F; ++Character)
 				{
-					if (const std::optional<FMesCode> Code = MesCodeOfCharacter(static_cast<char>(Character)); Code && Code->Lead == 0)
+					const std::optional<FMesCode> Code = MesCodeOfCharacter(static_cast<char>(Character), Encoding);
+					if (Code && (Code->Lead == 0 || Code->Lead == LeadByte))
 					{
-						Made[Code->Code] = static_cast<char>(Character);
+						(Code->Lead == 0 ? First : Second)[Code->Code] = static_cast<char>(Character);
 					}
 				}
-				return Made;
-			}();
-			return Table;
+			}
+
+			char Of(FMesCode Code) const
+			{
+				return Code.Lead == 0 ? First[Code.Code] : Code.Lead == LeadByte ? Second[Code.Code] : NotPlain;
+			}
+
+			uint8 LeadByte;
+			std::array<char, 256> First{};
+			std::array<char, 256> Second{};
+		};
+
+		const FPlainOfCodes& PlainOfCodes(const FMesEncoding& Encoding)
+		{
+			static const FPlainOfCodes Usa(FMesEncoding::Usa());
+			static const FPlainOfCodes Japanese(FMesEncoding::Japanese());
+			return Encoding.IsJapanese() ? Japanese : Usa;
+		}
+
+		/** A button as the Japanese text names it, in its glyphs. */
+		struct FJapaneseName
+		{
+			std::vector<FMesCode> Name;
+			EPadButton Button = EPadButton::Select;
+			bool bDirections = false;
+		};
+
+		std::vector<FMesCode> JapaneseGlyphs(std::string_view Text)
+		{
+			return MesGlyphsOfCodes(MesCodesOfText(Text, FMesCharacters::Japanese()).value_or(std::vector<uint8>{0}), FMesEncoding::Japanese());
+		}
+
+		const std::vector<FJapaneseName>& JapaneseNames()
+		{
+			static const std::vector<FJapaneseName> Names{
+				{JapaneseGlyphs("Ｌ１"), EPadButton::L1}, {JapaneseGlyphs("Ｌ２"), EPadButton::L2},
+				{JapaneseGlyphs("Ｒ１"), EPadButton::R1}, {JapaneseGlyphs("Ｒ２"), EPadButton::R2},
+				{JapaneseGlyphs("ＳＴＡＲＴ"), EPadButton::Start}, {JapaneseGlyphs("スタート"), EPadButton::Start},
+				{JapaneseGlyphs("ＳＥＬＥＣＴ"), EPadButton::Select}, {JapaneseGlyphs("セレクト"), EPadButton::Select},
+				{JapaneseGlyphs("方向"), EPadButton::Up, true},
+			};
+			return Names;
+		}
+
+		bool Reads(std::span<const FMesPlacedGlyph> Glyphs, std::size_t At, std::span<const FMesCode> Text)
+		{
+			return At + Text.size() <= Glyphs.size()
+				&& std::equal(Text.begin(), Text.end(), Glyphs.begin() + static_cast<std::ptrdiff_t>(At), [](FMesCode Code, const FMesPlacedGlyph& Glyph) { return Glyph.Code == Code; });
+		}
+
+		void FindJapaneseNames(std::span<const FMesPlacedGlyph> Glyphs, std::vector<FMesButtonWord>& Out)
+		{
+			static const std::vector<FMesCode> Button = JapaneseGlyphs("ボタン");
+			static const std::vector<FMesCode> Key = JapaneseGlyphs("キー");
+			for (std::size_t At = 0; At < Glyphs.size(); ++At)
+			{
+				for (const FJapaneseName& Name : JapaneseNames())
+				{
+					const std::size_t After = At + Name.Name.size();
+					if (Reads(Glyphs, At, Name.Name) && (Reads(Glyphs, After, Button) || Reads(Glyphs, After, Key)))
+					{
+						Out.push_back({At, Name.Name.size(), Glyphs[After].XUnits, Name.Button, Name.bDirections});
+						At = After - 1;
+						break;
+					}
+				}
+			}
 		}
 
 		bool IsWordCharacter(char Character)
@@ -129,10 +196,14 @@ namespace Weltall
 		}
 	}
 
-	void FindMesButtonWords(std::span<const FMesPlacedGlyph> Glyphs, std::vector<FMesButtonWord>& Out)
+	void FindMesButtonWords(std::span<const FMesPlacedGlyph> Glyphs, std::vector<FMesButtonWord>& Out, const FMesEncoding& Encoding)
 	{
 		Out.clear();
-		const std::array<char, 256>& Plains = PlainOfCodes();
+		if (Encoding.IsJapanese())
+		{
+			FindJapaneseNames(Glyphs, Out);
+		}
+		const FPlainOfCodes& Plains = PlainOfCodes(Encoding);
 		std::string Plain(Glyphs.size(), NotPlain);
 		for (std::size_t Index = 0; Index < Glyphs.size(); ++Index)
 		{
@@ -140,9 +211,9 @@ namespace Weltall
 			{
 				Plain[Index] = LineBreak;
 			}
-			else if (Glyphs[Index].Code.Lead == 0)
+			else
 			{
-				Plain[Index] = Plains[Glyphs[Index].Code.Code];
+				Plain[Index] = Plains.Of(Glyphs[Index].Code);
 			}
 		}
 		for (std::size_t At = 0; At < Plain.size(); ++At)
@@ -157,5 +228,31 @@ namespace Weltall
 			Out.push_back({At, Name->Name.size(), Glyphs[After].XUnits, Name->Button, Name->bDirections});
 			At = After;
 		}
+	}
+
+	bool IsMesButtonGlyph(std::span<const FMesPlacedGlyph> Glyphs, std::size_t Index, const FMesEncoding& Encoding)
+	{
+		if (!Encoding.IsJapanese())
+		{
+			return true;
+		}
+		static const FMesCode Button = JapaneseGlyphs("ボ").front();
+		static const FMesCode Of = JapaneseGlyphs("の").front();
+		static const FMesCode Zero = JapaneseGlyphs("0").front();
+		static const FMesCode Nine = JapaneseGlyphs("9").front();
+		const auto IsShape = [&Encoding](FMesCode Code) { return std::ranges::find(Encoding.Buttons, Code) != Encoding.Buttons.end(); };
+		for (std::size_t At = Index + 1; At < Glyphs.size(); ++At)
+		{
+			const FMesCode Code = Glyphs[At].Code;
+			if (Code == Button || Code == Of || (Code.Lead == 0 && Code.Code >= Zero.Code && Code.Code <= Nine.Code))
+			{
+				return true;
+			}
+			if (Code != MesLineEnd && !IsShape(Code))
+			{
+				return false;
+			}
+		}
+		return false;
 	}
 }

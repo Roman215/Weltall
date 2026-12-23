@@ -762,6 +762,15 @@ TEST_CASE("A scripted battle's message is typed in its window by the game's HUD 
 	REQUIRE(Portrait != Primitives.end());
 	CHECK(std::abs(Portrait->Corners[1].X - Portrait->Corners[0].X) == 0x40);
 	CHECK(Portrait->Corners[2].Y - Portrait->Corners[0].Y == 0x40);
+	// The arrow (FBattleEventOptions::bMessageArrowTurned): the cursor's quad turned, its texture's top edge at the right,
+	// 11 wide and 8 high from the text's end.
+	const auto Arrow = std::find_if(Primitives.begin(), Primitives.end(), [&Event](const FMenuPrimitive& Primitive) {
+		return Primitive.IsPolygon() && Primitive.Corners[2].X == Event.ArrowX && Primitive.Corners[2].Y == Event.ArrowY;
+	});
+	REQUIRE(Arrow != Primitives.end());
+	CHECK((Arrow->Corners[0].X - Arrow->Corners[2].X == 11 && Arrow->Corners[1].X - Arrow->Corners[3].X == 11));
+	CHECK((Arrow->Corners[1].Y - Arrow->Corners[0].Y == 8 && Arrow->Corners[3].Y - Arrow->Corners[2].Y == 8));
+	CHECK(Arrow->Corners[0].V < Arrow->Corners[2].V);
 	// The text's image is in VRAM where the lines' sprites read it.
 	const FVram& Vram = *Presentation->Show.Frame().Vram;
 	bool bTyped = false;

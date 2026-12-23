@@ -30,10 +30,12 @@ namespace Weltall
 		static constexpr int32 TextWidth = 64;
 		static constexpr int32 TextLines = 4;
 		static constexpr int32 MenuWidth = 28;
+		static constexpr int32 JapaneseMenuWidth = 18;
 		static constexpr int32 MenuLines = 8;
 		/** Where the windows' text lies on the screen: the message window's left (its top is TextY) and the lesson menu's corner. */
 		static constexpr int16 TextX = 28;
-		static constexpr int16 MenuX = 162;
+		static constexpr int16 LessonMenuX = 162;
+		static constexpr int16 JapaneseLessonMenuX = 202;
 		static constexpr int16 MenuY = 42;
 		/** Where the windows' text images lie in VRAM, and the kernel's text palettes the program loads for them. */
 		static constexpr int16 ImagesX = 0x140;
@@ -99,5 +101,6 @@ namespace Weltall
 		int16 TextDrawnY = 154;
 		/** The lesson menu's list. */
 		FMesWindow Menu{MenuWidth, MenuLines};
+		int16 MenuX = LessonMenuX;
 	};
 }

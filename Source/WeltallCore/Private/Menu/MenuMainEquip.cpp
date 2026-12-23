@@ -19,6 +19,11 @@ namespace Weltall
 		constexpr int32 KnobScrolling = 0x32;
 		constexpr int32 EquipCursorKind = 3;
 		constexpr int32 PiecesEntry = 4;
+
+		namespace Effect
+		{
+			constexpr uint8 Confirm = 2;
+		}
 	}
 
 	TMenuTask<bool> FMenuMain::EquipScreen(int32 Slot)
@@ -196,7 +201,8 @@ namespace Weltall
 				case EMenuCode::L1:
 				{
 					const bool bPrevious = Code == EMenuCode::L1;
-					if (NextMember(Slot, bPrevious, bGear) != Slot)
+					// The Japanese release opens the sheet anew even where nobody else is there.
+					if (NextMember(Slot, bPrevious, bGear) != Slot || Resources.IsJapanese())
 					{
 						Slot = NextMember(Slot, bPrevious, bGear);
 						Page = 0;
@@ -242,6 +248,22 @@ namespace Weltall
 					const int32 Candidate = std::clamp(Top + Row + Step, 0, LastTop + ListRows - 1);
 					Top = std::clamp(Top + Step, 0, LastTop);
 					Row = std::clamp(Candidate - Top, 0, ListRows - 1);
+					break;
+				}
+				case EMenuCode::Triangle:
+				{
+					// The player's Square, as on the Items list: the inventory sorted, the cursor on the candidate it was on.
+					const uint8 Candidate = EquipList.Candidates[static_cast<std::size_t>(Top + Row)];
+					Services.Game->SortInventory(EquipInventory(Which, Page, bGear));
+					PlaySound(Effect::Confirm);
+					BuildEquipList(Slot, Top, Which, Page, bGear);
+					DrawnTop = 0xFF;
+					if (const auto Found = std::find(EquipList.Candidates.begin(), EquipList.Candidates.end(), Candidate); Candidate != 0 && Found != EquipList.Candidates.end())
+					{
+						const int32 At = static_cast<int32>(Found - EquipList.Candidates.begin());
+						Top = std::clamp(Top, std::max(At - (ListRows - 1), 0), At);
+						Row = At - Top;
+					}
 					break;
 				}
 				case EMenuCode::Confirm:

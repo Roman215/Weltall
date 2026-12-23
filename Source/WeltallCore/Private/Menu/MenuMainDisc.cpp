@@ -24,6 +24,7 @@ namespace Weltall
 		constexpr std::size_t RightPointer = 3;
 		/** A notice left alone ends after this many checks. */
 		constexpr int32 NoticeChecks = 180;
+		constexpr int32 JapaneseNoticeChecks = 60;
 		/** The disc change's prompts: "Save?" (its options "No … Yes"), then "Are you sure you don't need to save?". */
 		constexpr uint8 SaveText = 0x7D;
 		constexpr uint8 SkipSaveText = 0x80;
@@ -158,7 +159,7 @@ namespace Weltall
 		bAskCancelled = false;
 		uint8 Answer = 0;
 		bool bAsks = true;
-		int32 Checks = NoticeChecks;
+		int32 Checks = Resources.IsJapanese() ? JapaneseNoticeChecks : NoticeChecks;
 		while (bAsks)
 		{
 			if (!bWaits)
@@ -246,7 +247,7 @@ namespace Weltall
 			co_return true;
 		}
 		// Picked and copied but not the disc asked for, or not copied: the buzzer; closed with nothing picked: Confirm again.
-		std::string_view Line = Text::PromptPickAgain;
+		OptionsText::FWords Line = Text::PromptPickAgain;
 		if (Status.State == ETransferState::Done || Status.State == ETransferState::Failed)
 		{
 			constexpr uint8 BuzzerEffect = 4;
@@ -278,16 +279,17 @@ namespace Weltall
 	TMenuTask<> FMenuMain::OfferStoryMode()
 	{
 		namespace Text = OptionsText::SecondDisc;
-		constexpr std::size_t NameLetters = 22;
+		constexpr int32 NameLetters = 22;
 		// A mod's expansion is named under Extended; Menu opens the Modding page to choose another, then asks again. Turned
 		// off there, none is offered: nothing is chosen, as where none ever was.
 		while (const std::optional<FMenuExpansion> Offered = Services.OfferedExpansion ? Services.OfferedExpansion() : std::nullopt)
 		{
 			const bool bModding = !Offered->Folder.empty() && Services.Settings != nullptr;
-			const std::array<std::string, 3> Help = Offered->Folder.empty() ? OptionsText::Fill(Text::ExtendedHelp)
-				: OptionsText::Fill(Text::ExtendedNamed, {FFileBrowser::ShortDisplayName(Offered->Info.Name, NameLetters)});
-			OptionsText::FOffer Offer = Text::Offer;
-			Offer.RightHelp = {Help[0], Help[1], bModding || Offered->Folder.empty() ? std::string_view(Help[2]) : std::string_view()};
+			FOffer Offer = OfferOf(Text::Offer);
+			if (bModding)
+			{
+				Offer.RightHelp = OptionsText::Fill(Text::ExtendedNamed, {FFileBrowser::ShortDisplayName(Offered->Info.Name, NameLetters)});
+			}
 			const EOfferAnswer Answer = co_await AskOffer(Offer, false, bModding);
 			if (Answer == EOfferAnswer::Menu)
 			{
@@ -301,7 +303,12 @@ namespace Weltall
 		}
 	}
 
-	TMenuTask<FMenuMain::EOfferAnswer> FMenuMain::AskOffer(const OptionsText::FOffer& Offer, bool bCancels, bool bMenu)
+	FMenuMain::FOffer FMenuMain::OfferOf(const OptionsText::FOffer& Words)
+	{
+		return {std::string(Words.Question), std::string(Words.Left), std::string(Words.Right), OptionsText::Fill(Words.LeftHelp), OptionsText::Fill(Words.RightHelp)};
+	}
+
+	TMenuTask<FMenuMain::EOfferAnswer> FMenuMain::AskOffer(const FOffer& Offer, bool bCancels, bool bMenu)
 	{
 		OpenLayer();
 		while (LayerState != EMenuLayer::Still)
@@ -360,9 +367,9 @@ namespace Weltall
 		co_return bCancelled ? EOfferAnswer::Cancelled : bMenuPressed ? EOfferAnswer::Menu : bRight ? EOfferAnswer::Right : EOfferAnswer::Left;
 	}
 
-	void FMenuMain::DrawOffer(const OptionsText::FOffer& Offer, bool bRight)
+	void FMenuMain::DrawOffer(const FOffer& Offer, bool bRight)
 	{
-		const std::array<std::string_view, 3>& Help = bRight ? Offer.RightHelp : Offer.LeftHelp;
+		const OptionsText::FHelpLines& Help = bRight ? Offer.RightHelp : Offer.LeftHelp;
 		std::array<FMenuLabel, 6>& Lines = OfferLines;
 		TypeStripPair(0, Offer.Question, Offer.Left, Lines[OfferQuestion], Lines[OfferLeft]);
 		TypeStripPair(1, Offer.Right, Help[0], Lines[OfferRight], Lines[OfferHelp]);

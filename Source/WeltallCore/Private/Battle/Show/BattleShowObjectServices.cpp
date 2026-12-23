@@ -25,6 +25,11 @@ namespace Weltall
 		FinishBattleEventPerform(*Context, static_cast<uint8>(Slot));
 	}
 
+	void FBattleShow::CutEventPerform(int32 Slot)
+	{
+		CutBattleEventPerform(*Context, static_cast<uint8>(Slot));
+	}
+
 	void FBattleShow::BeginEventPerformance(int32 Slot, int32 Target)
 	{
 		Sprites.CountedTasks = 0;

@@ -797,7 +797,8 @@ namespace Weltall
 		SetState(*this, StateTutorial);
 		Settings.Mode = EBattlingMode::Tutorial;
 		Settings.bRubberBand = false;
-		Tutorial.Menu.Reinitialize(FBattlingTutorial::MenuWidth, FBattlingTutorial::MenuLines);
+		Tutorial.Menu.Reinitialize(Tables.bJapanese ? FBattlingTutorial::JapaneseMenuWidth : FBattlingTutorial::MenuWidth, FBattlingTutorial::MenuLines);
+		Tutorial.MenuX = Tables.bJapanese ? FBattlingTutorial::JapaneseLessonMenuX : FBattlingTutorial::LessonMenuX;
 		Tutorial.Menu.Queue(Messages->String(LessonMenuMessage));
 		Tutorial.Menu.SetSpeed(MenuSpeed);
 		StartScript(*this, 0);

@@ -643,4 +643,46 @@ namespace Weltall
 			}
 		}
 	}
+
+	FMesExtent MeasureMessage(const FMesContext& Context, std::span<const uint8> Text, int32 MostUnits, int32 ArrowUnits)
+	{
+		// More lines than any page has, so nothing scrolls away, and more ticks than any message's pauses take.
+		constexpr int32 MostLines = 16;
+		constexpr int32 MostTicks = 20000;
+		FMesContext Typing = Context;
+		Typing.Speed = EMesTextSpeed::Instant;
+		Typing.Log = nullptr;
+		FMesWindow Window(MostUnits, MostLines);
+		Window.Queue(Text);
+		int32 Widest = 0;
+		int32 WidestEnd = 0;
+		int32 Lines = 1;
+		for (int32 Tick = 0; Tick < MostTicks; ++Tick)
+		{
+			Window.Update(Typing);
+			for (const FMesTypedLine& Line : Window.TypedLines())
+			{
+				Lines = std::max(Lines, Line.Number + 1);
+			}
+			for (const int16 Width : Window.State().Widths)
+			{
+				Widest = std::max(Widest, static_cast<int32>(Width));
+			}
+			if (Window.IsStopped() || !Window.HasText())
+			{
+				WidestEnd = std::max(WidestEnd, Window.CursorXUnits());
+			}
+			if (Window.IsStopped())
+			{
+				Window.Continue();
+			}
+			if (!Window.HasText())
+			{
+				break;
+			}
+		}
+		const int32 UnitPixels = Context.Font != nullptr ? Context.Font->UnitPixels() : 4;
+		const auto Units = [UnitPixels](int32 Width) { return (Width * UnitPixels + 3) / 4; };
+		return {std::max(Units(Widest), std::min(Units(WidestEnd) + ArrowUnits, MostUnits)), std::min(Lines, MostLines)};
+	}
 }

@@ -25,7 +25,9 @@ namespace
 			SHADER_PARAMETER_TEXTURE(Texture2D, Luma)
 			SHADER_PARAMETER_TEXTURE(Texture2D, Chroma)
 			SHADER_PARAMETER_TEXTURE(Texture2D<float4>, Subtitle)
-			SHADER_PARAMETER_SAMPLER(SamplerState, LinearClamp)
+			SHADER_PARAMETER_SAMPLER(SamplerState, LumaSampler)
+			SHADER_PARAMETER_SAMPLER(SamplerState, ChromaSampler)
+			SHADER_PARAMETER_SAMPLER(SamplerState, SubtitleSampler)
 			SHADER_PARAMETER(FVector4f, ScreenRect)
 			SHADER_PARAMETER(FVector2f, ScreenSize)
 			SHADER_PARAMETER(FVector4f, Placement)
@@ -284,7 +286,10 @@ void AddMoviePasses(FRDGBuilder& GraphBuilder, const FMoviePictureTexture& Pictu
 	Parameters->Luma = Picture.Luma();
 	Parameters->Chroma = Picture.Chroma();
 	Parameters->Subtitle = Picture.Subtitle();
-	Parameters->LinearClamp = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
+	FRHISamplerState* const LinearClamp = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
+	Parameters->LumaSampler = LinearClamp;
+	Parameters->ChromaSampler = LinearClamp;
+	Parameters->SubtitleSampler = LinearClamp;
 	Parameters->ScreenRect = FVector4f(ScreenRect.Min.X, ScreenRect.Min.Y, ScreenRect.Width(), ScreenRect.Height());
 	Parameters->ScreenSize = FVector2f(Screen.Width, Screen.Height);
 	Parameters->Placement = FVector4f(Placement.X, Placement.Y, Placement.Width, Placement.Height);

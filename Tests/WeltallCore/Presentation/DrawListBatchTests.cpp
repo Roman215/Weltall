@@ -28,19 +28,12 @@ namespace
 		return Frame;
 	}
 
-	FDrawListBatch Build(const FDrawList& List, const FDrawListTarget& Target = FourTimes, const IDrawListLayers* Layers = nullptr)
+	FDrawListBatch Build(const FDrawList& List, const FDrawListTarget& Target = FourTimes)
 	{
 		FDrawListBatch Batch;
-		BuildDrawListBatch(FrameOf(List), Target, Layers, Batch);
+		BuildDrawListBatch(FrameOf(List), Target, Batch);
 		return Batch;
 	}
-
-	/** Layers holding one texture, the sheet's, at layer 5. */
-	class FSheetLayers final : public IDrawListLayers
-	{
-	public:
-		virtual uint32 LayerOf(const FDrawTexture& Texture) const override { return Texture == Sheet ? 5 : DrawListNoTexture; }
-	};
 }
 
 TEST_CASE("A draw list's four-point polygon is drawn as the triangles (0, 1, 2) and (1, 2, 3)", "[Presentation]")
@@ -129,7 +122,7 @@ TEST_CASE("A matched primitive is drawn Alpha of the way from the tick before", 
 	const std::vector<int32> Matches{0};
 	FDrawListFrame Frame = FrameOf(Later, &Earlier, &Matches, 0.25f);
 	FDrawListBatch Batch;
-	BuildDrawListBatch(Frame, FourTimes, nullptr, Batch);
+	BuildDrawListBatch(Frame, FourTimes, Batch);
 	REQUIRE(Batch.Vertices.size() == 6);
 	CHECK(Batch.Vertices[0].X == 10.0f);
 	CHECK(Batch.Vertices[0].Y == 5.0f);
@@ -140,7 +133,7 @@ TEST_CASE("A matched primitive is drawn Alpha of the way from the tick before", 
 	// Without a match it is drawn where it is.
 	const std::vector<int32> None{-1};
 	Frame.Matches = &None;
-	BuildDrawListBatch(Frame, FourTimes, nullptr, Batch);
+	BuildDrawListBatch(Frame, FourTimes, Batch);
 	CHECK(Batch.Vertices[0].X == 40.0f);
 }
 
@@ -172,13 +165,13 @@ TEST_CASE("Right-anchored primitives move with the frame's shift, or are hidden"
 	// 32 target pixels at four a pixel: 8 of the screen's.
 	Frame.RightShift = 32;
 	FDrawListBatch Batch;
-	BuildDrawListBatch(Frame, FourTimes, nullptr, Batch);
+	BuildDrawListBatch(Frame, FourTimes, Batch);
 	REQUIRE(Batch.Vertices.size() == 12);
 	CHECK(Batch.Vertices[0].X == 308.0f);
 	CHECK(Batch.Vertices[0].ClipLeft == 8.0f);
 	CHECK(Batch.Vertices[6].X == 0.0f);
 	Frame.bHideRightAnchored = true;
-	BuildDrawListBatch(Frame, FourTimes, nullptr, Batch);
+	BuildDrawListBatch(Frame, FourTimes, Batch);
 	REQUIRE(Batch.Vertices.size() == 6);
 	CHECK(Batch.Vertices[0].X == 0.0f);
 }
@@ -201,7 +194,7 @@ TEST_CASE("A draw list vertex bounds its texels by the primitive's own, else its
 	CHECK(Batch.Vertices[12].TexelBounds == 0x000000FFu);
 }
 
-TEST_CASE("A draw list's textures come from VRAM through their page and CLUT, or from the layers holding them", "[Presentation]")
+TEST_CASE("A draw list's textures come from VRAM through their page and CLUT", "[Presentation]")
 {
 	FDrawList List;
 	List.Primitives.push_back(MakeSprite(0, 0, 8, 8, Sheet, 0, 0));
@@ -214,12 +207,6 @@ TEST_CASE("A draw list's textures come from VRAM through their page and CLUT, or
 	CHECK(FromVram.Vertices[0].VramTexture == PackTextureView(Sheet.Page, Sheet.Clut));
 	CHECK(FromVram.Vertices[6].VramTexture == PackTextureView(Other.Page, Other.Clut));
 	CHECK(FromVram.Vertices[0].Flags == DrawListFlagModulate);
-	const FSheetLayers Layers;
-	const FDrawListBatch FromLayers = Build(List, FourTimes, &Layers);
-	// The primitive whose texture is not among the layers is left out.
-	REQUIRE(FromLayers.Vertices.size() == 6);
-	CHECK(FromLayers.Vertices[0].Texture == 5);
-	CHECK(FromLayers.Vertices[0].VramTexture == 0);
 }
 
 TEST_CASE("A draw list draws only in the game screen's rows of its target", "[Presentation]")

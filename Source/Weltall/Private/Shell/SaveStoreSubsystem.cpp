@@ -5,6 +5,11 @@
 void USaveStoreSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
-	Saves.emplace(std::filesystem::path(*PlayerSavesFolder()));
-	StateSlots.emplace(std::filesystem::path(*PlayerStatesFolder()));
+	Open(Weltall::EDiscEdition::Usa);
+}
+
+void USaveStoreSubsystem::Open(Weltall::EDiscEdition Edition)
+{
+	Saves.emplace(Weltall::EditionFolder(PlayerProfile().Saves, Edition));
+	StateSlots.emplace(Weltall::EditionFolder(PlayerProfile().States(), Edition));
 }

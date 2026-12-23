@@ -80,6 +80,8 @@ namespace Weltall
 		WELTALLCORE_API std::span<uint8> InventoryItems(int32 List);
 		/** One fewer of an item, from the first slot holding some, an emptied slot's item FFh; false where none is held. */
 		WELTALLCORE_API bool TakeItem(int32 List, uint8 Item);
+		/** The list's items in the order of their numbers, as the game's tables group them, with no empty slot between two. */
+		WELTALLCORE_API void SortInventory(int32 List);
 
 		/** Bit c set: character c has joined. */
 		WELTALLCORE_API uint16 JoinedCharacters() const;

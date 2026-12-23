@@ -42,9 +42,9 @@ namespace Weltall
 		uint8 WinsPerSet = 2;
 		uint8 Level = 0;
 
-		/** The settings a word holds, the defaults when it was never set. */
-		WELTALLCORE_API static FBattlingSavedSettings FromWord(uint32 Word);
-		WELTALLCORE_API static FBattlingSavedSettings Load(FGameState& Game);
+		/** The settings a word holds, the defaults when it was never set: the Japanese release's have the vibration on. */
+		WELTALLCORE_API static FBattlingSavedSettings FromWord(uint32 Word, bool bJapanese = false);
+		WELTALLCORE_API static FBattlingSavedSettings Load(FGameState& Game, bool bJapanese = false);
 		/** Writes them into the game state's word as leaving the menus does, its upper half (Argento's unlock) kept. */
 		WELTALLCORE_API void Save(FGameState& Game) const;
 	};

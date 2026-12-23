@@ -5,6 +5,7 @@
 #include "Menu/MenuResources.h"
 
 #include <algorithm>
+#include <array>
 
 namespace Weltall
 {
@@ -48,6 +49,10 @@ namespace Weltall
 		constexpr std::size_t WeightTenths = 0x79;
 		/** The weight in pounds: kilograms × 2.2, in tenths, kept in 16 bits. */
 		constexpr uint32 PoundsPerTenKilograms = 22;
+		/** The weight's unit among the sheet's labels, and the sheet's own small letters that say "kg" in its place. */
+		constexpr int32 PoundsLabel = 0xE7;
+		constexpr std::array<int32, 2> KilogramsLetters{0x2E, 0x2A};
+		constexpr int32 LetterWidth = 8;
 		/** The tenths digit follows the integer part's three digits and the point. */
 		constexpr int32 TenthsX = 0x20;
 		/** A gear's sheet: shifted left, its name wider, its weight a word of the gear's record; its ride badges. */
@@ -189,12 +194,22 @@ namespace Weltall
 		Name.Corners[3] = {static_cast<int16>(NameShown), NameRows, static_cast<uint8>(U + NameShown), static_cast<uint8>(V + NameRows), {}};
 		SetLayerQuad(Name.Points, Tables.SheetName[0] - Shift, Tables.SheetName[1], NameShown, NameRows);
 
+		// The player's choice; the translations' program and its label are in kilograms already.
+		const bool bKilograms = !Resources.WeighsInKilograms() && Services.Settings != nullptr && Services.Settings->Settings().WeightUnit == EWeightUnit::Kilograms;
 		StatusSheet.Labels.clear();
 		const std::size_t FirstLabel = bGear ? SheetLabelsPerKind : 0;
 		for (std::size_t Label = FirstLabel; Label < FirstLabel + SheetLabelsPerKind; ++Label)
 		{
 			const int32 Frame = Tables.SheetLabels[Label];
-			if (Frame != NoLabel)
+			if (bKilograms && Frame == PoundsLabel)
+			{
+				for (std::size_t Letter = 0; Letter < KilogramsLetters.size(); ++Letter)
+				{
+					Sprites.Draw(KilogramsLetters[Letter], Tables.SheetLabelX[Label] + static_cast<int32>(Letter) * LetterWidth, Tables.SheetLabelY[Label], FullScale,
+						StatusSheet.Labels);
+				}
+			}
+			else if (Frame != NoLabel)
 			{
 				Sprites.Draw(Frame, Tables.SheetLabelX[Label], Tables.SheetLabelY[Label], FullScale, StatusSheet.Labels);
 			}
@@ -234,12 +249,17 @@ namespace Weltall
 			const uint32 Pounds = (Kilograms * 10 + Record[WeightTenths]) * PoundsPerTenKilograms & 0xFFFF;
 			uint32 Whole = Pounds / 100;
 			uint32 Tenths = Pounds % 100 / 10;
-			if (Resources.WeighsInKilograms())
+			if (Resources.WeighsInKilograms() && !Resources.IsJapanese())
 			{
 				// The translations' program shows the kilograms, its tenths' division left out: 0 unless the pounds' 16 bits
 				// wrapped below the kilograms' hundreds.
 				Whole = Kilograms;
 				Tenths = static_cast<int32>(Pounds) - static_cast<int32>(Kilograms * 100) < 0 ? 1 : 0;
+			}
+			else if (bKilograms || Resources.IsJapanese())
+			{
+				Whole = Kilograms;
+				Tenths = Record[WeightTenths];
 			}
 			DrawDigits(StatusSheet.Weight, Whole, 6, 3, Place(Number::Weight)[0], Place(Number::Weight)[1], false);
 			Sprites.Draw(static_cast<int32>(Tenths), Place(Number::Weight)[0] + TenthsX, Place(Number::Weight)[1], FullScale, StatusSheet.Weight);
@@ -372,7 +392,7 @@ namespace Weltall
 		const FMesNameTables& Names = *Services.Text.Tables;
 		const auto WeaponName = [&](uint8 Id) { return Names.String(bGear ? GearWeaponNames : WeaponNames, Id); };
 		// The names are typed in pairs, one to a plane, into a strip of the same buffer.
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		bool bUploads = false;
 		for (std::size_t Index = 0; Index < Count; ++Index)
 		{

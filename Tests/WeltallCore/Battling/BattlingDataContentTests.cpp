@@ -342,6 +342,35 @@ TEST_CASE("Battling's labels on the French translation are its program's own, re
 	CHECK(Texts.PracticeStyles[0] != English.PracticeStyles[0]);
 }
 
+TEST_CASE("Battling's names and labels on the Japanese release are its program's own", "[Content][Battling][Japanese]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::JapanDisc1);
+	const FOpened Opened = Open(*Disc);
+	const auto Tables = FBattlingProgramTables::Read(Disc->Image(), *Opened.Index, *Opened.Executable, EDiscRelease::JapanDisc1);
+	REQUIRE(Tables);
+	CHECK(Tables->GearNames == std::array<std::string, BattlingGears::Count>{"WELTALL", "VIERGE", "HEIMDAL", "BRIGANDER", "RENMAZUO", "STIER", "BLADEGASH",
+		"SIEBZEHN", "CRESCENS", "CHU-CHU", "WELTALL-2", "XENOGEARS", "EL-REGRS", "EL-FENRIR", "EL-ANDVARI", "EL-RENMAZUO", "EL-STIER", "GANADOR", "TITAN",
+		"WSHAVER", "FIREWHEEL", "SILVERSTAR", "ARGENTO", "MUSYA", "HATAMOTO", "BLOWBACK", "THE NINJA", "MIMMY", "BURIKIROBO", "RANKER", "CHURCH1", "CHURCH2",
+		"GOLEM", "REPAIR", "WORKER", "DOZER", "DEATH", "MARMAN", "MARINE", "TROOPER", "TWINBURNER", "S-TROOPER", "S-TRIPPER", "SPHARL", "EG-GUN",
+		"EG-ARM", "PEDESTAL", "ERDIN", "EG-BLADE"});
+	FBattlingTexts Texts;
+	Texts.Winner = "RESULT";
+	Texts.Matches = "FIGHT";
+	Texts.RubberBandBattle = "RUBBER CONNECTION BATTLE";
+	Texts.RubberBandMode = "RUBBER CONNECTION MODE";
+	Texts.PracticeStyles = {"STAND", "GUARD", "CONTROLER2", "ATACK HARD", "ATACK SLOW", "MAGIC", "JUMP MAGIC", "JUMP", "CHASE", "AWAY", "BACKDUSH",
+		"BATTLE EASY", "BATTLE NORMAL", "BATTLE HARD"};
+	Texts.VibrationOn = "VIBRATE ON";
+	Texts.VibrationOff = "VIBRATE OFF";
+	Texts.MenuLabels[0][0] = "RETURN TO FIGHT";
+	Texts.MenuLabels[3][0] = "BATTLING EXTRA";
+	Texts.MenuLabels[4][4] = "MATCH COUNT";
+	Texts.MenuLabels[4][6] = "RUBBER";
+	Texts.MenuLabels[7][1] = "GEAR";
+	Texts.MenuLabels[7][3] = "EXIT";
+	CHECK(Tables->Texts == Texts);
+}
+
 TEST_CASE("Battling's printf strings take their values in turn", "[Battling]")
 {
 	CHECK(FormatBattlingText("ROUND %d", {"3"}) == "ROUND 3");

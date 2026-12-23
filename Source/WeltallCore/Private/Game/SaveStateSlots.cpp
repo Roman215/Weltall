@@ -1,5 +1,6 @@
 #include "Game/SaveStateSlots.h"
 
+#include "Foundation/PathText.h"
 #include "Foundation/WholeFiles.h"
 #include "Menu/OptionsText.h"
 
@@ -83,7 +84,7 @@ namespace Weltall
 		{
 			const bool bOtherVersion = Fault == ESaveStateFault::OtherVersion;
 			Told = {OptionsText::Fill(bOtherVersion ? Text::OtherVersion : Text::Unreadable, {Number}),
-				"the state " + File(Slot).string() + (bOtherVersion ? " is of another version" : " is damaged")};
+				"the state " + PathText(File(Slot)) + (bOtherVersion ? " is of another version" : " is damaged")};
 		}
 		return State;
 	}

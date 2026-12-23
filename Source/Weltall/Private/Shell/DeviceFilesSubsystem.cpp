@@ -258,7 +258,7 @@ Weltall::EModRemoval UDeviceFilesSubsystem::RemoveMod(const std::filesystem::pat
 		Removal == Weltall::EModRemoval::Removed ? TEXT("removed") : Removal == Weltall::EModRemoval::OnRestart ? TEXT("removed from the next start") : TEXT("failed"));
 	if (Removal == Weltall::EModRemoval::Removed && !Path.empty() && *Path.begin() == "Assets")
 	{
-		GetGameInstance()->GetSubsystem<UGameAssetsSubsystem>()->ReloadReplacements();
+		GetGameInstance()->GetSubsystem<UGameAssetsSubsystem>()->Assets().ReloadReplacements();
 	}
 	Async(EAsyncExecution::ThreadPool, [Root]() { ListModsAfterChange(Root); });
 	return Removal;
@@ -273,7 +273,7 @@ void UDeviceFilesSubsystem::FollowAddedMod(Weltall::EAddedContent Content)
 	UGameInstance* Game = GetGameInstance();
 	if (Content == Weltall::EAddedContent::PerfectWorks || Content == Weltall::EAddedContent::Folders)
 	{
-		Game->GetSubsystem<UGameModsSubsystem>()->FindAgain();
+		Game->GetSubsystem<UGameModsSubsystem>()->Mods().FindAgain();
 	}
 	// Added to be used: Perfect Works switched on from the next start, a pack's External assets at once (which finds the
 	// replacements again), as the options screen does where it is open.
@@ -283,11 +283,11 @@ void UDeviceFilesSubsystem::FollowAddedMod(Weltall::EAddedContent Content)
 	if (!Switch)
 	{
 		Switch = true;
-		PlayerSettings->Change(Settings);
+		PlayerSettings->Keeper().Change(Settings);
 	}
 	else if (Content != Weltall::EAddedContent::PerfectWorks)
 	{
-		Game->GetSubsystem<UGameAssetsSubsystem>()->ReloadReplacements();
+		Game->GetSubsystem<UGameAssetsSubsystem>()->Assets().ReloadReplacements();
 	}
 #endif
 }
@@ -306,11 +306,11 @@ bool UDeviceFilesSubsystem::Start(Weltall::EDeviceTransfer Kind, const std::file
 		Path = UGameDiscsSubsystem::GamesFolder();
 		break;
 	case EDeviceTransfer::BackUp:
-		Path = PlayerSavesFolder();
+		Path = EnginePath(PlayerProfile().Saves);
 		Title = Dated(TEXT("saves"));
 		break;
 	case EDeviceTransfer::Restore:
-		Path = PlayerSavesFolder();
+		Path = EnginePath(PlayerProfile().Saves);
 		break;
 	case EDeviceTransfer::Log:
 		Path = LogFolder();

@@ -3,6 +3,7 @@
 #include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <string>
 #include <utility>
@@ -11,9 +12,8 @@ namespace Weltall
 {
 	namespace
 	{
-		/** The event program's directory: the program, its objects' archive and its sound effects. */
+		/** The event program's directory: its objects' archive and its sound effects. */
 		constexpr int32 EventDirectory = 32;
-		constexpr int32 EventProgramFile = 1;
 		constexpr int32 EventObjectsFile = 3;
 		constexpr int32 EventSoundsFile = 4;
 		/** Where the program keeps its table of the portraits' files (two bytes a portrait), and the first of those files. */
@@ -44,7 +44,7 @@ namespace Weltall
 		Files.Index = &Index;
 		Files.SetVoiceFiles(Image, Index);
 		Files.VoiceSets = Voices;
-		TResult<std::vector<uint8>> Program = ReadFile(Image, Index, EventDirectory, EventProgramFile, false);
+		TResult<std::vector<uint8>> Program = ReadProgramFile(Image, Index, EProgramFile::BattleEvent);
 		TResult<std::vector<uint8>> Objects = ReadFile(Image, Index, EventDirectory, EventObjectsFile, true);
 		TResult<std::vector<uint8>> Sounds = ReadFile(Image, Index, EventDirectory, EventSoundsFile, false);
 		if (!Program || !Objects || !Sounds)

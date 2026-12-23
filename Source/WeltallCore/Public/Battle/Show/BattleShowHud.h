@@ -97,10 +97,13 @@ namespace Weltall
 
 	/**
 	 * Where the Battle program's code (not its tables) puts the HUD's message boxes and lists: the game's places, or
-	 * those of the French translation's program, which moves them for its longer words.
+	 * those of the French translation's program, which moves them for its longer words, or the Japanese release's.
 	 */
 	struct FBattleHudPlaces
 	{
+		/** The name box's window at the top, and the middle of its text. */
+		uint16 NameWindowWidth = 0x70;
+		int16 NameBoxCentre = 0x40;
 		/** The message boxes' window at the foot, and the boxes' text in it. */
 		int16 MessageWindowY = 0xC8;
 		int16 MessageBoxY = 0xCA;
@@ -134,11 +137,20 @@ namespace Weltall
 		 * program moves the stored AP's units and "/28" 4 down but leaves the tens: here they go down with them.
 		 */
 		WELTALLCORE_API static FBattleHudPlaces French();
+		/** The Japanese release's: a narrower name box. */
+		WELTALLCORE_API static FBattleHudPlaces Japanese();
 	};
 
-	/** Where the result program's code puts the level-up's numbers and bars and the learned label: the game's, or the French translation's. */
+	/**
+	 * Where the result program's code puts its portraits, the level-up's numbers and bars and the learned label: the game's, the
+	 * French translation's or the Japanese release's.
+	 */
 	struct FBattleResultPlaces
 	{
+		/** The panels' portraits, the level-up's and a learned skill's. */
+		int16 PortraitX = 0x20;
+		int16 LevelUpPortraitX = 0x3E;
+		int16 LearnedPortraitX = 0x40;
 		/** The old maximum HP and EP, a change's sign and its digits, the stat bars, a stat's old value. */
 		int16 OldMaxHpX = 0xB8;
 		int16 OldMaxEpX = 0xC0;
@@ -156,6 +168,8 @@ namespace Weltall
 		 * a fallen stat's loss where the bars started (78h), 8 pixels short of its bar's end: here it moves with them.
 		 */
 		WELTALLCORE_API static FBattleResultPlaces French();
+		/** The Japanese release's: the portraits a little further right. */
+		WELTALLCORE_API static FBattleResultPlaces Japanese();
 	};
 
 	/** The Battle program's own tables the HUD reads, from the program as the game loads it. */

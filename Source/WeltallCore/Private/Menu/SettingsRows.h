@@ -19,7 +19,7 @@ namespace Weltall::SettingsRows
 	}
 
 	template <typename TEnum, std::size_t Count>
-	std::string ChoiceName(TEnum Value, const std::array<std::string_view, Count>& Names)
+	std::string ChoiceName(TEnum Value, const std::array<OptionsText::FWords, Count>& Names)
 	{
 		return std::string(Names[static_cast<std::size_t>(Value)]);
 	}

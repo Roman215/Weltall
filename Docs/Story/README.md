@@ -1,11 +1,11 @@
-# Writing for the story
+# Writing story additions
 
-Weltall loads story additions from plain text files at startup. You can change scripts, add dialogue
-or create playable scenes without recompiling. These guides use the files in `Content/Story` and the
-example scenes in `Content/Examples` as examples.
+Weltall loads story additions from plain text files when it starts. With them you can change scripts, add
+dialogue or create playable scenes without recompiling. The examples in these guides come from
+`Content/Story` and `Content/Examples`.
 
-Keep original game scripts and text out of these files. Reference the map, instruction offset or
-message you need, and include only your additions. Weltall reads the original content from your disc.
+Don't put the original game's scripts or text in these files. Refer to the map, instruction offset or
+message you need, and write only what you add. Weltall reads the rest from your disc.
 
 ## Packs and documents
 
@@ -18,7 +18,7 @@ shows the filename and line number.
 | `additions` | Small changes controlled by individual settings, such as the RPS helper and staging fix |
 
 A Disc 2 expansion goes in `Mods/<your expansion>/disc2`. It plays when you select **Extended** at
-the start of Disc 2 ([A stretch of story](a-stretch-of-story.md)). The two example scenes in
+the start of Disc 2 ([A playable sequence](a-stretch-of-story.md)). The two example scenes in
 `Content/Examples` form one expansion. **Options → Modding → Extract example scenes** copies it
 into `Mods`. To write your own, start with [Writing an expansion](writing-an-expansion.md).
 
@@ -33,10 +33,10 @@ The first line identifies the document type:
 | `battle event 19` | Change where battle narration starts and add an introduction | [A battle's narration](a-battles-narration.md) |
 | `battle event 19 whole` | A battle event's messages given in full, as Export Disc 2 writes them | [Modding](../Modding.md#starting-from-export-disc-2) |
 | `world map 8` | Add locations, names and arrival points, or temporarily hide the ship | [The world map](the-world-map.md) |
-| `way back` | Map expansion saves to a compatible point in the original story | [A stretch of story](a-stretch-of-story.md) |
+| `way back` | Map expansion saves to a compatible point in the original story | [A playable sequence](a-stretch-of-story.md) |
 | `subtitles` | Add titles within the original chapters | [Subtitles](subtitles.md) |
 
-[A stretch of story](a-stretch-of-story.md) explains how these fit together: branch from the original
+[A playable sequence](a-stretch-of-story.md) explains how these fit together: branch from the original
 story, play through new scenes and maps, then return with the game state matching the original.
 
 ## Script and message syntax

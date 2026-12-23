@@ -26,6 +26,7 @@ public:
 		SHADER_PARAMETER(uint32, FirstVertex)
 		SHADER_PARAMETER(FVector2f, ProjectionScale)
 		SHADER_PARAMETER(float, NearPlane)
+		SHADER_PARAMETER(FVector4f, TickDepth)
 		SHADER_PARAMETER(float, EntryMargin)
 		SHADER_PARAMETER(uint32, SlopeMargin)
 		SHADER_PARAMETER(FVector3f, FloorUp)

@@ -1,6 +1,6 @@
 #include "Game/GameSession.h"
+#include "Game/GameStaging.h"
 #include "Misc/AutomationTest.h"
-#include "Shell/GameNotice.h"
 #include "Shell/GameVersion.h"
 #include "Tests/GameLoopTestGame.h"
 
@@ -45,22 +45,20 @@ bool FGameLoopStopTest::RunTest(const FString&)
 	}
 	AddExpectedError(TEXT("The game stopped: the Menu program"), EAutomationExpectedErrorFlags::Contains, 1);
 	TArray<FString> Told;
-	Game.Screen->SetStopped([&Told](const Weltall::FError& Error) { Told.Add(UTF8_TO_TCHAR(Error.Message.c_str())); });
+	Game.Screen->Run().SetStopped([&Told](const Weltall::FError& Error) { Told.Add(UTF8_TO_TCHAR(Error.Message.c_str())); });
 	Game.Run(1.0);
-	TestFalse(TEXT("Stopped before the menu"), Game.Screen->HasStopped());
-	TestTrue(TEXT("The field opens a menu"), Game.Screen->RequestMenu(StopTestMenuMode, 0));
+	TestFalse(TEXT("Stopped before the menu"), Game.Screen->Run().HasStopped());
+	TestTrue(TEXT("The field opens a menu"), Weltall::RequestMenu(Game.Screen->Run().Loop(), StopTestMenuMode, 0));
 	Game.Run(2.0);
-	TestTrue(TEXT("Stopped at the menu"), Game.Screen->HasStopped());
+	TestTrue(TEXT("Stopped at the menu"), Game.Screen->Run().HasStopped());
 	Game.Run(1.0);
 	if (TestEqual(TEXT("Told once"), Told.Num(), 1))
 	{
 		TestTrue(TEXT("Told why"), Told[0].Contains(TEXT("is not run yet")));
 	}
 
-	// The screen ends on the version the project's settings name, for a report to say which game stopped.
+	// The notice of it ends on the version the project's settings name, for a report to say which game stopped.
 	TestFalse(TEXT("The project names its version"), GameVersion().IsEmpty());
-	const FString Shown = GameStoppedText(Weltall::FError{"the Menu program is not run yet"}, true).ToString();
-	TestTrue(FString::Printf(TEXT("The stop names the version (%s)"), *Shown), Shown.EndsWith(TEXT("\n\nWeltall ") + GameVersion()));
 	return true;
 }
 

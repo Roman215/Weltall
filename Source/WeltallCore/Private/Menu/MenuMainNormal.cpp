@@ -165,7 +165,7 @@ namespace Weltall
 	void FMenuMain::RenderName(uint8 Name, int32 Strip)
 	{
 		// The pair of names the name belongs to, one to a plane, into a strip of its own.
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		if (Name != NoName)
 		{
 			const int32 First = Name >> 1 << 1;

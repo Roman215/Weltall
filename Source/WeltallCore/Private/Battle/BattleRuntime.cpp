@@ -114,6 +114,7 @@ namespace Weltall
 		Context.Balance = Request.Balance;
 		Context.NewGameWeltallMultipliers = Request.NewGameWeltallMultipliers;
 		Context.AutoAdvance = Request.AutoAdvance;
+		Context.MessageBoxes = Request.MessageBoxes;
 	}
 
 	FBattleRuntime::~FBattleRuntime() = default;

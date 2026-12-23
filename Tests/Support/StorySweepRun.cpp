@@ -215,7 +215,7 @@ namespace Weltall::Testing
 		Session = std::move(*Started);
 		Menus = std::make_unique<FMenuGameMenus>(*Game.Discs[0].Executable);
 		Session->SetMenus(Menus.get());
-		Session->SetStory(Story);
+		Session->SetStory(IsJapaneseRelease(Game.Discs[0].Identity.Release) ? nullptr : Story);
 		return std::nullopt;
 	}
 
@@ -337,7 +337,7 @@ namespace Weltall::Testing
 
 	std::optional<FError> FStorySweepRun::Frame(FPadState Held)
 	{
-		const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop->VblanksPerFrame()), Held);
+		const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop->VblanksPerFrame()), Game.PadLike(Held));
 		Unheard->Advance(PsxTiming::FrameSeconds * static_cast<double>(PerVblank.size()));
 		++Played;
 		if (Options.bReversesOrder)

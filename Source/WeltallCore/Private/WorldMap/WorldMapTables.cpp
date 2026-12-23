@@ -1,8 +1,7 @@
 #include "WorldMap/WorldMapTables.h"
 
-#include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
-#include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 namespace Weltall
 {
@@ -14,7 +13,6 @@ namespace Weltall
 		struct FWorldMapTablesLayout
 		{
 			EDiscRelease Release;
-			int32 ProgramFile;
 			std::size_t EraThresholds;
 			std::size_t BandThresholds;
 			std::size_t Scenes;
@@ -48,12 +46,11 @@ namespace Weltall
 			std::size_t StoryObjects;
 		};
 
-		constexpr int32 ProgramDirectory = 1;
 		constexpr std::array<FWorldMapTablesLayout, 2> Layouts{{
-			{EDiscRelease::UsaDisc1, 15, 0x2BA76, 0x2BA8A, 0x2BA8C, 0x2BFD8, 0x2B874, 0x2B974, 0x2B774, 0x2B754, 0x2A8B0, 0x2B690, 0x2B69C, 0x2B724,
+			{EDiscRelease::UsaDisc1, 0x2BA76, 0x2BA8A, 0x2BA8C, 0x2BFD8, 0x2B874, 0x2B974, 0x2B774, 0x2B754, 0x2A8B0, 0x2B690, 0x2B69C, 0x2B724,
 				0x2B734, 0x2B73C, 0x2B744, 0x2B74C, 0x2BBD4, 0x2B440, 0x81AC, 0x2B6BC, 0x2B6E4, 0x2BB34, 0x2BB5C, 0x2BB84, 0x2BB98, 0x2BBAC, 0x2BBC0, 0x2B490, 0x2B4A0,
 				0x2B4B0, 0x2B4EC},
-			{EDiscRelease::UsaDisc2, 15, 0x2BA76, 0x2BA8A, 0x2BA8C, 0x2BFD8, 0x2B874, 0x2B974, 0x2B774, 0x2B754, 0x2A8B0, 0x2B690, 0x2B69C, 0x2B724,
+			{EDiscRelease::UsaDisc2, 0x2BA76, 0x2BA8A, 0x2BA8C, 0x2BFD8, 0x2B874, 0x2B974, 0x2B774, 0x2B754, 0x2A8B0, 0x2B690, 0x2B69C, 0x2B724,
 				0x2B734, 0x2B73C, 0x2B744, 0x2B74C, 0x2BBD4, 0x2B440, 0x81AC, 0x2B6BC, 0x2B6E4, 0x2BB34, 0x2BB5C, 0x2BB84, 0x2BB98, 0x2BBAC, 0x2BBC0, 0x2B490, 0x2B4A0,
 				0x2B4B0, 0x2B4EC},
 		}};
@@ -132,22 +129,11 @@ namespace Weltall
 
 	TResult<std::vector<uint8>> ReadWorldMapProgram(const FCdImage& Image, const FGameFileIndex& Index, EDiscRelease Release)
 	{
-		const FWorldMapTablesLayout* Layout = FindLayout(Release);
-		if (Layout == nullptr)
+		if (FindLayout(Release) == nullptr)
 		{
 			return MakeError("no world map tables are known for this release");
 		}
-		const FIndexRecord* Record = Index.Find(ProgramDirectory, Layout->ProgramFile);
-		if (Record == nullptr)
-		{
-			return MakeError("the disc lacks the Worldmap program");
-		}
-		const TResult<std::vector<uint8>> Sectors = ReadFileSectors(Image, *Record);
-		if (!Sectors)
-		{
-			return Sectors.Error();
-		}
-		return UnpackLzss(*Sectors);
+		return ReadProgramFile(Image, Index, EProgramFile::WorldMap);
 	}
 
 	TResult<FWorldMapTables> FWorldMapTables::Read(const FCdImage& Image, const FGameFileIndex& Index, EDiscRelease Release)

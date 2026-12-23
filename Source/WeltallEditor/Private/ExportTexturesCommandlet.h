@@ -6,7 +6,7 @@
 #include "ExportTexturesCommandlet.generated.h"
 
 /**
- * Runs the Assets menu's texture export (FTextureExport) on the first disc in Games into a textures folder, headless,
+ * Runs the Assets menu's texture export (Weltall::FTextureExport) on the first disc in Games into a textures folder, headless,
  * and logs how many items it took and how long.
  *
  *   UnrealEditor-Cmd Weltall.uproject -run=ExportTextures -Out=<folder> -unattended -nullrhi

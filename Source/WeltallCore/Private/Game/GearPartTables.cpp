@@ -4,6 +4,7 @@
 #include "Game/GameState.h"
 #include "Game/GameStateLayout.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <algorithm>
 #include <string>
@@ -19,8 +20,7 @@ namespace Weltall
 		constexpr uint32 ArmorsSection = 18;
 		constexpr uint32 EnginesSection = 19;
 		constexpr uint32 PartsSection = 20;
-		/** The menu program, and where in it each gear's pilot is listed (both discs of the USA release). */
-		constexpr int32 MenuProgramFileNumber = 5;
+		/** Where in the menu program each gear's pilot is listed (both discs of the USA release). */
 		constexpr std::size_t PilotsOffset = 0x24808;
 
 		std::span<const uint8> Record(const std::vector<uint8>& Table, std::size_t Size, uint8 Id)
@@ -102,7 +102,7 @@ namespace Weltall
 		{
 			return GameData.Error();
 		}
-		const TResult<std::vector<uint8>> MenuProgram = ReadFile(Image, Index, MenuProgramFileNumber);
+		const TResult<std::vector<uint8>> MenuProgram = ReadProgramFile(Image, Index, EProgramFile::MenuMain);
 		if (!MenuProgram)
 		{
 			return MenuProgram.Error();

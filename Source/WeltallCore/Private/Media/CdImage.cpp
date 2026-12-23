@@ -1,14 +1,13 @@
 #include "Media/CdImage.h"
 
 #include "Foundation/FileByteSource.h"
+#include "Foundation/PathText.h"
 #include "Media/ChdDisc.h"
 #include "Media/CueSheet.h"
 #include "Media/DiscAssets.h"
 
 #include <algorithm>
 #include <cctype>
-#include <fstream>
-#include <sstream>
 
 namespace Weltall
 {
@@ -19,18 +18,6 @@ namespace Weltall
 		constexpr std::size_t Mode1DataOffset = 16;
 		constexpr std::size_t SubheaderOffset = 16;
 		constexpr std::size_t Mode2DataOffset = 24;
-
-		TResult<std::string> ReadText(const std::filesystem::path& Path)
-		{
-			std::ifstream Stream(Path, std::ios::binary);
-			if (!Stream)
-			{
-				return MakeError("cannot open " + Path.string());
-			}
-			std::ostringstream Text;
-			Text << Stream.rdbuf();
-			return Text.str();
-		}
 
 		/** A raw sector with the 96 bytes of its subchannel after it, as some rippers write them. */
 		constexpr uint32 SectorWithSubchannel = CdSector::RawSize + 96;
@@ -97,24 +84,19 @@ namespace Weltall
 		std::filesystem::path DataPath = Path;
 		uint32 SectorSize = 0;
 		uint64 TrackOffset = 0;
-		auto Extension = Path.extension().string();
+		auto Extension = PathText(Path.extension());
 		std::transform(Extension.begin(), Extension.end(), Extension.begin(), [](char C) { return static_cast<char>(std::tolower(static_cast<unsigned char>(C))); });
 		if (Extension == ".cue")
 		{
-			auto Text = ReadText(Path);
-			if (!Text)
-			{
-				return Text.Error();
-			}
-			auto Tracks = ParseCueSheet(*Text, Path.parent_path());
+			const auto Tracks = ReadCueSheet(Path);
 			if (!Tracks)
 			{
-				return MakeError(Path.string() + ": " + Tracks.Error().Message);
+				return MakeError(PathText(Path) + ": " + Tracks.Error().Message);
 			}
 			const auto DataTrack = std::find_if(Tracks->begin(), Tracks->end(), [](const FCueTrack& Track) { return !Track.IsAudio(); });
 			if (DataTrack == Tracks->end())
 			{
-				return MakeError(Path.string() + " has no data track");
+				return MakeError(PathText(Path) + " has no data track");
 			}
 			DataPath = DataTrack->File;
 			SectorSize = DataTrack->SectorSize;
@@ -140,7 +122,7 @@ namespace Weltall
 		}
 		if (SectorSize != CdSector::RawSize && SectorSize != CdSector::CookedSize)
 		{
-			return MakeError(DataPath.string() + ": unsupported sector size " + std::to_string(SectorSize));
+			return MakeError(PathText(DataPath) + ": unsupported sector size " + std::to_string(SectorSize));
 		}
 		return FCdImage(std::move(Source), SectorSize, TrackOffset);
 	}

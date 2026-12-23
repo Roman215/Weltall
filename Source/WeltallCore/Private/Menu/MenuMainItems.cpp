@@ -16,6 +16,12 @@ namespace Weltall
 		constexpr int32 PageSlots = 16;
 		constexpr int32 LastCursor = PageSlots - 1;
 		constexpr uint8 MostHeld = 99;
+
+		namespace Effect
+		{
+			constexpr uint8 Confirm = 2;
+		}
+
 		/** The scroll bar's knob: its place, its length without scrolling and with, the track it moves along. */
 		constexpr int32 KnobX = 0x0C;
 		constexpr int32 KnobY = 0x12;
@@ -223,6 +229,17 @@ namespace Weltall
 					bGoesOn = false;
 				}
 				break;
+			case EMenuCode::Triangle:
+				// The player's Square (the kernel swaps the face buttons): the items sorted, which the original leaves to swapping
+				// them by hand.
+				Services.Game->SortInventory(ItemsList);
+				PlaySound(Effect::Confirm);
+				CountItemRows();
+				Top = std::min(Top, ItemList.LastTop);
+				DrawnTop = 0xFF;
+				DrawnCursor = 0xFF;
+				Mark = 0xFF;
+				break;
 			case EMenuCode::R1:
 				DrawnCursor = 0xFF;
 				Top = std::min(Top + PageRowsSkipped, ItemList.LastTop);
@@ -251,7 +268,7 @@ namespace Weltall
 		// a count of 0 leaves the slot empty, and no count shows more than 99.
 		const std::span<uint8> Items = Services.Game->InventoryItems(ItemsList);
 		const std::span<uint8> Counts = Services.Game->InventoryCounts(ItemsList);
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Row = 0; Row < PageSlots; ++Row)
 		{
 			const std::size_t Slot = static_cast<std::size_t>(Top * 2 + Row);
@@ -310,7 +327,7 @@ namespace Weltall
 			return;
 		}
 		// The description, typed alone into its strip.
-		std::fill(HelpImage.Units.begin(), HelpImage.Units.end(), uint16{0});
+		HelpImage.Blank();
 		FMenuLabel& Description = ItemList.Description;
 		Description.Width = static_cast<uint8>(RenderString(HelpTyping, HelpImage, Resources.Text(FMenuResources::EText::ItemHelp).String(Item), 0));
 		HelpImage.Rect = {DescriptionStripX, DescriptionStripY, DescriptionStripWidth, static_cast<int16>(RowHeight)};

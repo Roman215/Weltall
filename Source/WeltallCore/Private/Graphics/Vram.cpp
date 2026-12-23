@@ -33,23 +33,37 @@ namespace Weltall
 
 	void FVram::Upload(const FVramImage& Image)
 	{
-		WriteUnits(Image);
+		WriteUnits(Image, Image.Glyphs);
 		Tracker.Upload(Image.Rect, Image.Units, Image.Kind != EVramUploadKind::Other ? Image.Kind : UploadKind);
 	}
 
 	void FVram::UploadCopy(const FVramImage& Image, const FVramRect& From)
 	{
-		WriteUnits(Image);
+		// The text under From comes with its units.
+		FVramGlyphs Copied;
+		if (!Glyphs.Marks.empty())
+		{
+			Copied.Font = Glyphs.Font;
+			Copied.Marks.reserve(Image.Units.size());
+			for (int32 Row = 0; Row < Image.Rect.Height; ++Row)
+			{
+				for (int32 Column = 0; Column < Image.Rect.Width; ++Column)
+				{
+					Copied.Marks.push_back(Glyphs.Marks[static_cast<std::size_t>(((From.Y + Row) & (Height - 1)) * Width + ((From.X + Column) & (Width - 1)))]);
+				}
+			}
+		}
+		WriteUnits(Image, Copied);
 		Tracker.Copy(From, Image.Rect.X, Image.Rect.Y);
 	}
 
 	void FVram::UploadFill(const FVramImage& Image)
 	{
-		WriteUnits(Image);
+		WriteUnits(Image, {});
 		Tracker.Fill(Image.Rect);
 	}
 
-	void FVram::WriteUnits(const FVramImage& Image)
+	void FVram::WriteUnits(const FVramImage& Image, const FVramGlyphs& Typed)
 	{
 		++Uploads;
 		if (bTrackingWrites)
@@ -86,6 +100,24 @@ namespace Weltall
 					UnitEdges = static_cast<uint8>(UnitEdges | (Column == 0 ? VramEdge::Left : 0) | (Column == RectWidth - 1 ? VramEdge::Right : 0));
 				}
 				Edges[At] = UnitEdges;
+			}
+		}
+		const bool bTyped = Typed.Font != nullptr && Typed.Marks.size() == Image.Units.size();
+		if (bTyped)
+		{
+			Glyphs.Font = Typed.Font;
+			Glyphs.Marks.resize(static_cast<std::size_t>(Width) * Height, 0);
+		}
+		if (!Glyphs.Marks.empty())
+		{
+			for (int32 Row = 0; Row < RectHeight; ++Row)
+			{
+				const int32 Y = (Image.Rect.Y + Row) & (Height - 1);
+				for (int32 Column = 0; Column < RectWidth; ++Column)
+				{
+					Glyphs.Marks[static_cast<std::size_t>(Y * Width + ((Image.Rect.X + Column) & (Width - 1)))]
+						= bTyped ? Typed.Marks[static_cast<std::size_t>(Row * RectWidth + Column)] : 0;
+				}
 			}
 		}
 		// Each tile the rectangle touches once, stepping from tile edge to tile edge as the wrapped coordinates cross them.

@@ -1,10 +1,5 @@
 #include "Shell/GameNotice.h"
 
-#include "Foundation/Result.h"
-#include "GenericPlatform/GenericPlatformOutputDevices.h"
-#include "Menu/OptionsText.h"
-#include "Misc/Paths.h"
-#include "Shell/GameVersion.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
@@ -13,10 +8,6 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
-
-#include <cctype>
-#include <filesystem>
-#include <string>
 
 namespace
 {
@@ -78,36 +69,4 @@ FGameNotice MakeGameNotice(const FText& Text, bool bOverPicture, TArray<FNoticeB
 			]
 		];
 	return {Widget, Above, Below, Pressed};
-}
-
-FText GameStoppedText(const Weltall::FError& Error, bool bStarted, bool bLogButton)
-{
-	namespace Text = Weltall::OptionsText::Stop;
-	// The reason as a sentence of its own.
-	std::string Reason = Error.Message;
-	if (!Reason.empty())
-	{
-		Reason[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Reason[0])));
-		if (Reason.back() != '.')
-		{
-			Reason += '.';
-		}
-	}
-	std::string Message = std::string(bStarted ? Text::Stopped : Text::CannotStart) + "\n\n" + Reason + "\n\n";
-	if (bLogButton)
-	{
-		Message += Text::LogPicked;
-	}
-	else
-	{
-		const FString LogFile = FPaths::ConvertRelativePathToFull(FGenericPlatformOutputDevices::GetAbsoluteLogFilename());
-		const std::u8string LogName = std::filesystem::path(*LogFile).make_preferred().u8string();
-		Message += Weltall::OptionsText::Fill(Text::Log, {std::string(LogName.begin(), LogName.end())});
-	}
-	if (bStarted)
-	{
-		Message += "\n\n" + std::string(Text::SavesKept);
-	}
-	Message += "\n\n" + Weltall::OptionsText::Fill(Text::Version, {std::string(TCHAR_TO_UTF8(*GameVersion()))});
-	return FText::FromString(FString(UTF8_TO_TCHAR(Message.c_str())));
 }

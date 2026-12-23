@@ -2,6 +2,7 @@
 
 #include "Battle/BattleMessageLayout.h"
 #include "Foundation/HiddenFiles.h"
+#include "Foundation/PathText.h"
 #include "Foundation/Sha1.h"
 #include "Media/PsxExecutable.h"
 
@@ -130,7 +131,7 @@ namespace Weltall
 		/** The record a file of the mod's folders stands for: the number its name begins with ("0852", "2593.unk8", "493.tim"). */
 		std::optional<int32> RecordOf(const std::filesystem::path& File)
 		{
-			const std::string Name = File.filename().string();
+			const std::string Name = PathText(File.filename());
 			int32 Record = 0;
 			const auto [End, Error] = std::from_chars(Name.data(), Name.data() + Name.size(), Record);
 			if (Error != std::errc{} || End == Name.data() || (End != Name.data() + Name.size() && *End != '.'))
@@ -369,7 +370,7 @@ namespace Weltall
 			for (const auto& [Record, Song] : Songs)
 			{
 				std::error_code Error;
-				const std::filesystem::path Scripts = GameFiles / "music_subfiles" / (Song.Path.filename().string() + "_5");
+				const std::filesystem::path Scripts = GameFiles / "music_subfiles" / (PathText(Song.Path.filename()) + "_5");
 				if (Chosen.contains(Record) && std::filesystem::is_regular_file(Scripts, Error))
 				{
 					Chosen[Record].Section5 = Scripts;

@@ -166,6 +166,11 @@ namespace Weltall
 		}
 	}
 
+	FMesExtent FBattlePresentation::MeasureEventMessage(std::span<const uint8> Text, int32 MostUnits) const
+	{
+		return Hud != nullptr ? Hud->MeasureEventMessage(Text, MostUnits) : IBattleShow::MeasureEventMessage(Text, MostUnits);
+	}
+
 	void FBattlePresentation::PlayMenuCue(EBattleMenuCue Cue, uint8 Slot, uint8 Arg)
 	{
 		if (Hud != nullptr)

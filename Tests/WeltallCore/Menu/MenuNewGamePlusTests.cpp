@@ -10,8 +10,7 @@
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameLoopSession.h"
-#include "Support/GameText.h"
-#include "Text/MesGlyphs.h"
+#include "Support/MenuWords.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -160,6 +159,41 @@ TEST_CASE("With only ordinary saves in the stores, New Game asks nothing and is 
 	REQUIRE(With.Menus.Running() == nullptr);
 	CHECK(With.State().Place() == FirstMap);
 	CHECK(With.State().ClearGame() == EClearGame::None);
+}
+
+TEST_CASE("Asked for at any time, New Game offers a New Game+ without a clear save, its page the Limiter and Elly alone", "[Menu][Content]")
+{
+	REQUIRE_DISC(First, EDiscRelease::UsaDisc1);
+	REQUIRE_DISC(Second, EDiscRelease::UsaDisc2);
+	FWithClearSave With(*First, *Second, "WeltallMenuNewGamePlusAnyTime", true);
+	With.Menus.SetSettingsKept([](const FPlayerSettings&) {});
+	FPlayerSettings Settings = With.Game->Session->Settings();
+	Settings.bNewGamePlusAnyTime = true;
+	With.Game->Session->SetSettings(Settings);
+	With.ToTitle();
+	const FGameState Title = With.State();
+	With.NewGame();
+	// The question, its pointer on Yes: Yes opens the page with no save picked, Cancel steps back to the question.
+	Play(*With.Game, std::array<std::pair<FPadState, int32>, 1>{{{NoButtons, 60}}});
+	REQUIRE(With.Menus.Running() != nullptr);
+	With.Press(CrossHeld, 100);
+	With.Press(CircleHeld, 100);
+	REQUIRE(With.Menus.Running() != nullptr);
+	CHECK(std::equal(Title.Block().begin(), Title.Block().end(), With.State().Block().begin()));
+	With.Press(CrossHeld, 100);
+	// The Limiter removed, Elly left as she is, Start.
+	With.Press(RightHeld);
+	With.Press(DownHeld);
+	With.Press(DownHeld);
+	With.Press(CrossHeld, 0);
+	With.Game->RunUntil([&] { return With.Menus.Running() == nullptr; }, 200);
+	REQUIRE(With.Menus.Running() == nullptr);
+	FGameState& State = With.State();
+	CHECK(State.ClearGame() == EClearGame::NewGamePlus);
+	CHECK(State.Place() == FirstMap);
+	CHECK(State.Block()[FeiLevel] != ClearLevel);
+	CHECK((State.StoryFlags() & Limiter) != 0);
+	CHECK(FCharacterLooks::CanSwitch(0, State.IsClearGame()));
 }
 
 TEST_CASE("With a clear save in the stores, New Game asks Start a New Game+?, and No is the original's New Game", "[Menu][Content]")
@@ -314,11 +348,11 @@ TEST_CASE("The New Game+ page sets each part Reset or Keep, the Limiter Intact o
 	const FSettingsRow& LimiterRow = Rows[FMenuNewGamePlusPage::LimiterRow];
 	CHECK(LimiterRow.Label == Text::Limiter);
 	CHECK(LimiterRow.Value == Text::Intact);
-	CHECK(LimiterRow.Help[0] == Text::IntactHelp[0]);
+	CHECK(LimiterRow.Help == OptionsText::Fill(Text::IntactHelp));
 	const FSettingsRow& EllyRow = Rows[FMenuNewGamePlusPage::EllyRow];
 	CHECK(EllyRow.Label == Text::Elly);
 	CHECK(EllyRow.Value == Text::Leaves);
-	CHECK(EllyRow.Help[0] == Text::LeavesHelp[0]);
+	CHECK(EllyRow.Help == OptionsText::Fill(Text::LeavesHelp));
 	CHECK(Page.Carry() == FNewGamePlusCarry{});
 	CHECK(Rows.back().Label == Text::Start.Label);
 	CHECK_FALSE(Page.Switch(FMenuNewGamePlusPage::StartRow));
@@ -331,72 +365,80 @@ TEST_CASE("The New Game+ page sets each part Reset or Keep, the Limiter Intact o
 	CHECK(Rows[4].Label == Text::Levels.Label);
 	CHECK(Rows[4].Value == Text::Keep);
 	CHECK(Rows[FMenuNewGamePlusPage::LimiterRow].Value == Text::Removed);
-	CHECK(Rows[FMenuNewGamePlusPage::LimiterRow].Help[0] == Text::RemovedHelp[0]);
+	CHECK(Rows[FMenuNewGamePlusPage::LimiterRow].Help == OptionsText::Fill(Text::RemovedHelp));
 	CHECK(Rows[FMenuNewGamePlusPage::EllyRow].Value == Text::Returns);
-	CHECK(Rows[FMenuNewGamePlusPage::EllyRow].Help[0] == Text::ReturnsHelp[0]);
+	CHECK(Rows[FMenuNewGamePlusPage::EllyRow].Help == OptionsText::Fill(Text::ReturnsHelp));
 	CHECK(Page.Switch(4));
 	CHECK_FALSE(Page.Carry().bLevels);
+
+	// Without a clear save, the rows that need none.
+	FMenuNewGamePlusPage Bare(false);
+	Rows = Bare.Rows();
+	REQUIRE(Rows.size() == 3);
+	CHECK(Rows[0].Label == Text::Limiter);
+	CHECK(Rows[1].Label == Text::Elly);
+	CHECK(Rows[2].Label == Text::Start.Label);
+	CHECK(Bare.LastRow() == 2);
+	CHECK(Bare.Switch(0));
+	CHECK(Bare.Switch(1));
+	CHECK_FALSE(Bare.Switch(2));
+	CHECK(Bare.Carry() == FNewGamePlusCarry{false, false, false, false, false, true, true});
 }
 
 TEST_CASE("The New Game+ question's and page's words are in the game's font and fit their windows", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Text = Testing::LoadMesResident(*Disc);
-	const auto Width = [&Text](std::string_view Words)
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		int32 Units = 0;
-		for (const char Character : Words)
+		// The question's window as the second disc's (MenuStoryModeTests.cpp).
+		constexpr int32 WindowWidth = 0x110;
+		constexpr int32 Margin = 0x10;
+		constexpr int32 TypedWidth = 0x3D * 4;
+		constexpr int32 LeftAnswerX = 0x24;
+		constexpr int32 RightAnswerX = 0xAC;
+		constexpr int32 PointerRoom = 3 + 17;
+		const OptionsText::FOffer& Offer = OptionsText::NewGamePlus::Offer;
+		std::vector<std::string> Lines{std::string(Offer.Question)};
+		const OptionsText::FOffer& Without = OptionsText::NewGamePlus::OfferWithoutSave;
+		for (const OptionsText::FHelp& Help : {Offer.LeftHelp, Offer.RightHelp, Without.RightHelp})
 		{
-			const std::optional<FMesCode> Code = MesCodeOfCharacter(Character);
-			CHECK(Code.has_value());
-			Units += Code ? Text.Font.WidthUnits(*Code) : 0;
+			const OptionsText::FHelpLines Shown = OptionsText::Fill(Help);
+			Lines.insert(Lines.end(), Shown.begin(), Shown.end());
 		}
-		return Units * 4;
-	};
-	// The question's window as the second disc's (MenuStoryModeTests.cpp).
-	constexpr int32 WindowWidth = 0x110;
-	constexpr int32 Margin = 0x10;
-	constexpr int32 TypedWidth = 0x3D * 4;
-	constexpr int32 LeftAnswerX = 0x24;
-	constexpr int32 RightAnswerX = 0xAC;
-	constexpr int32 PointerRoom = 3 + 17;
-	const OptionsText::FOffer& Offer = OptionsText::NewGamePlus::Offer;
-	std::vector<std::string_view> Lines{Offer.Question};
-	Lines.insert(Lines.end(), Offer.LeftHelp.begin(), Offer.LeftHelp.end());
-	Lines.insert(Lines.end(), Offer.RightHelp.begin(), Offer.RightHelp.end());
-	for (const std::string_view Line : Lines)
-	{
-		INFO(Line);
-		CHECK(Width(Line) <= WindowWidth - 2 * Margin);
-		CHECK(Width(Line) <= TypedWidth);
-	}
-	CHECK(LeftAnswerX + Width(Offer.Left) + PointerRoom <= RightAnswerX);
-	CHECK(RightAnswerX + Width(Offer.Right) + PointerRoom <= WindowWidth - Margin);
+		for (const std::string& Line : Lines)
+		{
+			INFO(Line);
+			CHECK(Testing::WordsWidth(Font, Line) <= WindowWidth - 2 * Margin);
+			CHECK(Testing::WordsWidth(Font, Line) <= TypedWidth);
+		}
+		CHECK(LeftAnswerX + Testing::WordsWidth(Font, Offer.Left) + PointerRoom <= RightAnswerX);
+		CHECK(RightAnswerX + Testing::WordsWidth(Font, Offer.Right) + PointerRoom <= WindowWidth - Margin);
 
-	// The page: the title, each row's label and its longest value side by side, each help line (the Limiter's and Elly's
-	// both) in its strip.
-	constexpr int32 LabelX = 0x28;
-	constexpr int32 LabelGap = 8;
-	constexpr int32 ValueEnd = 0x128;
-	namespace Words = OptionsText::NewGamePlus;
-	CHECK(Width(FMenuNewGamePlusPage::Title()) <= TypedWidth);
-	FMenuNewGamePlusPage Page;
-	Page.Switch(FMenuNewGamePlusPage::LimiterRow);
-	Page.Switch(FMenuNewGamePlusPage::EllyRow);
-	for (const std::vector<FSettingsRow>& Rows : {FMenuNewGamePlusPage().Rows(), Page.Rows()})
-	{
-		for (const FSettingsRow& Row : Rows)
+		// The page: the title, each row's label and its longest value side by side, each help line (the Limiter's and Elly's
+		// both) in its strip.
+		constexpr int32 LabelX = 0x28;
+		constexpr int32 LabelGap = 8;
+		constexpr int32 ValueEnd = 0x128;
+		namespace Words = OptionsText::NewGamePlus;
+		CHECK(Testing::WordsWidth(Font, FMenuNewGamePlusPage::Title()) <= TypedWidth);
+		FMenuNewGamePlusPage Page;
+		Page.Switch(FMenuNewGamePlusPage::LimiterRow);
+		Page.Switch(FMenuNewGamePlusPage::EllyRow);
+		for (const std::vector<FSettingsRow>& Rows : {FMenuNewGamePlusPage().Rows(), Page.Rows()})
 		{
-			INFO(Row.Label);
-			for (const std::string_view Value : {Words::Reset, Words::Keep, Words::Intact, Words::Removed, Words::Leaves, Words::Returns})
+			for (const FSettingsRow& Row : Rows)
 			{
-				CHECK(LabelX + Width(Row.Label) + LabelGap <= ValueEnd - Width(Value));
-			}
-			for (const std::string& Line : Row.Help)
-			{
-				INFO(Line);
-				CHECK(Width(Line) <= TypedWidth);
+				INFO(Row.Label);
+				for (const std::string_view Value : {Words::Reset, Words::Keep, Words::Intact, Words::Removed, Words::Leaves, Words::Returns})
+				{
+					CHECK(LabelX + Testing::WordsWidth(Font, Row.Label) + LabelGap <= ValueEnd - Testing::WordsWidth(Font, Value));
+				}
+				for (const std::string& Line : Row.Help)
+				{
+					INFO(Line);
+					CHECK(Testing::WordsWidth(Font, Line) <= TypedWidth);
+				}
 			}
 		}
-	}
+	});
 }

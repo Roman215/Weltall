@@ -1,6 +1,6 @@
 #include "Menu/MenuModule.h"
 #include "Menu/MenuResources.h"
-#include "Text/MesGlyphs.h"
+#include "Text/MesCharacters.h"
 #include "Text/MesRender.h"
 
 #include <algorithm>
@@ -43,9 +43,10 @@ namespace Weltall
 	int32 FMenuModule::RenderPlain(FMesWindow& Typing, FVramImage& Image, std::string_view Text, int32 Plane)
 	{
 		GlyphScratch.clear();
-		for (const char Character : Text)
+		while (!Text.empty())
 		{
-			const FMesCode Glyph = MesCodeOfCharacter(Character).value_or(*MesCodeOfCharacter(' '));
+			const auto [Glyph, Bytes] = PlainCodeAt(*Services.Text.Font, Text);
+			Text.remove_prefix(Bytes);
 			if (Glyph.Lead != 0)
 			{
 				GlyphScratch.push_back(Glyph.Lead);
@@ -184,7 +185,7 @@ namespace Weltall
 				{
 					Upload(PromptImage);
 				}
-				std::fill(PromptImage.Units.begin(), PromptImage.Units.end(), uint16{0});
+				PromptImage.Blank();
 				PromptImage.Rect.X = StripX;
 				PromptImage.Rect.Y = static_cast<int16>(V);
 			}

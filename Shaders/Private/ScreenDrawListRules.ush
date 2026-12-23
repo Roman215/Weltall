@@ -1,5 +1,6 @@
 // The 2D draw list's rules for one pixel, shared by every frontend's draw-list shader: which pixels a primitive's clip
-// keeps, which texel a pixel takes, which texels each pass keeps, and how a texel meets the primitive's colour.
+// keeps, which texel a pixel takes, which texels each pass keeps, and how a texel meets the primitive's colour. The shader
+// includes PsxVram.ush before it: included again from here, dxc on Windows takes it for another file.
 
 #pragma once
 
@@ -46,6 +47,13 @@ float2 DrawListBoundedCoord(float2 TexCoord, uint TexelBounds)
 bool DrawListKeepsTexel(uint DrawPass, bool bTransparent, bool bSemiTransparent)
 {
 	return !(bTransparent || (DrawPass == PASS_PLAIN_TEXELS && bSemiTransparent) || (DrawPass == PASS_SEMI_TRANSPARENT_TEXELS && !bSemiTransparent));
+}
+
+// The kinds of texel (a bit per TEXEL_ kind) a pass draws.
+uint DrawListPassKinds(uint DrawPass)
+{
+	return DrawPass == PASS_PLAIN_TEXELS ? 1u << TEXEL_PLAIN
+		: (DrawPass == PASS_SEMI_TRANSPARENT_TEXELS ? 1u << TEXEL_SEMI_TRANSPARENT : (1u << TEXEL_PLAIN) | (1u << TEXEL_SEMI_TRANSPARENT));
 }
 
 // A texel as the primitive draws it: multiplied by its colour (0-255, 128 leaving it unchanged), or as it is.

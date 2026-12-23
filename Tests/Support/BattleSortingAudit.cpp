@@ -51,7 +51,7 @@ namespace Weltall::Testing
 		}
 
 		/**
-		 * Over a 3D object's polygons a shadow is drawn only this close to its floor (FieldSceneRendering.cpp's): a gear's
+		 * Over a 3D object's polygons a shadow is drawn only this close to its floor (ScenePasses.cpp's): a gear's
 		 * soles; over the stage sorted by depth, as high as under a gear's broad shadow.
 		 */
 		constexpr float OverModelShadowHeight = 16.0f;

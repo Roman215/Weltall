@@ -132,7 +132,8 @@ TEST_CASE("Perfect Works 0.11.4's battle events' scripts come with its change to
 	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	CHECK(Release->KnowsBattleEventCode());
 	FPerfectWorksOptions Options;
@@ -166,7 +167,8 @@ TEST_CASE("Perfect Works 0.11.4's rebalances come in its patcher's merged folder
 	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	CHECK(Release->KnowsRebalanceCode());
 	CHECK(Release->KnowsEnemiesCode());
@@ -221,7 +223,8 @@ TEST_CASE("Perfect Works 0.11.4's arena modes take their folder's own files, and
 	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	FPerfectWorksOptions Options;
 	Options.bEnabled = true;

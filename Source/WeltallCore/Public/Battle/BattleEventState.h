@@ -113,6 +113,10 @@ namespace Weltall
 		bool bWaiting = false;
 		/** The combatant slot's signalled sequence: 0 none, 2 playing, 1 ended. */
 		uint8 PerformState = 0;
+		/** The actor and its thread slot whose instruction began that sequence, and whether it began in an earlier run. */
+		uint8 PerformActor = 0;
+		uint8 PerformThread = 0;
+		bool bPerformOutlasts = false;
 		/** The object is loaded. */
 		bool bObjectLoaded = false;
 	};
@@ -217,6 +221,9 @@ namespace Weltall
 		uint16 MessageX = 0;
 		uint16 MessageY = 0;
 		uint16 BoxWidth = 0;
+		/** Its text's width in the font's 4-pixel columns, and its lines. */
+		uint16 TextUnits = 0;
+		uint16 TextLines = 0;
 		uint16 Style = 0;
 		bool bPortrait = false;
 	};

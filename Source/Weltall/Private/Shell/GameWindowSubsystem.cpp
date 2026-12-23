@@ -8,7 +8,6 @@
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformProperties.h"
 #include "Media/GameFileIndex.h"
-#include "Media/PsxExecutable.h"
 #include "Menu/MenuResources.h"
 #include "Misc/App.h"
 #include "RHI.h"
@@ -95,8 +94,7 @@ void UGameWindowSubsystem::ShowGameIcon(const Weltall::FIso9660& Disc)
 	{
 		return;
 	}
-	const auto Executable = Weltall::ReadBootExecutable(Disc);
-	const auto Index = Executable ? Weltall::FGameFileIndex::Read(*Executable) : Weltall::TResult<Weltall::FGameFileIndex>(Executable.Error());
+	const auto Index = Weltall::FGameFileIndex::ReadFrom(Disc);
 	const auto Icon = Index ? Weltall::ReadGameIcon(Disc.Image(), *Index) : Weltall::TResult<Weltall::FGameIcon>(Index.Error());
 	if (!Icon)
 	{
@@ -152,6 +150,7 @@ Weltall::FDisplayModes UGameWindowSubsystem::Modes() const
 		return Result;
 	}
 	Result.bSupportsFullscreen = true;
+	Result.bHasGraphicsApis = PLATFORM_WINDOWS != 0;
 	FDisplayMetrics Metrics;
 	FDisplayMetrics::RebuildDisplayMetrics(Metrics);
 	FScreenResolutionArray Resolutions;

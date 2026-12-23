@@ -266,7 +266,7 @@ namespace Weltall
 		/** A picture a texture pack names as Beetle PSX HW's do, or by a Weltall key; a sheet's layout beside its picture. */
 		bool IsTextureFile(const fs::path& File)
 		{
-			static constexpr std::array<std::string_view, 5> Pictures{".png", ".jpg", ".jpeg", ".bmp", ".tga"};
+			static constexpr std::array<std::string_view, 7> Pictures{".png", ".jpg", ".jpeg", ".bmp", ".tga", ".webp", ".bc7"};
 			const std::string Extension = Lower(Utf8(File.extension()));
 			const std::string Stem = Utf8(File.stem());
 			if (std::find(Pictures.begin(), Pictures.end(), Extension) != Pictures.end() && BeetleTextureNameOf(Stem))

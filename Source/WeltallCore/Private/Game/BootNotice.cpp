@@ -101,6 +101,10 @@ namespace Weltall
 
 	TResult<FBootNotice> FBootNotice::Load(const FPsxExecutable& Executable, const FCdImage& Image, const FGameFileIndex& Index)
 	{
+		if (Executable.IsJapanese())
+		{
+			return FBootNotice();
+		}
 		if (HasTranslationBoot(Executable))
 		{
 			return LoadTranslationPicture(Image, Index, TranslationPictureFile);

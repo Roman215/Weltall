@@ -1,8 +1,7 @@
 #include "Menu/MenuSettingsPages.h"
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
-#include "Support/GameText.h"
-#include "Text/MesGlyphs.h"
+#include "Support/MenuWords.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -33,16 +32,17 @@ namespace
 	}
 
 	/** A display's sizes, the widest a row need show among them, and a window of none of them; every voice and subtitle given. */
-	const FSettingsContext WideDisplay{{{{1280, 720}, {1920, 1080}, {3840, 2160}, {7680, 4320}}, {1600, 900}, true}, {true, true, true, true}};
+	const FSettingsContext WideDisplay{{{{1280, 720}, {1920, 1080}, {3840, 2160}, {7680, 4320}}, {1600, 900}, true, true}, {true, true, true, true}};
 
 	/** The Sound page's rows past its volumes: the output's, then the language's. */
 	namespace SoundRow
 	{
 		constexpr int32 Output = 7;
 		constexpr int32 InBackground = 8;
-		constexpr int32 Voices = 10;
-		constexpr int32 Subtitles = 11;
-		constexpr int32 SubtitlesFrom = 12;
+		constexpr int32 MenuLanguage = 10;
+		constexpr int32 Voices = 11;
+		constexpr int32 Subtitles = 12;
+		constexpr int32 SubtitlesFrom = 13;
 	}
 
 	int32 CustomRowOfFix(int32 Fix)
@@ -154,7 +154,7 @@ TEST_CASE("The Modding page's balance rows show the original first and step thro
 {
 	FPlayerSettings Settings;
 	bool bCustomPicked = false;
-	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Modding) == 9);
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Modding) == 13);
 	const FSettingsRow Heading = FSettingsPages::Row(ESettingsPage::Modding, 0, Settings);
 	CHECK(Heading.bHeading);
 	CHECK(Heading.Label == Text::Modding::Balance);
@@ -206,26 +206,52 @@ TEST_CASE("The Modding page's balance rows show the original first and step thro
 	CHECK_FALSE(Settings.Balance.bDeathblowLevels);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 4, Settings).Value == "Off");
 
+	// The practice: the original's, then twice and four times as fast, none, and round again.
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 5, Settings).Label == Text::Modding::DeathblowPractice.Label);
+	for (const auto& [Practice, Value] : {std::pair{EDeathblowPractice::Original, "Normal"}, {EDeathblowPractice::Double, "2x"}, {EDeathblowPractice::Quadruple, "4x"}, {EDeathblowPractice::None, "Instant"}})
+	{
+		CHECK(Settings.Balance.DeathblowPractice == Practice);
+		CHECK(FSettingsPages::Row(ESettingsPage::Modding, 5, Settings).Value == Value);
+		CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Balance.DeathblowPractice == Practice);
+		REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 5, 1, Settings, bCustomPicked));
+	}
+	CHECK(Settings.Balance.DeathblowPractice == EDeathblowPractice::Original);
+
 	// The rules: Original first, then the rebalanced; the arena's Basic and Expert, and round again.
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 5, Settings).Label == Text::Modding::BattleRules.Label);
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 5, Settings).Value == "Original");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 5, 1, Settings, bCustomPicked));
-	CHECK(Settings.Balance.BattleRules == EBattleRules::Rebalanced);
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 5, Settings).Value == "Rebalanced");
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 6, Settings).Label == Text::Modding::ArenaRules.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 6, Settings).Label == Text::Modding::BattleRules.Label);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 6, Settings).Value == "Original");
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 6, 1, Settings, bCustomPicked));
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 6, 1, Settings, bCustomPicked));
+	CHECK(Settings.Balance.BattleRules == EBattleRules::Rebalanced);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 6, Settings).Value == "Rebalanced");
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 7, Settings).Label == Text::Modding::ArenaRules.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 7, Settings).Value == "Original");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 7, 1, Settings, bCustomPicked));
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 7, 1, Settings, bCustomPicked));
 	CHECK(Settings.Balance.ArenaRules == EArenaRules::Expert);
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 6, Settings).Value == "Expert");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 6, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 7, Settings).Value == "Expert");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 7, 1, Settings, bCustomPicked));
 	CHECK(Settings.Balance.ArenaRules == EArenaRules::Original);
 
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 8, Settings).Label == Text::Modding::ExplorationFastForward.Label);
-	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 8, Settings).Value == "Off");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 8, 1, Settings, bCustomPicked));
-	CHECK(Settings.Balance.bExplorationFastForward);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 8, Settings).Label == Text::Modding::DamageCap.Label);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 8, Settings).Value == "On");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 8, 1, Settings, bCustomPicked));
+	CHECK_FALSE(Settings.Balance.bDamageCap);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 8, Settings).Value == "Off");
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 9, Settings).Label == Text::Modding::StoryMode.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 9, Settings).Value == "Off");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 9, 1, Settings, bCustomPicked));
+	CHECK(Settings.Balance.bStoryMode);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 9, Settings).Value == "On");
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 11, Settings).Label == Text::Modding::NewGamePlus.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 11, Settings).Value == "Off");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 11, 1, Settings, bCustomPicked));
+	CHECK(Settings.bNewGamePlusAnyTime);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 11, Settings).Value == "On");
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 12, Settings).Label == Text::Modding::ExplorationFastForward.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 12, Settings).Value == "Off");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 12, 1, Settings, bCustomPicked));
+	CHECK(Settings.Balance.bExplorationFastForward);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 12, Settings).Value == "On");
 	CHECK(FSettingsPages::Title(ESettingsPage::Modding) == Text::Titles::Modding);
 }
 
@@ -411,10 +437,10 @@ TEST_CASE("The options' choices wrap, and their numbers step within their ranges
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 10, Settings).Value == "3D in play");
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 10, 1, Settings, bCustomPicked));
 	CHECK(Settings.Field.GearModels == EFieldGearModels::Everywhere);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 10, Settings).Value == "3D always");
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 10, Settings).Value == "Always 3D");
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 10, 1, Settings, bCustomPicked));
 	CHECK(Settings.Field.GearModels == EFieldGearModels::Off);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 10, Settings).Value == "Original");
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 10, Settings).Value == "Sprites");
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 10, 1, Settings, bCustomPicked));
 	CHECK(Settings.Field.GearModels == EFieldGearModels::OutsideCutscenes);
 
@@ -447,34 +473,43 @@ TEST_CASE("The options' choices wrap, and their numbers step within their ranges
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 13, -1, Settings, bCustomPicked));
 	CHECK(Settings.AutoAdvance == EMesAutoAdvance::Fast);
 
+	// Scripted battles' message boxes: the original's at first, then fitted to their text, round to the original's.
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Label == Text::Display::BattleTextBoxes.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Value == "Original");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 14, 1, Settings, bCustomPicked));
+	CHECK(Settings.BattleMessageBoxes == EBattleMessageBoxes::Fitted);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Value == "Fit to text");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 14, 1, Settings, bCustomPicked));
+	CHECK(Settings.BattleMessageBoxes == EBattleMessageBoxes::Original);
+
 	// The battle speed: the game's own, then twice and four times it, round to the game's own.
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Label == Text::Display::BattleSpeed.Label);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Value == Text::Display::BattleSpeedValues[0]);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 14, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Label == Text::Display::BattleSpeed.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Value == Text::Display::BattleSpeedValues[0]);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, 1, Settings, bCustomPicked));
 	CHECK(Settings.BattleSpeed == EBattleSpeed::Double);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Value == "2x");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 14, 1, Settings, bCustomPicked));
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 14, Settings).Value == "4x");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 14, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Value == "2x");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Value == "4x");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, 1, Settings, bCustomPicked));
 	CHECK(Settings.BattleSpeed == EBattleSpeed::Normal);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 14, -1, Settings, bCustomPicked));
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, -1, Settings, bCustomPicked));
 	CHECK(Settings.BattleSpeed == EBattleSpeed::Quadruple);
 
 	// The battle effects' flashes: the original's, then softer and none, round to the original's.
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Label == Text::Display::BattleFlashes.Label);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Value == "Original");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 16, Settings).Label == Text::Display::BattleFlashes.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 16, Settings).Value == "Original");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 16, 1, Settings, bCustomPicked));
 	CHECK(Settings.Field.BattleFlashes == EBattleFlashes::Softer);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, 1, Settings, bCustomPicked));
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 15, Settings).Value == "Off");
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, 1, Settings, bCustomPicked));
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 16, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 16, Settings).Value == "Off");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 16, 1, Settings, bCustomPicked));
 	CHECK(Settings.Field.BattleFlashes == EBattleFlashes::Original);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 15, -1, Settings, bCustomPicked));
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 16, -1, Settings, bCustomPicked));
 	CHECK(Settings.Field.BattleFlashes == EBattleFlashes::Off);
 
 	// In the background the game stops and is silent, unless set otherwise.
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 16, Settings).Value == Text::On);
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 16, 1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 17, Settings).Value == Text::On);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 17, 1, Settings, bCustomPicked));
 	CHECK_FALSE(Settings.Display.bPauseInBackground);
 	CHECK(FSettingsPages::Row(ESettingsPage::Sound, SoundRow::InBackground, Settings).Value == Text::Off);
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::InBackground, 1, Settings, bCustomPicked));
@@ -509,6 +544,10 @@ TEST_CASE("The options' choices wrap, and their numbers step within their ranges
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Camera, 1, 1, Settings, bCustomPicked));
 	CHECK(FSettingsPages::Row(ESettingsPage::Camera, 1, Settings).Value == "+20");
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Camera, 1, 1, Settings, bCustomPicked));
+	Settings.Camera.Tilt = -19.0f;
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Camera, 1, -1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Camera, 1, Settings).Value == "-20");
+	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Camera, 1, -1, Settings, bCustomPicked));
 
 	// The reset: the framing a player starts with.
 	CHECK(FSettingsPages::Row(ESettingsPage::Camera, 3, Settings).Value == Text::Camera::FollowValues[0]);
@@ -569,10 +608,10 @@ TEST_CASE("The Sound page offers the voices and subtitles the game was given, an
 	// where the cursor still stops.
 	const FSettingsContext Usa = Context(true, false, false);
 	CHECK(Row(SoundRow::Voices, Usa).Value == "English");
-	CHECK(Row(SoundRow::Voices, Usa).Help[0] == Text::Sound::OnlyEnglish[0]);
+	CHECK(Row(SoundRow::Voices, Usa).Help == OptionsText::Fill(Text::Sound::OnlyEnglish));
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::Voices, 1, Settings, bCustomPicked, Usa));
 	CHECK(Row(SoundRow::Subtitles, Usa).Value == Text::Sound::NoSubtitles);
-	CHECK(Row(SoundRow::Subtitles, Usa).Help[0] == Text::Sound::NoSubtitlesHelp[0]);
+	CHECK(Row(SoundRow::Subtitles, Usa).Help == OptionsText::Fill(Text::Sound::NoSubtitlesHelp));
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::Subtitles, 1, Settings, bCustomPicked, Usa));
 	CHECK(FSettingsPages::RowCount(ESettingsPage::Sound, Usa) == SoundRow::SubtitlesFrom);
 	// Where discs come in through the device's file picker, the help names the Saves page rather than the folders.
@@ -587,8 +626,8 @@ TEST_CASE("The Sound page offers the voices and subtitles the game was given, an
 	const FSettingsContext Undub = Context(false, true, false);
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::Voices, 1, Settings, bCustomPicked, Undub));
 	CHECK(Row(SoundRow::Voices, Undub).Value == "Japanese");
-	CHECK(Row(SoundRow::Voices, Undub).Help[0] == Text::Sound::OnlyJapanese[0]);
-	CHECK(Row(SoundRow::Subtitles, Undub).Help[0] == Text::Sound::Subtitles.Help[0]);
+	CHECK(Row(SoundRow::Voices, Undub).Help == OptionsText::Fill(Text::Sound::OnlyJapanese));
+	CHECK(Row(SoundRow::Subtitles, Undub).Help == OptionsText::Fill(Text::Sound::Subtitles.Help));
 	CHECK(Row(SoundRow::SubtitlesFrom, Undub).Value == "Undub");
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::SubtitlesFrom, 1, Settings, bCustomPicked, Undub));
 
@@ -596,7 +635,7 @@ TEST_CASE("The Sound page offers the voices and subtitles the game was given, an
 	const FSettingsContext Mod = Context(true, false, true);
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::Subtitles, 1, Settings, bCustomPicked, Mod));
 	CHECK(Settings.MovieSubtitles == EMovieSubtitles::On);
-	CHECK(Row(SoundRow::Subtitles, Mod).Help[0] == Text::Sound::SubtitlesWithoutUndub[0]);
+	CHECK(Row(SoundRow::Subtitles, Mod).Help == OptionsText::Fill(Text::Sound::SubtitlesWithoutUndub));
 	CHECK(Row(SoundRow::SubtitlesFrom, Mod).Value == "Perfect Works");
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::SubtitlesFrom, 1, Settings, bCustomPicked, Mod));
 
@@ -610,6 +649,64 @@ TEST_CASE("The Sound page offers the voices and subtitles the game was given, an
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::SubtitlesFrom, 1, Settings, bCustomPicked, Every));
 	CHECK(Settings.MovieSubtitleSource == EMovieSubtitleSource::PerfectWorks);
 	CHECK(FSettingsPages::RowCount(ESettingsPage::Sound, Every) == SoundRow::SubtitlesFrom + 1);
+
+	// A patched disc's own subtitles: the only ones without the undub, a choice beside it, the mod's passed over where it is not there.
+	const FSettingsContext Patched{{}, {true, false, false, false, true}};
+	CHECK(Row(SoundRow::Subtitles, Patched).Help == OptionsText::Fill(Text::Sound::DiscSubtitles));
+	CHECK(Row(SoundRow::SubtitlesFrom, Patched).Value == "This disc");
+	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::SubtitlesFrom, 1, Settings, bCustomPicked, Patched));
+	const FSettingsContext PatchedAndUndub{{}, {true, true, false, false, true}};
+	CHECK(Row(SoundRow::SubtitlesFrom, PatchedAndUndub).Value == "Auto");
+	CHECK(Row(SoundRow::SubtitlesFrom, PatchedAndUndub).Help == OptionsText::Fill(Text::Sound::DiscSources));
+	Settings.MovieSubtitleSource = EMovieSubtitleSource::Undub;
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::SubtitlesFrom, 1, Settings, bCustomPicked, PatchedAndUndub));
+	CHECK(Row(SoundRow::SubtitlesFrom, PatchedAndUndub).Value == "This disc");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Sound, SoundRow::SubtitlesFrom, 1, Settings, bCustomPicked, PatchedAndUndub));
+	CHECK(Settings.MovieSubtitleSource == EMovieSubtitleSource::Automatic);
+}
+
+TEST_CASE("The Sound page steps through the menus' languages, and the game's where discs of several are there", "[Menu][Language]")
+{
+	FPlayerSettings Settings;
+	bool bCustomPicked = false;
+	const auto Values = [&](int32 Row, const FSettingsContext& Given, int32 Count)
+	{
+		std::vector<std::string> Seen;
+		for (int32 Step = 0; Step < Count; ++Step)
+		{
+			Seen.push_back(FSettingsPages::Row(ESettingsPage::Sound, Row, Settings, false, Given).Value);
+			REQUIRE(FSettingsPages::Step(ESettingsPage::Sound, Row, 1, Settings, bCustomPicked, Given));
+		}
+		return Seen;
+	};
+	// The USA discs: Japanese passed over, whose characters their font lacks; no choice of the game's language.
+	FSettingsContext Usa{{}, {true, false, false, false}};
+	Usa.Sound.Languages = {{EDiscLanguage::English}, EDiscLanguage::English};
+	CHECK(Values(SoundRow::MenuLanguage, Usa, 6) == std::vector<std::string>{"Auto", "English", "Français", "Italiano", "Español", "Português"});
+	CHECK(Settings.MenuLanguage == EMenuLanguageChoice::Automatic);
+	CHECK(FSettingsPages::Row(ESettingsPage::Sound, SoundRow::MenuLanguage + 1, Settings, false, Usa).Label == Text::Sound::Voices.Label);
+	// Chosen in a Japanese game, Japanese reads as Auto in another's.
+	Settings.MenuLanguage = EMenuLanguageChoice::Japanese;
+	CHECK(FSettingsPages::Row(ESettingsPage::Sound, SoundRow::MenuLanguage, Settings, false, Usa).Value == "Auto");
+	Settings.MenuLanguage = EMenuLanguageChoice::Automatic;
+
+	// Discs of three languages, the Japanese release playing.
+	constexpr int32 GameLanguage = SoundRow::MenuLanguage + 1;
+	FSettingsContext Several{{}, {true, false, false, false}};
+	Several.Sound.bJapaneseRelease = true;
+	Several.Sound.Languages = {{EDiscLanguage::English, EDiscLanguage::Japanese, EDiscLanguage::Italian}, EDiscLanguage::Japanese};
+	CHECK(Values(SoundRow::MenuLanguage, Several, 7).back() == "日本語");
+	CHECK(FSettingsPages::Row(ESettingsPage::Sound, GameLanguage, Settings, false, Several).Label == Text::Sound::GameLanguage.Label);
+	CHECK(Values(GameLanguage, Several, 3) == std::vector<std::string>{"日本語", "Italiano", "English"});
+	CHECK(Settings.GameLanguage == EDiscLanguage::Japanese);
+	// Its name in the menus' own words where the USA release's font writes it.
+	Several.Sound.bJapaneseRelease = false;
+	Several.Sound.Languages.Played = EDiscLanguage::English;
+	CHECK(FSettingsPages::Row(ESettingsPage::Sound, GameLanguage, Settings, false, Several).Value == Text::Sound::JapaneseDiscs);
+	// A language set whose discs are gone shows the one that plays.
+	Settings.GameLanguage = EDiscLanguage::French;
+	CHECK(FSettingsPages::Row(ESettingsPage::Sound, GameLanguage, Settings, false, Several).Value == "English");
+	CHECK(FSettingsPages::Row(ESettingsPage::Sound, GameLanguage + 1, Settings, false, Several).Label == Text::Sound::Voices.Label);
 }
 
 TEST_CASE("The CRT filter's parts show the look in use, and changing one makes it the player's own", "[Menu]")
@@ -618,7 +715,7 @@ TEST_CASE("The CRT filter's parts show the look in use, and changing one makes i
 	bool bCustomPicked = false;
 	// Confirm on the CRT filter's row opens its parts, wherever the window's rows put it.
 	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 6, Settings, false) == ESettingsAction::OpenCrt);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 8, Settings, false, WideDisplay) == ESettingsAction::OpenCrt);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 9, Settings, false, WideDisplay) == ESettingsAction::OpenCrt);
 	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 5, Settings, false) == ESettingsAction::None);
 	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Crt) == 10);
 
@@ -656,13 +753,36 @@ TEST_CASE("The Display page cycles the field compass through four placements and
 	FPlayerSettings Settings;
 	bool bCustomPicked = false;
 	const int32 Row = FSettingsPages::RowCount(ESettingsPage::Display) - 2;
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 2, Settings, false, WideDisplay).Label == "Compass");
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 3, Settings, false, WideDisplay).Label == Text::Display::Compass.Label);
 	for (const std::string_view Value : {"16:9", "21:9", "Screen", "Off", "4:3"})
 	{
 		CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings).Value == Value);
 		REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustomPicked));
 	}
 	CHECK(Settings.Field.Compass == ECompassPlacement::Wide);
+}
+
+TEST_CASE("The Display page offers pounds or kilograms unless the disc's Menu shows kilograms itself", "[Menu]")
+{
+	FPlayerSettings Settings;
+	bool bCustomPicked = false;
+	const int32 Row = FSettingsPages::RowCount(ESettingsPage::Display) - 3;
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings).Label == Text::Display::WeightUnit.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings).Value == "Pounds");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustomPicked));
+	CHECK(Settings.WeightUnit == EWeightUnit::Kilograms);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings).Value == "Kilograms");
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).WeightUnit == EWeightUnit::Kilograms);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustomPicked));
+	CHECK(Settings.WeightUnit == EWeightUnit::Pounds);
+
+	// The rows before and after stay where they are among those shown.
+	FSettingsContext Translation;
+	Translation.bWeighsInKilograms = true;
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Translation) == Row + 2);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row - 1, Settings, false, Translation).Label == Text::Display::PauseInBackground.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Translation).Label == Text::Display::Compass.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Translation).Label == Text::Display::CardAnimation.Label);
 }
 
 TEST_CASE("The original field camera and the save animation can be enabled independently and persist", "[Menu]")
@@ -691,9 +811,18 @@ TEST_CASE("The original field camera and the save animation can be enabled indep
 TEST_CASE("The window's size is chosen among the display's, from the window's own", "[Menu]")
 {
 	// Without window controls, the page begins with the picture's shape.
-	CHECK(FSettingsPages::RowCount(ESettingsPage::Display, WideDisplay) == FSettingsPages::RowCount(ESettingsPage::Display) + 2);
+	CHECK(FSettingsPages::RowCount(ESettingsPage::Display, WideDisplay) == FSettingsPages::RowCount(ESettingsPage::Display) + 4);
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, {}).Label == Text::Display::Aspect.Label);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 2, {}, false, WideDisplay).Label == Text::Display::Aspect.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 3, {}, false, WideDisplay).Label == Text::Display::Aspect.Label);
+
+	// The mouse in a window: held by the game at first, then free; kept with the settings.
+	FPlayerSettings Mouse;
+	bool bMouseCustom = false;
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 2, Mouse, false, WideDisplay).Label == Text::Display::WindowMouse.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 2, Mouse, false, WideDisplay).Value == Text::On);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 2, 1, Mouse, bMouseCustom, WideDisplay));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 2, Mouse, false, WideDisplay).Value == Text::Off);
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Mouse)).Display.WindowMouse == EWindowMouse::Free);
 
 	// Integer scaling, under the picture's shape, off at first, toggles.
 	FPlayerSettings Scaled;
@@ -702,7 +831,7 @@ TEST_CASE("The window's size is chosen among the display's, from the window's ow
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 1, Scaled).Value == Text::Off);
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 1, 1, Scaled, bScaledCustom));
 	CHECK(Scaled.Display.bIntegerScaling);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 3, Scaled, false, WideDisplay).Value == Text::On);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 4, Scaled, false, WideDisplay).Value == Text::On);
 
 	// Full screen, off at first, toggles.
 	FPlayerSettings Settings;
@@ -737,14 +866,72 @@ TEST_CASE("The window's size is chosen among the display's, from the window's ow
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Display, 1, -1, Settings, bCustomPicked, Single));
 }
 
+TEST_CASE("The graphics API is chosen where the system has the two, and kept with the settings", "[Menu]")
+{
+	FSettingsContext Windows = WideDisplay;
+	const int32 Last = FSettingsPages::RowCount(ESettingsPage::Display, Windows) - 1;
+	Windows.Display.bHasGraphicsApis = false;
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Windows) == Last);
+	Windows.Display.bHasGraphicsApis = true;
+
+	FPlayerSettings Settings;
+	bool bCustom = false;
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Last, Settings, false, Windows).Label == Text::Display::GraphicsApi.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Last, Settings, false, Windows).Value == "DirectX 12");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Last, 1, Settings, bCustom, Windows));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Last, Settings, false, Windows).Value == "DirectX 11");
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.Graphics == EGraphicsApi::DirectX11);
+}
+
+TEST_CASE("The Display page ends with the updates' rows where the game can ask for them, worded for what is known", "[Menu][Updates]")
+{
+	FPlayerSettings Settings;
+	bool bCustom = false;
+	FSettingsContext Context = WideDisplay;
+	const int32 Row = FSettingsPages::RowCount(ESettingsPage::Display, Context);
+	Context.Updates.emplace();
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Row + 2);
+	const auto Shown = [&](FUpdateNews News)
+	{
+		Context.Updates = std::move(News);
+		const FSettingsRow Words = FSettingsPages::Row(ESettingsPage::Display, Row, Settings, false, Context);
+		return Words.Label + "|" + Words.Value;
+	};
+	CHECK(Shown({EUpdateState::Unasked}) == "Check for updates|");
+	CHECK(Shown({EUpdateState::Asking}) == "Check for updates|Checking...");
+	CHECK(Shown({EUpdateState::Current}) == "Check for updates|Up to date");
+	CHECK(Shown({EUpdateState::Failed}) == "Check for updates|Failed");
+	// Once a newer version is known there is nothing left to check for.
+	CHECK(Shown({EUpdateState::Newer, "1.0.6"}) == "Update available|1.0.6");
+	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustom, Context));
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, Row, Settings, false, Context) == ESettingsAction::Updates);
+
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Label == Text::Updates::AtStart.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Value == Text::On);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row + 1, 1, Settings, bCustom, Context));
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Value == Text::Off);
+	CHECK_FALSE(ReadPlayerSettings(WritePlayerSettings(Settings)).bCheckForUpdates);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, Row + 1, Settings, false, Context) == ESettingsAction::None);
+
+	// A newer version known as the screen opened comes first on the page, not at its end.
+	Context.Updates = FUpdateNews{EUpdateState::Newer, "1.0.6"};
+	Context.bUpdateFirst = true;
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Row + 2);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Context).Label == Text::Updates::Available.Label);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 0, Settings, false, Context) == ESettingsAction::Updates);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 1, Settings, false, Context).Label == Text::Display::FullScreen.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Label == Text::Updates::AtStart.Label);
+}
+
 TEST_CASE("Fullscreen can be set and saved when the display reports no resolutions", "[Menu]")
 {
 	const FSettingsContext Context{{{}, {1280, 720}, true}, {}};
 	FPlayerSettings Settings;
 	bool bCustomPicked = false;
-	CHECK(FSettingsPages::RowCount(ESettingsPage::Display, Context) == FSettingsPages::RowCount(ESettingsPage::Display) + 1);
+	CHECK(FSettingsPages::RowCount(ESettingsPage::Display, Context) == FSettingsPages::RowCount(ESettingsPage::Display) + 2);
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Context).Label == Text::Display::FullScreen.Label);
-	CHECK(FSettingsPages::Row(ESettingsPage::Display, 1, Settings, false, Context).Label == Text::Display::Aspect.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 1, Settings, false, Context).Label == Text::Display::WindowMouse.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 2, Settings, false, Context).Label == Text::Display::Aspect.Label);
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, 1, Settings, bCustomPicked, Context));
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Context).Value == Text::On);
 	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.bFullScreen);
@@ -753,65 +940,69 @@ TEST_CASE("Fullscreen can be set and saved when the display reports no resolutio
 TEST_CASE("Every row's words are in the game's font and fit their places on the options screen", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Text = Testing::LoadMesResident(*Disc);
-	// In pixels: a row's label from its place, a gap, then its value ending at the list's inner edge; a help line in
-	// its strip's typing.
-	constexpr int32 LabelX = 0x28;
-	constexpr int32 ValueRight = 0x128;
-	constexpr int32 Gap = 8;
-	constexpr int32 HelpWidth = 0x3D * 4;
-	const auto Width = [&Text](std::string_view Words)
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		int32 Units = 0;
-		for (const char Character : Words)
+		// In pixels: a row's label from its place, a gap, then its value ending at the list's inner edge; a help line in
+		// its strip's typing.
+		constexpr int32 LabelX = 0x28;
+		constexpr int32 ValueRight = 0x128;
+		constexpr int32 Gap = 8;
+		constexpr int32 HelpWidth = 0x3D * 4;	FPlayerSettings Settings;
+		FPlayerSettings Original;
+		FSettingsPages::ApplyPreset(EFixesPreset::Original, Original.Fixes);
+		// Every page with everything given; the Sound page also with each set of voices and subtitles it words otherwise.
+		std::vector<std::pair<ESettingsPage, FSettingsContext>> Shown;
+		for (const ESettingsPage Page : Pages)
 		{
-			const std::optional<FMesCode> Code = MesCodeOfCharacter(Character);
-			CHECK(Code.has_value());
-			Units += Code ? Text.Font.WidthUnits(*Code) : 0;
+			Shown.push_back({Page, WideDisplay});
 		}
-		return Units * 4;
-	};
-	FPlayerSettings Settings;
-	FPlayerSettings Original;
-	FSettingsPages::ApplyPreset(EFixesPreset::Original, Original.Fixes);
-	// Every page with everything given; the Sound page also with each set of voices and subtitles it words otherwise.
-	std::vector<std::pair<ESettingsPage, FSettingsContext>> Shown;
-	for (const ESettingsPage Page : Pages)
-	{
-		Shown.push_back({Page, WideDisplay});
-	}
-	for (const FSoundSources Sources : {FSoundSources{}, FSoundSources{true, false, false, false}, FSoundSources{false, true, false, false},
-			 FSoundSources{true, false, true, false}})
-	{
-		Shown.push_back({ESettingsPage::Sound, {WideDisplay.Display, Sources}});
-		Shown.push_back({ESettingsPage::Sound, {WideDisplay.Display, Sources, true}});
-	}
-	for (const auto& [Page, Context] : Shown)
-	{
-		INFO(FSettingsPages::Title(Page));
-		CHECK(Width(FSettingsPages::Title(Page)) <= ValueRight - LabelX);
-		for (int32 Row = 0; Row < FSettingsPages::RowCount(Page, Context); ++Row)
+		const FGameLanguages AllLanguages{{EDiscLanguage::English, EDiscLanguage::Japanese, EDiscLanguage::French, EDiscLanguage::Italian, EDiscLanguage::Spanish,
+											  EDiscLanguage::Portuguese, EDiscLanguage::Other},
+			EDiscLanguage::English};
+		for (const FSoundSources& Sources : {FSoundSources{}, FSoundSources{true, false, false, false}, FSoundSources{false, true, false, false},
+				 FSoundSources{true, false, true, false}, FSoundSources{true, true, true, true, true, false, AllLanguages}, FSoundSources{false, false, false, false, false, true, AllLanguages}})
 		{
-			for (const FPlayerSettings* From : {&Settings, &Original})
+			// The Japanese release's rows write Japanese by its own name, with its own font.
+			if (Sources.bJapaneseRelease && !Font.Encoding().IsJapanese())
 			{
-				// Each of the row's choices: four steps reach every one.
-				FPlayerSettings Stepped = *From;
-				for (int32 Step = 0; Step < 5; ++Step)
+				continue;
+			}
+			Shown.push_back({ESettingsPage::Sound, {WideDisplay.Display, Sources}});
+			Shown.push_back({ESettingsPage::Sound, {WideDisplay.Display, Sources, true}});
+		}
+		for (const EUpdateState State : {EUpdateState::Unasked, EUpdateState::Asking, EUpdateState::Current, EUpdateState::Newer, EUpdateState::Failed})
+		{
+			FSettingsContext Context;
+			Context.Updates = FUpdateNews{State, State == EUpdateState::Newer ? "10.10.10" : ""};
+			Shown.push_back({ESettingsPage::Display, Context});
+		}
+		for (const auto& [Page, Context] : Shown)
+		{
+			INFO(FSettingsPages::Title(Page));
+			CHECK(Testing::WordsWidth(Font, FSettingsPages::Title(Page)) <= ValueRight - LabelX);
+			for (int32 Row = 0; Row < FSettingsPages::RowCount(Page, Context); ++Row)
+			{
+				for (const FPlayerSettings* From : {&Settings, &Original})
 				{
-					bool bCustomPicked = false;
-					if (Step > 0 && !FSettingsPages::Step(Page, Row, 1, Stepped, bCustomPicked, Context))
+					// Each of the row's choices: four steps reach every one.
+					FPlayerSettings Stepped = *From;
+					for (int32 Step = 0; Step < 5; ++Step)
 					{
-						break;
-					}
-					const FSettingsRow Words = FSettingsPages::Row(Page, Row, Stepped, bCustomPicked, Context);
-					INFO(std::string(Words.Label) + " = " + Words.Value);
-					CHECK(LabelX + Width(Words.Label) + Gap <= ValueRight - Width(Words.Value));
-					for (const std::string_view Line : Words.Help)
-					{
-						CHECK(Width(Line) <= HelpWidth);
+						bool bCustomPicked = false;
+						if (Step > 0 && !FSettingsPages::Step(Page, Row, 1, Stepped, bCustomPicked, Context))
+						{
+							break;
+						}
+						const FSettingsRow Words = FSettingsPages::Row(Page, Row, Stepped, bCustomPicked, Context);
+						INFO(std::string(Words.Label) + " = " + Words.Value);
+						CHECK(LabelX + Testing::WordsWidth(Font, Words.Label) + Gap <= ValueRight - Testing::WordsWidth(Font, Words.Value));
+						for (const std::string_view Line : Words.Help)
+						{
+							CHECK(Testing::WordsWidth(Font, Line) <= HelpWidth);
+						}
 					}
 				}
 			}
 		}
-	}
+	});
 }

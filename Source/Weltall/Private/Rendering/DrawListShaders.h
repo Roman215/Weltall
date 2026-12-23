@@ -3,7 +3,6 @@
 #include "GlobalShader.h"
 #include "RenderGraphResources.h"
 #include "ShaderParameterStruct.h"
-#include "ShaderPermutation.h"
 #include "TextureReplacementParameters.h"
 
 class FScreenDrawListVS final : public FGlobalShader
@@ -27,18 +26,20 @@ public:
 	DECLARE_GLOBAL_SHADER(FScreenDrawListPS);
 	SHADER_USE_PARAMETER_STRUCT(FScreenDrawListPS, FGlobalShader);
 
-	/** Textures fetched from VRAM through their pages and CLUTs, rather than from decoded layers. */
-	class FRawVram : SHADER_PERMUTATION_BOOL("RAW_VRAM");
-	using FPermutationDomain = TShaderPermutationDomain<FRawVram>;
 
 	BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
-		SHADER_PARAMETER_TEXTURE(Texture2DArray, Textures)
+
 		SHADER_PARAMETER_TEXTURE(Texture2D<uint>, Vram)
+		SHADER_PARAMETER_TEXTURE(Texture2D<uint>, GlyphMarks)
+		SHADER_PARAMETER_TEXTURE(Texture2D<float2>, GlyphSheet)
+		SHADER_PARAMETER_SAMPLER(SamplerState, GlyphSampler)
+		SHADER_PARAMETER(uint32, GlyphScale)
 		SHADER_PARAMETER_STRUCT_INCLUDE(FTextureReplacementParameters, Replacements)
 		SHADER_PARAMETER(FVector4f, ScreenRect)
 		SHADER_PARAMETER(FVector2f, ScreenSize)
 		SHADER_PARAMETER(uint32, DrawPass)
 		SHADER_PARAMETER(float, ColorScale)
 		SHADER_PARAMETER(float, OutputAlpha)
+		SHADER_PARAMETER(uint32, AddsColor)
 	END_SHADER_PARAMETER_STRUCT()
 };

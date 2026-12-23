@@ -2,8 +2,7 @@
 #include "Menu/MenuSettingsPages.h"
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
-#include "Support/GameText.h"
-#include "Text/MesGlyphs.h"
+#include "Support/MenuWords.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -15,8 +14,8 @@ using namespace Weltall;
 namespace
 {
 	/** The Sound page's voices and subtitles rows, under its Language heading. */
-	constexpr int32 VoicesRow = 10;
-	constexpr int32 SubtitlesRow = 11;
+	constexpr int32 VoicesRow = 11;
+	constexpr int32 SubtitlesRow = 12;
 }
 
 TEST_CASE("Asset status rows preserve the selected action through progress and cancellation", "[Menu][Assets]")
@@ -28,8 +27,8 @@ TEST_CASE("Asset status rows preserve the selected action through progress and c
 	CHECK(Rows[AssetRow::Capture].Label == "Capture textures");
 	CHECK(Rows[AssetRow::Textures].Label == "Export textures");
 	CHECK(Rows[AssetRow::Text].Label == "Export text");
-	CHECK(Rows[AssetRow::Dump].Label == "Dump disc assets");
-	CHECK(Rows[AssetRow::Music].Label == "Export music WAVs");
+	CHECK(Rows[AssetRow::Dump].Label == "Export disc files");
+	CHECK(Rows[AssetRow::Music].Label == "Export music");
 	CHECK(Rows[AssetRow::Status].Value == "Ready");
 	CHECK(Rows[AssetRow::Status].bReadOnly);
 	CHECK(AssetRowExport(AssetRow::Textures) == EAssetExportKind::Textures);
@@ -42,7 +41,7 @@ TEST_CASE("Asset status rows preserve the selected action through progress and c
 	CHECK(Rows[AssetRow::Status].Value == "70%");
 	CHECK(Rows[AssetRow::Music].bReadOnly);
 	CHECK(Rows[AssetRow::Textures].bReadOnly);
-	CHECK(AssetSettingsRows(Settings, {EAssetExportState::Cancelled})[AssetRow::Dump].Label == "Dump disc assets");
+	CHECK(AssetSettingsRows(Settings, {EAssetExportState::Cancelled})[AssetRow::Dump].Label == "Export disc files");
 	CHECK(AssetSettingsRows(Settings, {EAssetExportState::Failed})[AssetRow::Status].Value == "Failed");
 	Rows = AssetSettingsRows(Settings, {EAssetExportState::Running, EAssetExportKind::Music, 3, 78, 2});
 	CHECK(Rows[AssetRow::Dump].bReadOnly);
@@ -82,34 +81,25 @@ TEST_CASE("The Assets page shows or hides each kind of texture pack picture", "[
 TEST_CASE("Asset page words fit the game's font and menu strips", "[Menu][Assets][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Text = Testing::LoadMesResident(*Disc);
-	const auto Width = [&Text](std::string_view Words)
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		int32 Units = 0;
-		for (char Character : Words)
+		for (int32 State = 0; State <= static_cast<int32>(EAssetExportState::Unavailable); ++State)
 		{
-			const auto Code = MesCodeOfCharacter(Character);
-			REQUIRE(Code);
-			Units += Text.Font.WidthUnits(*Code);
+			for (const auto& Row : AssetSettingsRows({}, {static_cast<EAssetExportState>(State), EAssetExportKind::Music, 99, 100, 1}))
+			{
+				INFO(Row.Label);
+				CHECK(Testing::WordsWidth(Font, Row.Label) + 8 + Testing::WordsWidth(Font, Row.Value) <= 256);
+				for (const auto& Line : Row.Help) { CHECK(Testing::WordsWidth(Font, Line) <= 244); }
+			}
 		}
-		return Units * 4;
-	};
-	for (int32 State = 0; State <= static_cast<int32>(EAssetExportState::Unavailable); ++State)
-	{
-		for (const auto& Row : AssetSettingsRows({}, {static_cast<EAssetExportState>(State), EAssetExportKind::Music, 99, 100, 1}))
-		{
-			INFO(Row.Label);
-			CHECK(Width(Row.Label) + 8 + Width(Row.Value) <= 256);
-			for (const auto& Line : Row.Help) { CHECK(Width(Line) <= 244); }
-		}
-	}
-	// The Modding page's rows that open this page and the mod's, and the heading over them.
-	CHECK(Width(OptionsText::Modding::Assets.Label) + 8 <= 256);
-	CHECK(Width(OptionsText::Modding::Mods) <= 256);
-	for (const std::string_view Line : OptionsText::Modding::Assets.Help) { CHECK(Width(Line) <= 244); }
-	CHECK(Width(OptionsText::Modding::PerfectWorks.Label) + 8 + Width(OptionsText::Off) <= 256);
-	for (const std::string& Line : OptionsText::Fill(OptionsText::Modding::PerfectWorks.Help, {"0.11.10"})) { CHECK(Width(Line) <= 244); }
-	CHECK(Width(OptionsText::Modding::PerfectWorksUnversioned) <= 244);
+		// The Modding page's rows that open this page and the mod's, and the heading over them.
+		CHECK(Testing::WordsWidth(Font, OptionsText::Modding::Assets.Label) + 8 <= 256);
+		CHECK(Testing::WordsWidth(Font, OptionsText::Modding::Mods) <= 256);
+		for (const std::string& Line : OptionsText::Fill(OptionsText::Modding::Assets.Help)) { CHECK(Testing::WordsWidth(Font, Line) <= 244); }
+		CHECK(Testing::WordsWidth(Font, OptionsText::Modding::PerfectWorks.Label) + 8 + Testing::WordsWidth(Font, OptionsText::Off) <= 256);
+		for (const std::string& Line : OptionsText::Fill(OptionsText::Modding::PerfectWorks.Help, {"0.11.10"})) { CHECK(Testing::WordsWidth(Font, Line) <= 244); }
+		for (const std::string& Line : OptionsText::Fill(OptionsText::Modding::PerfectWorksUnversioned)) { CHECK(Testing::WordsWidth(Font, Line) <= 244); }
+	});
 }
 
 TEST_CASE("Voice language choices cycle independently of sound output and persist", "[Menu][Assets][Settings]")
@@ -162,6 +152,7 @@ TEST_CASE("The volumes and the subtitles' source persist, and a value out of ran
 		CHECK(Written.find(Key) != std::string::npos);
 	}
 	CHECK(ReadPlayerSettings("sound.subtitles_from = undub\n").MovieSubtitleSource == EMovieSubtitleSource::Undub);
+	CHECK(ReadPlayerSettings("sound.subtitles_from = this_disc\n").MovieSubtitleSource == EMovieSubtitleSource::ThisDisc);
 	const FPlayerSettings Invalid = ReadPlayerSettings("sound.music_volume = 101\nsound.subtitles_from = elsewhere\n");
 	CHECK(Invalid.Volumes.Music == FSoundVolumes::Full);
 	CHECK(Invalid.MovieSubtitleSource == EMovieSubtitleSource::Automatic);

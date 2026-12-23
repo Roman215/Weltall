@@ -102,9 +102,9 @@ namespace Weltall
 		{
 			// Its program draws a two-byte code's last byte as a glyph of the first page, a code below the first from
 			// the bytes before the glyphs.
-			const FMesFont::FGlyphRows Rows = Font.VariableWidthRows(Code.Code);
+			const FMesFont::FGlyphRows Rows = Font.VariableWidthRows(Code);
 			const std::array<FShadowHalf, 2> Cell = ShadowCell(Rows, Plane);
-			const int32 Width = Font.VariableDrawWidth(Code.Code);
+			const int32 Width = Font.VariableDrawWidth(Code);
 			const std::size_t Word = static_cast<std::size_t>(X >> 3) * 2;
 			BlitShadowHalf(Units, Pitch, Word, X & 7, StepBudget >= 9 ? 8 : std::min(Width, 8), Cell[0], Plane);
 			if (Width >= 9)
@@ -114,8 +114,49 @@ namespace Weltall
 		}
 	}
 
-	void DrawMesGlyph(const FMesFont* Font, FMesCode Code, std::span<uint16> Units, int32 Pitch, int32 X, int32 Plane, uint8 StepBudget)
+	FMesImage MesImageOf(const FMesFont* Font, std::span<uint16> Units, int32 Pitch, FVramGlyphs& Glyphs)
 	{
+		if (Font == nullptr || Font->FineGlyphs() == nullptr)
+		{
+			Glyphs = {};
+			return {Units, Pitch, {}};
+		}
+		Glyphs.Font = Font->FineGlyphs();
+		if (Glyphs.Marks.size() != Units.size())
+		{
+			Glyphs.Marks.assign(Units.size(), 0);
+		}
+		return {Units, Pitch, Glyphs.Marks};
+	}
+
+	FMesImage MesImageOf(const FMesFont* Font, FVramImage& Image)
+	{
+		return MesImageOf(Font, Image.Units, Image.Rect.Width, Image.Glyphs);
+	}
+
+	void MarkMesGlyph(const FMesFont& Font, FMesCode Code, const FMesImage& Image, int32 X, int32 Plane, int32 Top, uint16 Style)
+	{
+		if (Image.Marks.empty())
+		{
+			return;
+		}
+		const int32 Cell = Font.FineCell(Code);
+		const int32 Shift = 16 * Plane;
+		for (int32 Row = 0; Row < FMesFont::CellHeight; ++Row)
+		{
+			for (int32 Unit = 0; Unit < GlyphUnits && X + Unit < Image.Pitch; ++Unit)
+			{
+				uint32& Mark = Image.Marks[static_cast<std::size_t>((Top + Row) * Image.Pitch + X + Unit)];
+				const uint32 Own = Cell >= 0 ? static_cast<uint32>(GlyphMark::Of(Cell, Unit, Row) | Style) : 0;
+				Mark = (Mark & ~(0xFFFFu << Shift)) | Own << Shift;
+			}
+		}
+	}
+
+	void DrawMesGlyph(const FMesFont* Font, FMesCode Code, const FMesImage& Image, int32 X, int32 Plane, uint8 StepBudget)
+	{
+		const std::span<uint16> Units = Image.Units;
+		const int32 Pitch = Image.Pitch;
 		if (Font != nullptr && Font->IsVariableWidth())
 		{
 			DrawVariableWidthGlyph(*Font, Code, Units, Pitch, X, Plane, StepBudget);
@@ -136,14 +177,19 @@ namespace Weltall
 				Unit = static_cast<uint16>(Unit | Value << (Pixel % UnitPixels * 4 + Plane * 2));
 			}
 		}
+		if (Font != nullptr)
+		{
+			MarkMesGlyph(*Font, Code, Image, X, Plane);
+		}
 	}
 
 	int32 RenderMesString(FMesContext& Context, FMesWindow& Typing, std::span<const uint8> String, FVramImage& Image, int32 Plane)
 	{
 		const FMesWindow::FLine& Line = Typing.TypeLine(Context, String, LineGlyphs);
+		const FMesImage Typed = MesImageOf(Context.Font, Image);
 		for (const FMesPlacedGlyph& Glyph : Line.Glyphs)
 		{
-			DrawMesGlyph(Context.Font, Glyph.Code, Image.Units, Image.Rect.Width, Glyph.XUnits, Plane, Glyph.StepBudget);
+			DrawMesGlyph(Context.Font, Glyph.Code, Typed, Glyph.XUnits, Plane, Glyph.StepBudget);
 		}
 		return Line.WidthUnits * (Context.Font != nullptr ? Context.Font->UnitPixels() : UnitPixels);
 	}

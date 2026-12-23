@@ -1,5 +1,6 @@
 #include "Game/SaveStore.h"
 
+#include "Foundation/PathText.h"
 #include "Foundation/WholeFiles.h"
 
 #include <cstdio>
@@ -24,6 +25,11 @@ namespace Weltall
 		}
 	}
 
+	std::filesystem::path EditionFolder(const std::filesystem::path& Folder, EDiscEdition Edition)
+	{
+		return Edition == EDiscEdition::Japanese ? Folder / "Japan" : Folder;
+	}
+
 	FSaveStore::FSaveStore(std::filesystem::path InRoot) : Root(std::move(InRoot))
 	{
 	}
@@ -42,7 +48,7 @@ namespace Weltall
 		TResult<FOriginalSave> Save = FOriginalSave::FromData(**Bytes);
 		if (!Save)
 		{
-			return MakeError("the save " + SlotFile(Slot).string() + " is damaged: " + Save.Error().Message);
+			return MakeError("the save " + PathText(SlotFile(Slot)) + " is damaged: " + Save.Error().Message);
 		}
 		return std::optional<FOriginalSave>(std::move(*Save));
 	}
@@ -91,7 +97,7 @@ namespace Weltall
 		std::filesystem::remove(SlotFile(Slot), Error);
 		if (Error)
 		{
-			return MakeError("the save " + SlotFile(Slot).string() + " cannot be removed: " + Error.message());
+			return MakeError("the save " + PathText(SlotFile(Slot)) + " cannot be removed: " + Error.message());
 		}
 		return std::nullopt;
 	}

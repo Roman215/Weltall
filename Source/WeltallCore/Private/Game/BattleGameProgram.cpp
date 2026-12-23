@@ -108,6 +108,7 @@ namespace Weltall
 		Request.Balance = Session.Balance();
 		Request.NewGameWeltallMultipliers = Session.BattleFiles().NewGameWeltallMultipliers;
 		Request.AutoAdvance = Session.Settings().AutoAdvance;
+		Request.MessageBoxes = Session.Settings().BattleMessageBoxes;
 
 		std::unique_ptr<FBattleGameProgram> Program(new FBattleGameProgram(Session));
 		FGameSoundSession& Sound = Session.Sound();

@@ -54,7 +54,7 @@ namespace Weltall
 		FMenuControlsPage(const FMenuControlsPage&) = delete;
 		FMenuControlsPage& operator=(const FMenuControlsPage&) = delete;
 
-		static std::string_view Title() { return "Controls"; }
+		WELTALLCORE_API static std::string_view Title();
 		WELTALLCORE_API std::vector<FSettingsRow> Rows(const FControlBindings& Bindings) const;
 
 		/** The device whose keys the rows show. */
@@ -83,8 +83,8 @@ namespace Weltall
 	private:
 		/** The icons a key of a device is drawn with. */
 		EButtonIconSet IconSet(EInputFamily Family, const FControlBindings& Bindings) const;
-		/** "key" or "button", as the device shown calls them. */
-		std::string_view KeyNoun() const;
+		/** Which of the words that differ between the keyboard and a controller say it for the device shown. */
+		std::size_t DeviceWords() const { return Shown == EInputFamily::KeyboardAndMouse ? 0 : 1; }
 		std::array<std::string, 3> Help(int32 Row) const;
 		void Tell(int32 Row, std::string Line);
 		/** The layout's row stepped: the bindings take the next layout, and the row tells when the player's own buttons stay. */

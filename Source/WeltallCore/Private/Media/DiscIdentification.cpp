@@ -28,9 +28,9 @@ namespace Weltall
 				"SLUS_006.64", "1e21636bc067bd3873b78be3d72978c8038daca0"},
 			FKnownDisc{{EDiscRelease::UndubDisc2, 2, "Xenogears (USA undub) Disc 2"},
 				"SLUS_006.69", "2d9a51f9d6fc6855118fc217002edaef30dadec6"},
-			FKnownDisc{{EDiscRelease::JapanDisc1, 1, "Xenogears (Japan) Disc 1"},
+			FKnownDisc{{EDiscRelease::JapanDisc1, 1, "Xenogears (Japan) Disc 1", false, true},
 				"SLPS_011.60", "3f9633f80213427f55894cda9fc8c3346ecf31b4"},
-			FKnownDisc{{EDiscRelease::JapanDisc2, 2, "Xenogears (Japan) Disc 2"},
+			FKnownDisc{{EDiscRelease::JapanDisc2, 2, "Xenogears (Japan) Disc 2", false, true},
 				"SLPS_011.61", "15dae4421e0db5d864b5cada59dfcc786f323c9b"},
 			// The French translation, built on the undub's patch: with the English voices, and with the Japanese.
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (French translation) Disc 1", true},
@@ -44,19 +44,19 @@ namespace Weltall
 		};
 
 		/**
-		 * The releases a patch of the game's data may rewrite: the SHA-1 of the executable with the parts such a patch
-		 * changes zeroed (CodeSha1), the rest being its code.
+		 * The releases a patch may rewrite: the SHA-1 of the executable with the parts such a patch changes zeroed
+		 * (CodeSha1), the rest being its code.
 		 */
 		constexpr std::array PatchableDiscs = {
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (USA, patched) Disc 1", true, false, true},
-				"SLUS_006.64", "433428236a2ff61fe404ffd93cc04e275b0df673"},
+				"SLUS_006.64", "d41f41c27cbf81fd765047114d389bde3738cb61"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (USA, patched) Disc 2", true, false, true},
-				"SLUS_006.69", "8abdb9f6c3f4ff167cfd82957dd27350cdbd13fd"},
-			// The Italian translation's Japanese commands: the USA's code but for the face buttons' swap.
+				"SLUS_006.69", "d4c24da3bfbd98ed9686b8337ff5374f99b7212a"},
+			// With the Japanese commands (the Italian translation's, and other patches'): the USA's code but for the face buttons' swap.
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (USA, patched, Japanese commands) Disc 1", true, true, true},
-				"SLUS_006.64", "ef4d489877b05f1405cb8e7abc097bc0763aaf3b"},
+				"SLUS_006.64", "570915f4815cd635715123bdb9f885e70bce6bb8"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (USA, patched, Japanese commands) Disc 2", true, true, true},
-				"SLUS_006.69", "52d15f103d870878df721e877858c302826b4228"},
+				"SLUS_006.69", "e7b35cd5a410bbfc1e7d2e7473e6ce21cfce55a1"},
 		};
 
 		/**
@@ -66,6 +66,17 @@ namespace Weltall
 		constexpr uint32 FileIndexAddress = 0x80010004;
 		constexpr uint32 FileIndexEnd = 0x80018004;
 		constexpr uint32 BootPictureAddress = 0x8004EABC;
+
+		/**
+		 * The code patches write that Weltall does not run, its own doing the same: the undub's two calls of its movie
+		 * subtitles (their code lies in the file index's spare slots), and the speed the kernel types a message at.
+		 */
+		struct FCodeSpan
+		{
+			uint32 From = 0;
+			uint32 End = 0;
+		};
+		constexpr std::array PatchedCode = {FCodeSpan{0x800289DC, 0x800289E4}, FCodeSpan{0x80046208, 0x8004620C}, FCodeSpan{0x80034964, 0x80034968}};
 
 		/** The executable with those parts zeroed, hashed: empty where it is not a program of the game's shape. */
 		std::string CodeSha1(std::span<const uint8> Executable)
@@ -82,6 +93,10 @@ namespace Weltall
 				std::fill(Code.begin() + FPsxExecutable::HeaderSize + (From - Load), Code.begin() + FPsxExecutable::HeaderSize + (To - Load), uint8{0});
 			};
 			Clear(FileIndexAddress, FileIndexEnd);
+			for (const FCodeSpan& Span : PatchedCode)
+			{
+				Clear(Span.From, Span.End);
+			}
 			Clear(BootPictureAddress, Load + static_cast<uint32>(Parsed->Body().size()));
 			return FSha1::ToHex(FSha1::Hash(Code));
 		}
@@ -106,15 +121,38 @@ namespace Weltall
 		return Release == EDiscRelease::UsaDisc2 || Release == EDiscRelease::UndubDisc2 || Release == EDiscRelease::JapanDisc2 ? 2 : 1;
 	}
 
-	bool IsPlayableRelease(EDiscRelease Release)
-	{
-		return Release == EDiscRelease::UsaDisc1 || Release == EDiscRelease::UsaDisc2 ||
-			Release == EDiscRelease::UndubDisc1 || Release == EDiscRelease::UndubDisc2;
-	}
-
 	EDiscRelease GameplayRelease(EDiscRelease Release)
 	{
-		return IsPlayableRelease(Release) ? (DiscNumberOfRelease(Release) == 2 ? EDiscRelease::UsaDisc2 : EDiscRelease::UsaDisc1) : Release;
+		return DiscNumberOfRelease(Release) == 2 ? EDiscRelease::UsaDisc2 : EDiscRelease::UsaDisc1;
+	}
+
+	bool IsJapaneseRelease(EDiscRelease Release)
+	{
+		return Release == EDiscRelease::JapanDisc1 || Release == EDiscRelease::JapanDisc2;
+	}
+
+	bool HasJapaneseVoices(EDiscRelease Release)
+	{
+		return Release == EDiscRelease::UndubDisc1 || Release == EDiscRelease::UndubDisc2 || IsJapaneseRelease(Release);
+	}
+
+	std::array<EDiscRelease, 2> ReleasesOfDisc(EDiscRelease Release, uint8 Number)
+	{
+		if (IsJapaneseRelease(Release))
+		{
+			const EDiscRelease Japanese = Number == 2 ? EDiscRelease::JapanDisc2 : EDiscRelease::JapanDisc1;
+			return {Japanese, Japanese};
+		}
+		const EDiscRelease Usa = Number == 2 ? EDiscRelease::UsaDisc2 : EDiscRelease::UsaDisc1;
+		const EDiscRelease Undub = Number == 2 ? EDiscRelease::UndubDisc2 : EDiscRelease::UndubDisc1;
+		return HasJapaneseVoices(Release) ? std::array{Undub, Usa} : std::array{Usa, Undub};
+	}
+
+	std::span<const EDiscRelease> VoiceReleases(EDiscRelease Release)
+	{
+		static constexpr std::array English{EDiscRelease::UsaDisc1, EDiscRelease::UsaDisc2, EDiscRelease::UndubDisc1, EDiscRelease::UndubDisc2};
+		static constexpr std::array Japanese{EDiscRelease::JapanDisc1, EDiscRelease::JapanDisc2};
+		return IsJapaneseRelease(Release) ? std::span<const EDiscRelease>(Japanese) : std::span<const EDiscRelease>(English);
 	}
 
 	TResult<FDiscIdentity> IdentifyDisc(const FIso9660& Disc)

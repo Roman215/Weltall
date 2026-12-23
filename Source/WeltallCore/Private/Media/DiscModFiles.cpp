@@ -2,6 +2,7 @@
 
 #include "Foundation/FileByteSource.h"
 #include "Foundation/LittleEndian.h"
+#include "Foundation/PathText.h"
 #include "Media/CdImage.h"
 #include "Media/GameFileIndex.h"
 
@@ -28,12 +29,12 @@ namespace Weltall
 			const uint64 Length = Size != 0 ? Size : Whole - std::min(Offset, Whole);
 			if (Length == 0 || Length > LargestFile || Offset > Whole || Length > Whole - Offset)
 			{
-				return MakeError("a mod's file has an invalid size: " + Path.string());
+				return MakeError("a mod's file has an invalid size: " + PathText(Path));
 			}
 			std::vector<uint8> Bytes(static_cast<std::size_t>(Length));
 			if (!(*File)->Read(Offset, Bytes))
 			{
-				return MakeError("cannot read a mod's file: " + Path.string());
+				return MakeError("cannot read a mod's file: " + PathText(Path));
 			}
 			return Bytes;
 		}
@@ -49,13 +50,13 @@ namespace Weltall
 		{
 			if (Map.size() < ScriptsEndAt + 4)
 			{
-				return MakeError("a mod's map is too short for its sections: " + Path.string());
+				return MakeError("a mod's map is too short for its sections: " + PathText(Path));
 			}
 			const uint32 Start = LittleEndian::ReadU32(Map, ScriptsAt);
 			const uint32 End = LittleEndian::ReadU32(Map, ScriptsEndAt);
 			if (Start > End || End > Map.size())
 			{
-				return MakeError("a mod's map has no place for its scripts: " + Path.string());
+				return MakeError("a mod's map has no place for its scripts: " + PathText(Path));
 			}
 			const std::size_t Kept = std::min<std::size_t>(Scripts.size(), End - Start);
 			std::copy_n(Scripts.begin(), Kept, Map.begin() + Start);

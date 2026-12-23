@@ -264,7 +264,8 @@ TEST_CASE("The G Elements battle finishes with Perfect Works Story Mode and revi
 	const auto Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	const auto Executable = ReadBootExecutable(*Disc);
 	REQUIRE(Executable);

@@ -43,16 +43,12 @@ namespace Weltall
 		/** The fog levels: a palette row per 80h of the depth cue, the last for 1000h. */
 		constexpr int32 FogLevelShift = 7;
 		constexpr int32 DepthCueMost = 0xFFF;
-		constexpr int32 FogLevels = 32;
 
 		/** A vertex word's fields. */
 		constexpr uint32 WaterBit = 0x1000;
 		constexpr uint32 DiagonalBit = 0x8000;
 		constexpr uint32 PaletteBankBit = 0x800;
 
-		/** What the terrain's load computes: the fog palettes' CLUTs (a row each from y 1B0h) and the seven 8-bit texture pages. */
-		constexpr int32 FirstFogRow = 0x1B0;
-		constexpr std::array<uint16, 8> TerrainPages{0x88, 0x8A, 0x8C, 0x8E, 0x96, 0x98, 0x9A, 0x88};
 
 		/** The sky's colours, as the program's start sets its quads (the backdrop's pale bottom to the deep blue above). */
 		constexpr FDrawColor SkyPale{224, 245, 255};
@@ -225,20 +221,20 @@ namespace Weltall
 						{
 							continue;
 						}
-						AddTriangle(Word, A, First, FirstTexels, Vertices);
+						AddTriangle(Word, A, First, FirstTexels, Vertices, Block, Quadrant);
 						const std::array<FGteProjection, 3> B{Project(Second[0]), Project(Second[1]), Project(Second[2])};
 						if (Culling == EWorldMapCulling::Original && ((B[0].Flag | B[1].Flag | B[2].Flag) & GteFlag::Error) != 0)
 						{
 							continue;
 						}
-						AddTriangle(Word, B, Second, SecondTexels, Vertices);
+						AddTriangle(Word, B, Second, SecondTexels, Vertices, Block, Quadrant);
 					}
 				}
 			}
 
 		private:
 			void AddTriangle(uint32 Word, const std::array<FGteProjection, 3>& Corners, const std::array<int32, 3>& Indices, const std::array<uint16, 3>& Texels,
-				const std::array<FGteVector, VerticesAcross * VerticesAcross>& Vertices)
+				const std::array<FGteVector, VerticesAcross * VerticesAcross>& Vertices, int32 Block, int32 Quadrant)
 			{
 				if (Culling == EWorldMapCulling::Original)
 				{
@@ -269,14 +265,17 @@ namespace Weltall
 				}
 				// The fog's level from the depth cue the GTE left for the last corner.
 				const int32 DepthCue = static_cast<uint16>(Corners[2].DepthCue) < 0x1000 ? static_cast<uint16>(Corners[2].DepthCue) : DepthCueMost;
-				const int32 Level = (DepthCue >> FogLevelShift) + ((Word & PaletteBankBit) != 0 ? FogLevels : 0);
+				const int32 Level = DepthCue >> FogLevelShift;
+				const int32 Row = WorldMapFogRow + Level + ((Word & PaletteBankBit) != 0 ? WorldMapFogLevels : 0);
 				FWorldMapPolygon& Polygon = Builder.Add(static_cast<uint16>(WorldMapSortDepth(Farthest, State) >> BucketShift));
 				Polygon.Layer = EWorldMapLayer::Terrain;
 				Polygon.bOneSided = Culling != EWorldMapCulling::Original;
 				Polygon.CornerCount = 3;
 				Polygon.bTextured = true;
-				Polygon.TexturePage = TerrainPages[Word >> 8 & 7];
-				Polygon.Clut = static_cast<uint16>((FirstFogRow + Level) << 6);
+				Polygon.TexturePage = WorldMapTerrainPages[WorldMapTerrainPageOf(Word)];
+				Polygon.Clut = static_cast<uint16>(Row << 6);
+				Polygon.GroundBlock = static_cast<uint16>(Block);
+				Polygon.FogLevel = static_cast<uint8>(Level);
 				uint8 LowU = 0xFF;
 				uint8 LowV = 0xFF;
 				uint8 HighU = 0;
@@ -284,6 +283,8 @@ namespace Weltall
 				for (std::size_t Corner = 0; Corner < 3; ++Corner)
 				{
 					Polygon.View[Corner] = ViewPoint(Gte.Transform, Vertices[static_cast<std::size_t>(Indices[Corner])]);
+					Polygon.GroundPlaces[Corner] = {static_cast<uint8>(Indices[Corner] % VerticesAcross + ((Quadrant & 1) != 0 ? CellsAcross : 0)),
+						static_cast<uint8>(Indices[Corner] / VerticesAcross + ((Quadrant & 2) != 0 ? CellsAcross : 0))};
 					Polygon.ScreenX[Corner] = Corners[Corner].ScreenX;
 					Polygon.ScreenY[Corner] = Corners[Corner].ScreenY;
 					Polygon.Colors[Corner] = FDrawColor{};
@@ -353,6 +354,7 @@ namespace Weltall
 		Frame = &InFrame;
 		Linked.clear();
 		Anchors.clear();
+		SpriteParts.clear();
 	}
 
 	void FWorldMapFrameBuilder::Anchor(EWorldMapAnchorKind Kind, uint32 Id, const FGteMatrix& Matrix, const std::array<float, 3>& Fraction)
@@ -387,6 +389,18 @@ namespace Weltall
 		return Polygon;
 	}
 
+	FWorldMapPolygon& FWorldMapFrameBuilder::AddSpritePart(const FSpriteQuad& Part)
+	{
+		FWorldMapPolygon& Polygon = Add(static_cast<uint16>(Part.OtIndex));
+		Polygon.Layer = EWorldMapLayer::Sprite;
+		if (SpriteParts.size() < FWorldMapPolygon::NoSpritePart)
+		{
+			Polygon.SpritePart = static_cast<uint16>(SpriteParts.size());
+			SpriteParts.push_back(Part);
+		}
+		return Polygon;
+	}
+
 	void FWorldMapFrameBuilder::Finish()
 	{
 		// A counting sort by entry, the far end first; each new polygon is linked at its entry's head, so within one the last is drawn first.
@@ -411,6 +425,7 @@ namespace Weltall
 			Frame->Polygons[Starts[static_cast<std::size_t>(Highest - Polygon.Bucket)]++] = Polygon;
 		}
 		Frame->Anchors.assign(Anchors.begin(), Anchors.end());
+		Frame->SpriteParts.assign(SpriteParts.begin(), SpriteParts.end());
 	}
 
 	int32 WorldMapReach(EWorldMapCulling Culling)
@@ -634,8 +649,7 @@ namespace Weltall
 			{
 				Screen[Corner] = Gte.Rtps(Quad.Corners[Corner]);
 			}
-			FWorldMapPolygon& Polygon = Builder.Add(static_cast<uint16>(Quad.OtIndex));
-			Polygon.Layer = EWorldMapLayer::Sprite;
+			FWorldMapPolygon& Polygon = Builder.AddSpritePart(Quad);
 			Polygon.CornerCount = 4;
 			Polygon.bTextured = true;
 			Polygon.bRaw = (Quad.ColorCode & RawCode) != 0;

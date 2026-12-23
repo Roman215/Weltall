@@ -53,6 +53,12 @@ namespace Weltall
 		int32 SlotLabelCount(int32 Page) { return Page == 0 ? 2 : 4; }
 	}
 
+	int32 FMenuMain::EquipInventory(int32 Which, int32 Page, bool bGear)
+	{
+		const bool bAccessory = Page == 0 && Which != 0;
+		return bGear ? (bAccessory ? 4 : 3) : (bAccessory ? 2 : 1);
+	}
+
 	int32 FMenuMain::BuildEquipList(int32 Slot, int32 Top, int32 Which, int32 Page, bool bGear)
 	{
 		FGameState& Game = *Services.Game;
@@ -104,7 +110,7 @@ namespace Weltall
 
 		// An accessory's list starts with an empty entry: taking it off.
 		std::size_t Listed = Kind == AccessoryKind ? 1 : 0;
-		const int32 List = bGear ? (Kind == AccessoryKind ? 4 : 3) : (Kind == AccessoryKind ? 2 : 1);
+		const int32 List = EquipInventory(Which, Page, bGear);
 		const std::span<const uint8> Items = Game.InventoryItems(List);
 		const std::span<const uint8> Counts = Game.InventoryCounts(List);
 		for (std::size_t At = 0; At < Slots && At < Items.size(); ++At)
@@ -160,7 +166,7 @@ namespace Weltall
 		}
 
 		// The rows shown: a name and a count each, typed a pair of planes at a time.
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Row = 0; Row < ListRows; ++Row)
 		{
 			const std::size_t At = static_cast<std::size_t>(Row);
@@ -247,7 +253,7 @@ namespace Weltall
 			EquipList.bDescriptionShown = false;
 			return;
 		}
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Line = 0; Line < DescriptionLines; ++Line)
 		{
 			FMenuLabel& Label = EquipList.Description[static_cast<std::size_t>(Line)];

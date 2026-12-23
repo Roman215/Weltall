@@ -1,7 +1,7 @@
 # Writing an expansion
 
-This guide takes you from the example scenes to a Disc 2 expansion of your own, ready to share. The other story
-guides explain each kind of document in detail; this one puts them in order.
+This guide takes you from the example scenes to a Disc 2 expansion of your own that you can share. The other story
+guides explain each kind of document in detail.
 
 ## Start from a copy of the examples
 
@@ -53,15 +53,15 @@ Choose the part of Disc 2 you want to make playable, then read the scripts aroun
 
 - **Export Disc 2** on the Modding page writes every map of the second disc to `Mods/Disc 2 (export)/disc2`: its
   messages, then its scripts, each instruction's offset in a comment at the end of its line (`; 0614`, which a patch
-  writes as `@0x0614`). Read the maps there, but don't share them: they hold the game's own scripts and words. Until
-  you edit it, the export changes nothing.
+  writes as `@0x0614`). Read the maps there, but don't share them: they contain the game's own scripts and text.
+  Until you edit it, the export changes nothing.
 - `WeltallMapText`, built with the core tests, prints any map of either disc in the same form
   ([Inspecting existing maps](README.md#inspecting-existing-maps)).
 
 The story's progress is event variable 0, `var[000]`, and a scene's script usually compares it
 (`If var[000] == #252`) to decide whether to run. Find the value at the point you branch from, then choose the value
-your stretch plays at: one that no map of the original sets (search the export for `SetVar var[000]`), between the
-value at your branch and the next one the original sets. Every other map then treats your stretch as that point of the
+your sequence plays at: one that no map of the original sets (search the export for `SetVar var[000]`), between the
+value at your branch and the next one the original sets. Every other map then treats your sequence as that point of the
 story, and your own patches can still tell the two apart. The examples' 253 is such a value: the original sets 252
 for the Mass Driver's narration, and never 253.
 
@@ -83,17 +83,17 @@ from the original's, sending the player into your first map ([Changing a map](ch
 
 ## Rejoin the original story
 
-At the end of your stretch, leave the game as the original would have it at that point: the story value, the flags
+At the end of your sequence, leave the game as the original would have it at that point: the story value, the flags
 the original's scenes there would have set, and the party. Then make the same map change or start the same scene the
 original does. Read the original's scripts where you rejoin and do what they do, in the same order. The examples'
 control room sets the flag the narration on map 617 sets, puts the story back to 252 and starts the same launch scene
-([A stretch of story](a-stretch-of-story.md)).
+([A playable sequence](a-stretch-of-story.md)).
 
 ## Saves and titles
 
-A save made in your stretch is also a save of the original game, which knows nothing of your story value or your
-maps. Give every value your stretch sets a row in `way-back.txt`, naming the original's point that matches what the
-player has seen there, usually the narration that tells your stretch in the original:
+A save made in your sequence is also a save of the original game, which knows nothing of your story value or your
+maps. Give every value your sequence sets a row in `way-back.txt`, naming the original's point that matches what the
+player has seen there, usually the narration that tells your sequence in the original:
 
 ```
 way back
@@ -104,12 +104,12 @@ Loaded without your expansion, in Weltall or the original game on a PlayStation,
 Loaded with it, the save goes on where it was made. A save made at a value without a row is written as it stands, at
 your own map and value, which the original game can't load.
 
-`subtitles.txt` gives your stretches titles within the original chapters ([Subtitles](subtitles.md)).
+`subtitles.txt` gives your sequences titles within the original chapters ([Subtitles](subtitles.md)).
 
 ## Try it
 
-Restart, choose your expansion on the Expansion row, load the save from the end of Disc 1 and answer Extended, whose
-help names your expansion. Problems found as the game starts show on the Modding page:
+Restart, choose your expansion on the Expansion row, load the save from the end of Disc 1 and choose Extended, which
+shows your expansion's name. If something is wrong, the Modding page says so:
 
 - **Can't play**: a document can't be read. The log names the document, the line and the problem.
 - **Other disc**: a document doesn't match your game data, such as a patch whose `expect` check fails.
@@ -126,6 +126,6 @@ story value ([Checking your work](README.md#checking-your-work)).
 
 Your expansion's folder is what you share: players put it in their `Mods` folder and choose it on the Expansion row.
 Share only your own work. If you started from Export Disc 2 and edited its maps, use **Make shareable** first
-([the modding guide](../Modding.md#making-an-expansion-shareable)): its copy keeps only your changes, the game's own
-lines named rather than copied. The copy starts with the same `name` line as your expansion, so change one of them to
+([the modding guide](../Modding.md#making-an-expansion-shareable)): its copy keeps only your changes and
+refers to the game's own lines instead of copying them. The copy starts with the same `name` line as your expansion, so change one of them to
 tell the two apart on the Expansion row.

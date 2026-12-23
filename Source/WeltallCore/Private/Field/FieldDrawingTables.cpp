@@ -2,7 +2,7 @@
 
 #include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
-#include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 #include "Media/PsxExecutable.h"
 
 #include <algorithm>
@@ -17,7 +17,6 @@ namespace Weltall
 		struct FDrawingTablesLayout
 		{
 			EDiscRelease Release;
-			int32 ProgramFile;
 			std::size_t SystemImages;
 			std::size_t FramePieces;
 			std::size_t ChoiceCursor;
@@ -42,7 +41,6 @@ namespace Weltall
 			uint32 PauseImage;
 		};
 
-		constexpr int32 ProgramDirectory = 1;
 		/** Two faces' files for each portrait number a script can give. */
 		constexpr std::size_t PortraitFileBytes = 2 * 0x100;
 		/** A particle's picture: half its width and height and its centre (in steps of 16 view units), then its corners' texels. */
@@ -59,9 +57,9 @@ namespace Weltall
 		constexpr int32 ShadowRows = 0xC0;
 		constexpr FFieldCompassLayout::FTexture ShadowTexture{0, 640, 256, 256, 242};
 		constexpr std::array<FDrawingTablesLayout, 2> Layouts{{
-			{EDiscRelease::UsaDisc1, 14, 0x3E154, 0x3E3AC, 0x3E3EC, 0x3E414, 0x3E444, 0x3E464, 0x3E6F0, 0x3EFF4, 0x3F78C, 0x80050190, 0x3E134, 0x3E144, 0x3E1F0,
+			{EDiscRelease::UsaDisc1, 0x3E154, 0x3E3AC, 0x3E3EC, 0x3E414, 0x3E444, 0x3E464, 0x3E6F0, 0x3EFF4, 0x3F78C, 0x80050190, 0x3E134, 0x3E144, 0x3E1F0,
 				0x3E238, 0x3E280, 0x3E2C8, 0x3E310, 0x3E340, 0x3E380, 0x8004FBD8},
-			{EDiscRelease::UsaDisc2, 14, 0x3E154, 0x3E3AC, 0x3E3EC, 0x3E414, 0x3E444, 0x3E464, 0x3E6F0, 0x3EFF4, 0x3F78C, 0x80050190, 0x3E134, 0x3E144, 0x3E1F0,
+			{EDiscRelease::UsaDisc2, 0x3E154, 0x3E3AC, 0x3E3EC, 0x3E414, 0x3E444, 0x3E464, 0x3E6F0, 0x3EFF4, 0x3F78C, 0x80050190, 0x3E134, 0x3E144, 0x3E1F0,
 				0x3E238, 0x3E280, 0x3E2C8, 0x3E310, 0x3E340, 0x3E380, 0x8004FBD8},
 		}};
 
@@ -194,17 +192,7 @@ namespace Weltall
 		{
 			return MakeError("no field drawing tables are known for this release");
 		}
-		const FIndexRecord* Record = Index.Find(ProgramDirectory, Layout->ProgramFile);
-		if (Record == nullptr)
-		{
-			return MakeError("the disc lacks the Field program");
-		}
-		const TResult<std::vector<uint8>> Sectors = ReadFileSectors(Image, *Record);
-		if (!Sectors)
-		{
-			return Sectors.Error();
-		}
-		const TResult<std::vector<uint8>> Unpacked = UnpackLzss(*Sectors);
+		const TResult<std::vector<uint8>> Unpacked = ReadProgramFile(Image, Index, EProgramFile::Field);
 		if (!Unpacked)
 		{
 			return Unpacked.Error();

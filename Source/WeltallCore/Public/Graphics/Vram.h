@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Foundation/Types.h"
+#include "Graphics/VramGlyphs.h"
 #include "Graphics/VramRect.h"
 #include "Graphics/VramUploads.h"
 
@@ -48,6 +49,17 @@ namespace Weltall
 		std::optional<FVramPictureForm> Picture{};
 		/** What it holds; Other takes the kind the VRAM uploads under (FVram::FKindScope). */
 		EVramUploadKind Kind = EVramUploadKind::Other;
+		/** The glyphs of a finer font typed into it: VRAM keeps their marks with the units until something is uploaded over them. */
+		FVramGlyphs Glyphs{};
+
+		/** Count units of nothing, no glyph typed. */
+		void Blank(std::size_t Count)
+		{
+			Units.assign(Count, 0);
+			Glyphs.Marks.clear();
+		}
+		/** The units it has, emptied. */
+		void Blank() { Blank(Units.size()); }
 	};
 
 	/** Which edges of a separate texture (FVramImage::bSeparateTexture) a unit of VRAM lies on. */
@@ -181,6 +193,11 @@ namespace Weltall
 		/** Every unit's VramEdge flags, as AllUnits lays them out. */
 		std::span<const uint8> AllEdges() const { return Edges; }
 
+		/** The console's rows' glyph marks (FVramGlyphs::Marks), as ConsoleUnits lays the units out; none while no text of a finer font was uploaded. */
+		std::span<const uint32> GlyphMarks() const { return Glyphs.Marks; }
+		/** The font the marks are of, the last uploaded with any. */
+		const std::shared_ptr<const FFineGlyphs>& GlyphFont() const { return Glyphs.Font; }
+
 		/** From now on, keeps the rectangle of every upload for TakeWrites. */
 		void TrackWrites() { bTrackingWrites = true; }
 
@@ -197,10 +214,11 @@ namespace Weltall
 		WELTALLCORE_API void NoteReadback(const FVramRect& Rect);
 
 	private:
-		void WriteUnits(const FVramImage& Image);
+		void WriteUnits(const FVramImage& Image, const FVramGlyphs& Typed);
 
 		std::vector<uint16> Units;
 		std::vector<uint8> Edges;
+		FVramGlyphs Glyphs;
 		uint32 Uploads = 0;
 		uint32 LineageNumber = 0;
 		/** Per tile, row by row, the revision of the latest upload that wrote into it. */

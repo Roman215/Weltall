@@ -50,7 +50,9 @@ namespace Weltall
 		 * and the way chosen against its sprite's standing frames and with its feet on the floor: its battle stance,
 		 * which many gears take side on, or a stance it takes facing ahead (Regurus' fourth record is another pose: its
 		 * sixth is that stance). Weltall's stance ahead is a crouch with a leg stretched behind: part of the way there
-		 * only that leg's toes reach the floor.
+		 * only that leg's toes reach the floor. Xenogears' lifts its legs before it, over its two lower quills. Crescens'
+		 * bends far forward, so only its wings are held as there, folded as its sprite's (Limbs: each a bone and those
+		 * below it, as LimbsRecord's first tick has them).
 		 *
 		 * And how its model shows its sprite's run, a dash leaning forward on its thrusters, by the way its battle
 		 * approach covers ground: a gear that glides or hovers into battle holds the lunge its approach ends in; one
@@ -65,6 +67,8 @@ namespace Weltall
 			float Weight;
 			FFieldGearStandIns::ERun Run = FFieldGearStandIns::ERun::Lunge;
 			std::array<int16, 2> LungeLimbs{FFieldGearSprite::NoArm, FFieldGearSprite::NoArm};
+			std::array<int16, 2> Limbs{FFieldGearSprite::NoArm, FFieldGearSprite::NoArm};
+			int32 LimbsRecord = RestRecord;
 		};
 		using ERun = FFieldGearStandIns::ERun;
 		constexpr int32 BattleStance = 1;
@@ -80,13 +84,13 @@ namespace Weltall
 			{BattleStance, 1.0f, ERun::Lunge}, // Stier
 			{BattleStance, 1.0f, ERun::Hops}, // Chu-Chu
 			{BattleStance, 1.0f, ERun::Strides}, // Seibzehn
-			{StanceAhead, 1.0f, ERun::Lunge}, // Crescens
+			{BattleStance, 0.3f, ERun::Lunge, {FFieldGearSprite::NoArm, FFieldGearSprite::NoArm}, {5, 6}, StanceAhead}, // Crescens, its wings folded
 			{RegurusStanceAhead, 0.7f, ERun::Strides}, // Regurus
 			{StanceAhead, 0.3f, ERun::Lunge, {6, 16}}, // Fenrir, its arms as it stands
 			{StanceAhead, 0.7f, ERun::Lunge}, // Andvari
 			{BattleStance, 1.0f, ERun::Strides}, // Renmazuo, the Omnigear
 			{BattleStance, 1.0f, ERun::Lunge}, // Stier, the Omnigear
-			{StanceAhead, 0.7f, ERun::Lunge}, // Xenogears
+			{BattleStance, 0.6f, ERun::Lunge}, // Xenogears
 			{StanceAhead, 0.5f, ERun::Strides}, // Heimdal with its sword
 		};
 
@@ -576,7 +580,7 @@ namespace Weltall
 		{
 			if (Known->StanceRecord != FFieldGearSprite::TheParty)
 			{
-				Standing = {Known->StanceRecord, Known->StanceWeight};
+				Standing = FStanding{Known->StanceRecord, Known->StanceWeight};
 			}
 			Arms = Known->RaisedArms;
 			ArmTurn = Known->ArmTurn;
@@ -585,7 +589,8 @@ namespace Weltall
 		for (const std::unique_ptr<FShape>& Shape : Shapes)
 		{
 			if (Shape->Source == &Source && Shape->Performer == Performer && Shape->StanceRecord == Standing.Record && Shape->StanceWeight == Standing.Weight
-				&& Shape->RaisedArms == Arms && Shape->ArmTurn == ArmTurn && Shape->GestureRecord == Gesture)
+				&& Shape->StanceLimbs == Standing.Limbs && Shape->LimbsRecord == Standing.LimbsRecord && Shape->RaisedArms == Arms
+				&& Shape->ArmTurn == ArmTurn && Shape->GestureRecord == Gesture)
 			{
 				return Shape.get();
 			}
@@ -595,6 +600,8 @@ namespace Weltall
 		Shape.Performer = Performer;
 		Shape.StanceRecord = static_cast<int8>(Standing.Record);
 		Shape.StanceWeight = Standing.Weight;
+		Shape.StanceLimbs = Standing.Limbs;
+		Shape.LimbsRecord = static_cast<int8>(Standing.LimbsRecord);
 		Shape.RaisedArms = Arms;
 		Shape.ArmTurn = ArmTurn;
 		Shape.GestureRecord = Gesture;
@@ -661,16 +668,21 @@ namespace Weltall
 		FGearMotionPack& Motion = Shape.Performer != nullptr ? Shape.Performer->Motion : *Model.Motion;
 		const TResult<FGearPose> Rest = ReadGearPose(Skeleton, Motion, RestRecord);
 		const TResult<FGearPoseTrack> Stance = BakeGearRecord(Skeleton, Motion, Shape.StanceRecord, RestRecord);
+		const TResult<FGearPoseTrack> Limbs = BakeGearRecord(Skeleton, Motion, Shape.LimbsRecord, RestRecord);
 		TResult<FGearPoseTrack> Move = BakeGearRecord(Skeleton, Motion, MoveRecord, RestRecord);
 		const TResult<FGearPoseTrack> Dash = BakeGearRecord(Skeleton, Motion, DashRecord, RestRecord);
 		const TResult<FGearPoseTrack> Leap = BakeGearRecord(Skeleton, Motion, LeapRecord, RestRecord);
 		TResult<FGearPoseTrack> Gesture = BakeGearRecord(Skeleton, Motion, Shape.GestureRecord, RestRecord);
-		if (!Rest || !Stance || !Move || !Dash || !Leap || !Gesture || Stance->Ticks.empty() || Move->Ticks.empty() || Dash->Ticks.empty()
-			|| Leap->Ticks.empty() || Gesture->Ticks.empty() || Move->Stride == 0)
+		if (!Rest || !Stance || !Limbs || !Move || !Dash || !Leap || !Gesture || Stance->Ticks.empty() || Limbs->Ticks.empty() || Move->Ticks.empty()
+			|| Dash->Ticks.empty() || Leap->Ticks.empty() || Gesture->Ticks.empty() || Move->Stride == 0)
 		{
 			return false;
 		}
 		BlendGearPoses(*Rest, Stance->Ticks.front(), Shape.StanceWeight, Shape.Stand);
+		for (const int16 Limb : Shape.StanceLimbs)
+		{
+			CopyGearLimb(Limbs->Ticks.front(), Skeleton, Limb, Shape.Stand);
+		}
 		for (const int16 Arm : Shape.RaisedArms)
 		{
 			RaiseArm(Shape.Stand, Skeleton, Arm, static_cast<float>(Shape.ArmTurn) * RadiansPerDegree);

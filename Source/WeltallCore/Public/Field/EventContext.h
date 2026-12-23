@@ -365,6 +365,20 @@ namespace Weltall
 		 */
 		bool bMemoryAmbienceFades = true;
 		/**
+		 * People leave a scene, and a cut is made, once the screen is dark; in the original they vanish as the fade starts or
+		 * halfway through it (maps 50, 211, 281 and 287, applied as the map loads; map 186's cut: the story's document under
+		 * `fix.scenes_end_in_the_dark`, StoryPacks.h). Of map 618's three films in a row the second ends on its white picture
+		 * as the first does; the original shows one black picture more.
+		 */
+		bool bScenesEndInTheDark = true;
+		/**
+		 * Small slips in the towns' scripts (applied as the map loads): Nisan's cathedral (map 95) lets the leader out of its
+		 * side rooms facing ahead, not their doors; on map 124 the wife, talked to, says the couple's words, not nothing;
+		 * Emeralda sits at the tables of Bledavik's restaurant and cafe (maps 118 and 123) as the others do, not afloat or
+		 * hugging her knees; and Midori's Ring, once traded (map 697), does not lie in Citan's house again.
+		 */
+		bool bTownSlips = true;
+		/**
 		 * A character counts as on screen anywhere in the widest view the port shows (32:9) through the
 		 * view the player is shown, so it walks and animates wherever it can be seen; the original
 		 * freezes one off its 4:3 screen, even one a wide screen shows at its sides.
@@ -431,6 +445,8 @@ namespace Weltall
 			Options.bHotelCountsWholeParty = false;
 			Options.bShipSoundsAtTheirVolume = false;
 			Options.bMemoryAmbienceFades = false;
+			Options.bScenesEndInTheDark = false;
+			Options.bTownSlips = false;
 			Options.bActorsRunInWideView = false;
 			Options.bPartySpritesFollowTheirFile = false;
 			Options.bRpsHelper = false;

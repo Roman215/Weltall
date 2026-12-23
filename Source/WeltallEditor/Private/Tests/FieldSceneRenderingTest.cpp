@@ -90,8 +90,8 @@ namespace
 			Options.Sorting = Sorting;
 			Options.AntiAliasing = EFieldAntiAliasing::None;
 			Options.Culling = Weltall::EFieldCulling::Original;
-			FFieldSceneDraw Draw;
-			BuildFieldSceneDraw(Scene, Frame, View, Mesh, Options, Draw);
+			Weltall::FFieldSceneDraw Draw;
+			Weltall::BuildFieldSceneDraw(Scene, Frame, View, Mesh, Options, Draw);
 			TArray<FColor> Pixels = RenderFieldSceneOffscreen(Mesh, Vram, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 			Scene.Objects.clear();
 			return Pixels;
@@ -100,21 +100,6 @@ namespace
 		Weltall::FFieldScene Scene;
 		Weltall::FFieldView View;
 	};
-}
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFieldSceneAndroidSamplesTest, "Weltall.Rendering.FieldSceneAvoidsMsaaOnAffectedAdrenoAdapters",
-	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FFieldSceneAndroidSamplesTest::RunTest(const FString&)
-{
-	const FStringView Adreno610(TEXT("Adreno (TM) 610 Vulkan"));
-	TestEqual(TEXT("Adreno 610 uses one sample even with MSAA selected"), FieldSceneSampleCount(EFieldAntiAliasing::Msaa, Adreno610), uint8{1});
-	TestEqual(TEXT("Adreno 650 uses one sample even with MSAA selected"), FieldSceneSampleCount(EFieldAntiAliasing::Msaa, TEXT("Adreno (TM) 650 Vulkan")), uint8{1});
-	TestEqual(TEXT("Adapter matching ignores case"), FieldSceneSampleCount(EFieldAntiAliasing::Msaa, TEXT("adreno (tm) 650 vulkan")), uint8{1});
-	TestEqual(TEXT("Other Android adapters can use MSAA"), FieldSceneSampleCount(EFieldAntiAliasing::Msaa, TEXT("Adreno (TM) 618 Vulkan")), uint8{4});
-	TestEqual(TEXT("Desktop can use MSAA"), FieldSceneSampleCount(EFieldAntiAliasing::Msaa, {}), uint8{4});
-	TestEqual(TEXT("Supersampling still uses a single-sample target"), FieldSceneSampleCount(EFieldAntiAliasing::Supersampling, Adreno610), uint8{1});
-	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFieldSceneRenderingTest, "Weltall.Rendering.FieldSceneFollowsTheGpusRules",

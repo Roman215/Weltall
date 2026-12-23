@@ -41,10 +41,10 @@ namespace Weltall
 	WELTALLCORE_API std::optional<std::vector<uint8>> MesCodesOfText(std::string_view Text, const FMesCharacters& Characters);
 
 	/** How many of Codes the message at their start takes as MesTextOfCodes reads it, its 00 included; all of them without one. */
-	WELTALLCORE_API std::size_t MesMessageSize(std::span<const uint8> Codes);
+	WELTALLCORE_API std::size_t MesMessageSize(std::span<const uint8> Codes, const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/** The glyphs the message types itself, in order: what its marks put in is not among them. */
-	WELTALLCORE_API std::vector<FMesCode> MesGlyphsOfCodes(std::span<const uint8> Codes);
+	WELTALLCORE_API std::vector<FMesCode> MesGlyphsOfCodes(std::span<const uint8> Codes, const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/** A window's size for a message, as its table gives it. */
 	struct FMesExtent
@@ -58,23 +58,24 @@ namespace Weltall
 	 * The window a message's own glyphs need: its widest line (a plain character two units, any other glyph
 	 * three) and its tallest page. What a mark puts in at play (a name, a number) is not counted.
 	 */
-	WELTALLCORE_API FMesExtent MesExtentOfCodes(std::span<const uint8> Codes);
+	WELTALLCORE_API FMesExtent MesExtentOfCodes(std::span<const uint8> Codes, const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/** Glyphs a font sheet gives widths of their own, in units of 4 pixels, by their code's lead << 8 | code. */
 	using FMesGlyphWidths = std::unordered_map<uint16, int32>;
 
 	/** As MesExtentOfCodes, the glyphs of Widths as wide as it says. */
-	WELTALLCORE_API FMesExtent MesExtentOfCodes(std::span<const uint8> Codes, const FMesGlyphWidths& Widths);
+	WELTALLCORE_API FMesExtent MesExtentOfCodes(std::span<const uint8> Codes, const FMesGlyphWidths& Widths, const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/**
 	 * A message's pages From to To, counted from 1, as a message of their own: their codes, ended by 00, the page marks
 	 * between them kept and the ones around them left out. To past the last page is the last; none where the message
 	 * has fewer pages than From.
 	 */
-	WELTALLCORE_API std::optional<std::vector<uint8>> MesPagesOfCodes(std::span<const uint8> Codes, int32 From, int32 To);
+	WELTALLCORE_API std::optional<std::vector<uint8>> MesPagesOfCodes(std::span<const uint8> Codes, int32 From, int32 To,
+		const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/** Two messages as one, Second on a new page after First's last as the game's own pages follow one another; ended by 00. */
-	WELTALLCORE_API std::vector<uint8> MesPagesJoined(std::span<const uint8> First, std::span<const uint8> Second);
+	WELTALLCORE_API std::vector<uint8> MesPagesJoined(std::span<const uint8> First, std::span<const uint8> Second, const FMesEncoding& Encoding = FMesEncoding::Usa());
 
 	/** Text as a message for a table, in a window of its own glyphs' size; none as MesCodesOfText, or past a table's sizes. */
 	WELTALLCORE_API std::optional<FAddedMessage> MesMessageOfText(std::string_view Text);
@@ -87,5 +88,12 @@ namespace Weltall
 	 * starts past its bytes still past them; none where the bytes are not a table, a number is past its count, or the
 	 * 16-bit offsets could not reach the last message.
 	 */
-	WELTALLCORE_API std::optional<std::vector<uint8>> ReplaceMessages(std::span<const uint8> Table, std::span<const std::pair<int32, FAddedMessage>> Replacements);
+	WELTALLCORE_API std::optional<std::vector<uint8>> ReplaceMessages(std::span<const uint8> Table, std::span<const std::pair<int32, FAddedMessage>> Replacements,
+		const FMesEncoding& Encoding = FMesEncoding::Usa());
+
+	/**
+	 * Codes written in the USA font's as another release's, by the characters they stand for; one the other font
+	 * lacks becomes a space.
+	 */
+	WELTALLCORE_API std::vector<uint8> MesCodesFor(std::span<const uint8> Codes, const FMesEncoding& Encoding);
 }

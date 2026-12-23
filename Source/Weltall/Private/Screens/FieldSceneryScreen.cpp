@@ -1,14 +1,13 @@
 #include "Screens/FieldSceneryScreen.h"
 
+#include "Display/DisplayPool.h"
+#include "DisplayScreenFrame.h"
 #include "Field/EventScripts.h"
 #include "Field/FieldCameraFloor.h"
-#include "FieldScreenFrame.h"
 #include "Media/GameFileIndex.h"
 #include "Media/Iso9660.h"
 #include "Media/PsxExecutable.h"
-#include "Rendering/SharedRenderResource.h"
-#include "Rendering/VramTexture.h"
-#include "Rendering/TextureModSources.h"
+#include "Rendering/GameDisplayDevice.h"
 #include "WeltallLog.h"
 
 namespace
@@ -20,6 +19,15 @@ namespace
 		return Vram;
 	}
 }
+
+struct FFieldSceneryScreen::FDisplay
+{
+	FGameDisplayDevice Device;
+	std::shared_ptr<Weltall::IDisplayVram> Vram = Device.MakeVram();
+	std::shared_ptr<const Weltall::IDisplaySceneMesh> Mesh;
+	Weltall::TDisplayPool<Weltall::FFieldSceneDraw> Draws;
+	FDisplayScreenFrames Frames;
+};
 
 TSharedPtr<FFieldSceneryScreen> FFieldSceneryScreen::Open(const Weltall::FIso9660& Disc, int32 Number, const FFieldViewpoint& Viewpoint, const FFieldRenderOptions& Options,
 	const Weltall::FFieldRenderState& State)
@@ -91,10 +99,11 @@ TSharedPtr<FFieldSceneryScreen> FFieldSceneryScreen::Open(const Weltall::FIso966
 FFieldSceneryScreen::FFieldSceneryScreen(Weltall::FFieldMap InMap, Weltall::FFieldScene InScene, const Weltall::FFieldCamera& InCamera,
 	const FFieldRenderOptions& InOptions)
 	: Map(std::move(InMap)), Scene(std::move(InScene)), FieldCamera(InCamera), Options(InOptions), Vram(MapVram(Map)),
-	  VramUnits(ShareRenderResource(new FVramTexture())), Mesh(MakeShared<const FFieldSceneMesh>(Scene))
+	  Display(MakeUnique<FDisplay>())
 {
-	VramUnits->SetUpscaled(Weltall::UpscalesTextures(Options.Filter, Options.SpriteFilter));
-	VramUnits->Follow(Vram);
+	Display->Mesh = Display->Device.MakeSceneMesh(Weltall::FFieldSceneMesh(Scene));
+	Display->Vram->SetUpscaled(Weltall::UpscalesTextures(Options.Filter, Options.SpriteFilter));
+	Display->Vram->Follow(Vram);
 }
 
 FFieldSceneryScreen::~FFieldSceneryScreen() = default;
@@ -107,9 +116,10 @@ TSharedRef<const IScreenFrame> FFieldSceneryScreen::CaptureFrame() const
 {
 	const Weltall::FFieldView View = Weltall::BuildFieldView(FieldCamera);
 	Weltall::EvaluateFieldScene(Scene, View, Options.Culling, Frame);
-	TSharedRef<FFieldScreenFrame>* Free = Frames.FindByPredicate([](const TSharedRef<FFieldScreenFrame>& Candidate) { return Candidate.IsUnique(); });
-	TSharedRef<FFieldScreenFrame> Next = Free != nullptr ? *Free : Frames.Add_GetRef(MakeShared<FFieldScreenFrame>(Mesh, VramUnits));
-	BuildFieldSceneDraw(Scene, Frame, View, *Mesh, Options, Next->Draw);
-	FollowTextureModSources(*VramUnits, Vram, &Mesh.Get(), {&Next->Draw}, {});
+	const std::shared_ptr<Weltall::FFieldSceneDraw> Draw = Display->Draws.Take();
+	Weltall::BuildFieldSceneDraw(Scene, Frame, View, Display->Mesh->Mesh(), Options, *Draw);
+	Display->Vram->FollowPictures(Vram, {&Display->Mesh->Mesh(), {Draw.get()}});
+	const TSharedRef<FDisplayScreenFrame> Next = Display->Frames.Take();
+	Next->Frame.Layers.emplace_back(Weltall::FDisplayScene{Weltall::PlayScreen, false, Display->Mesh, Display->Vram, Draw});
 	return Next;
 }

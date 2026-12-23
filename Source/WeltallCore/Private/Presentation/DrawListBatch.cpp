@@ -55,8 +55,7 @@ namespace Weltall
 			float Bottom = 0.0f;
 		};
 
-		FDrawListVertex MakeVertex(const FDrawPrimitive& Primitive, const FDrawPrimitive* Before, int32 Corner, float Alpha, uint32 Layer,
-			uint32 VramTexture, const FDisplayOnScreen& Display, float RightOffset)
+		FDrawListVertex MakeVertex(const FDrawPrimitive& Primitive, const FDrawPrimitive* Before, int32 Corner, float Alpha, const FDisplayOnScreen& Display, float RightOffset)
 		{
 			// A flat primitive takes its first corner's color everywhere.
 			const auto ColorOf = [Corner](const FDrawPrimitive& Shape) { return Shape.Corners[Shape.bGouraud ? Corner : 0].Color; };
@@ -83,9 +82,9 @@ namespace Weltall
 			Vertex.ClipTop = Clip.Y;
 			Vertex.ClipRight = Clip.X + Clip.Width + RightOffset;
 			Vertex.ClipBottom = static_cast<float>(Clip.Y + Clip.Height);
-			Vertex.Texture = Layer;
+			Vertex.Texture = Primitive.Texture ? 0 : DrawListNoTexture;
 			Vertex.Flags = Primitive.bModulate ? DrawListFlagModulate : 0;
-			Vertex.VramTexture = VramTexture;
+			Vertex.VramTexture = Primitive.Texture ? PackTextureView(Primitive.Texture->Page, Primitive.Texture->Clut) : 0;
 			Vertex.TexelBounds = TexelBoundsOf(Primitive);
 			return Vertex;
 		}
@@ -143,7 +142,13 @@ namespace Weltall
 		return Blends(Run) && Run.Mode == EBlendMode::Average ? 0.5f : 1.0f;
 	}
 
-	void BuildDrawListBatch(const FDrawListFrame& Frame, const FDrawListTarget& Target, const IDrawListLayers* Layers, FDrawListBatch& Out)
+	bool AddsColor(const FDrawListRun& Run)
+	{
+		const EDrawListBlend Blend = BlendOf(Run);
+		return Blend == EDrawListBlend::Add || Blend == EDrawListBlend::Subtract;
+	}
+
+	void BuildDrawListBatch(const FDrawListFrame& Frame, const FDrawListTarget& Target, FDrawListBatch& Out)
 	{
 		Out.Vertices.clear();
 		Out.Runs.clear();
@@ -171,21 +176,6 @@ namespace Weltall
 			{
 				continue;
 			}
-			uint32 Layer = DrawListNoTexture;
-			uint32 VramTexture = 0;
-			if (Primitive.Texture && Layers == nullptr)
-			{
-				Layer = 0;
-				VramTexture = PackTextureView(Primitive.Texture->Page, Primitive.Texture->Clut);
-			}
-			else if (Primitive.Texture)
-			{
-				Layer = Layers->LayerOf(*Primitive.Texture);
-				if (Layer == DrawListNoTexture)
-				{
-					continue;
-				}
-			}
 			const FDrawPrimitive* Before = nullptr;
 			if (Frame.Previous != nullptr && Frame.Matches != nullptr && Index < Frame.Matches->size() && (*Frame.Matches)[Index] >= 0)
 			{
@@ -199,7 +189,7 @@ namespace Weltall
 			{
 				for (const int32 Corner : Triangles[Triangle])
 				{
-					Out.Vertices.push_back(MakeVertex(Primitive, Before, Corner, Frame.Alpha, Layer, VramTexture, Display, Offset));
+					Out.Vertices.push_back(MakeVertex(Primitive, Before, Corner, Frame.Alpha, Display, Offset));
 				}
 			}
 			const uint32 Count = static_cast<uint32>(Out.Vertices.size()) - FirstVertex;

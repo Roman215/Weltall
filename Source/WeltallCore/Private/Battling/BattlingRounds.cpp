@@ -38,6 +38,7 @@ namespace Weltall::BattlingFightOps
 		constexpr int32 WinnerTextScale = 0x1C0;
 		constexpr int32 WinnerHeadingsX = 0x18;
 		constexpr int32 WinnerValuesX = 0xA8;
+		constexpr int32 JapaneseWinnerValuesX = 0x88;
 		constexpr int32 WinnerTextTop = 0x86;
 		constexpr int32 WinnerTextTopWithoutLevel = 0x9A;
 		/** The set's time in ticks, 30 a second. */
@@ -209,7 +210,7 @@ namespace Weltall::BattlingFightOps
 			}
 			Labels.Print(Texts.Matches, Buffer);
 			Labels.Print(Texts.Time, Buffer);
-			Labels.SetPosition(WinnerValuesX, Top);
+			Labels.SetPosition(Fight.Tables.bJapanese ? JapaneseWinnerValuesX : WinnerValuesX, Top);
 			Labels.Print(Fight.Tables.GearNames[Fighter.Gear], Buffer);
 			if (bLevel)
 			{

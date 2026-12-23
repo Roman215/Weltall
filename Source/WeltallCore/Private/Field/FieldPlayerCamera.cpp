@@ -21,6 +21,8 @@ namespace Weltall
 		constexpr double YawUnitsPerDegree = 4096.0 / 360.0;
 		constexpr double FixedOne = 65536.0;
 		constexpr float HighestElevation = 85.0f;
+		/** The tilt keeps the eye this far above the level of what it looks at, unless the game's own is lower. */
+		constexpr float LowestElevation = 5.0f;
 		/** A view unit is a third of a world unit, and an ordering-table entry sixteen view units deep. */
 		constexpr double EntriesPerWorldUnit = 3.0 / 16.0;
 
@@ -156,7 +158,7 @@ namespace Weltall
 		{
 			// Up is -y. The turn is the kernel's rotation about y, as the camera's own yaw turns the eye.
 			const double Elevation = std::atan2(-Offset[1], Across) / RadiansPerDegree;
-			const double Raised = std::min<double>(Elevation + Tilt, std::max<double>(Elevation, HighestElevation)) * RadiansPerDegree;
+			const double Raised = std::clamp<double>(Elevation + Tilt, std::min<double>(Elevation, LowestElevation), std::max<double>(Elevation, HighestElevation)) * RadiansPerDegree;
 			const double Sin = std::sin(Turn * RadiansPerDegree);
 			const double Cos = std::cos(Turn * RadiansPerDegree);
 			const double X = Offset[0] / Across;

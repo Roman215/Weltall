@@ -1,61 +1,15 @@
 #include "TextureReplacementGpu.h"
 
-#include "Rendering/TextureModLibrary.h"
 #include "RHICommandList.h"
-#include "RHIGlobals.h"
 #include "RHITextureInitializer.h"
 #include "RenderingThread.h"
-#include "WeltallLog.h"
 
 namespace
 {
-	constexpr uint32 EmptyView = 0xFFFFFFFF;
-	constexpr uint32 MaxProbes = 8;
-	constexpr uint32 MaxLookupSlots = 65536;
-	constexpr int32 LookupWidth = 1024;
-	constexpr int32 RegionsWidth = 1024;
-	constexpr int32 PaletteWidth = 256;
-	constexpr int32 MapTexels = 256;
-	constexpr uint32 NoPalette = 0xFFFFFFFF;
-	constexpr int32 FirstAtlasRows = 8;
-	/** A region's entries: its picture's first tile, size, rectangle in the view and colours; then the whole picture's place in the view and size in texels. */
-	constexpr int32 EntriesPerRegion = 2;
+	using namespace Weltall::ReplacementTextures;
 
-	/** The same mixing as the shaders' ReplacementHash. */
-	uint32 HashView(uint32 Key)
-	{
-		Key ^= Key >> 16;
-		Key *= 0x7FEB352D;
-		Key ^= Key >> 15;
-		Key *= 0x846CA68B;
-		return Key ^ (Key >> 16);
-	}
-
-	/** Open addressing from each view's hash; a view that would need more probes than the shaders make grows the table. */
-	TArray<FUintVector4> MakeLookup(const TArray<TPair<uint32, uint32>>& Views)
-	{
-		uint32 Capacity = 8;
-		while (Capacity < static_cast<uint32>(Views.Num()) * 2) Capacity *= 2;
-		for (;; Capacity *= 2)
-		{
-			TArray<FUintVector4> Lookup;
-			Lookup.Init(FUintVector4(EmptyView, 0, 0, 0), Capacity);
-			bool bFits = true;
-			for (const auto& [View, Slot] : Views)
-			{
-				uint32 At = HashView(View) & (Capacity - 1);
-				uint32 Probe = 0;
-				for (; Probe < MaxProbes && Lookup[At].X != EmptyView; ++Probe) At = (At + 1) & (Capacity - 1);
-				if (Probe == MaxProbes) { bFits = false; continue; }
-				Lookup[At] = FUintVector4(View, Slot, 0, 0);
-			}
-			if (bFits || Capacity >= MaxLookupSlots)
-			{
-				if (!bFits) UE_LOG(LogWeltall, Warning, TEXT("Some texture views exceed the replacement lookup's collision limit and keep their original textures"));
-				return Lookup;
-			}
-		}
-	}
+	constexpr EPixelFormat AtlasFormats[2] = {PF_R8G8B8A8, PF_BC7};
+	const TCHAR* const AtlasNames[2] = {TEXT("TextureReplacementAtlas"), TEXT("TextureReplacementBlocks")};
 
 	FTextureRHIRef CreateEmpty(FRHICommandListBase& RHICmdList, const TCHAR* Name, FIntPoint Size, EPixelFormat Format)
 	{
@@ -82,47 +36,35 @@ namespace
 		return Initializer.Finalize();
 	}
 
-	/** A picture's tiles, a row of the picture at a time as far as the atlas's rows let one copy take them. */
-	void UploadPicture(FRHICommandListImmediate& RHICmdList, FRHITexture* Atlas, const FTextureModImage& Image, uint32 FirstTile)
+	template <typename T>
+	FTextureRHIRef CreateFilled(FRHICommandListBase& RHICmdList, const TCHAR* Name, int32 Width, EPixelFormat Format, const std::vector<T>& Data)
 	{
-		const int32 Size = FTextureReplacementGpu::TileSize;
-		const int32 Columns = FTextureReplacementGpu::AtlasColumns;
-		const int32 Across = FMath::DivideAndRoundUp(Image.Width, Size);
-		const int32 Down = FMath::DivideAndRoundUp(Image.Height, Size);
-		for (int32 Y = 0; Y < Down; ++Y)
+		return CreateFilled(RHICmdList, Name, Width, Format, Data.data(), static_cast<int32>(Data.size()), sizeof(T));
+	}
+
+	void UploadPicture(FRHICommandListImmediate& RHICmdList, FRHITexture* Atlas, const Weltall::FTextureModImage& Image, uint32 FirstTile)
+	{
+		const uint8* const Data = Image.Blocks.empty() ? Image.Rgba.data() : Image.Blocks.data();
+		const uint32 Pitch = static_cast<uint32>(Weltall::ReplacementRowBytes(Image));
+		for (const Weltall::FReplacementTileCopy& Copy : Weltall::ReplacementTileCopies(Image, FirstTile))
 		{
-			const int32 Height = FMath::Min(Size, Image.Height - Y * Size);
-			for (int32 X = 0; X < Across;)
-			{
-				const uint32 Tile = FirstTile + static_cast<uint32>(Y * Across + X);
-				const int32 Run = FMath::Min(Across - X, Columns - static_cast<int32>(Tile % Columns));
-				const int32 Width = FMath::Min(Run * Size, Image.Width - X * Size);
-				const FUpdateTextureRegion2D Region(Tile % Columns * Size, Tile / Columns * Size, 0, 0, Width, Height);
-				const uint8* Source = Image.Rgba.GetData() + (static_cast<int64>(Y * Size) * Image.Width + X * Size) * 4;
-				RHICmdList.UpdateTexture2D(Atlas, 0, Region, Image.Width * 4, Source);
-				X += Run;
-			}
+			const FUpdateTextureRegion2D Region(Copy.X, Copy.Y, 0, 0, Copy.Width, Copy.Height);
+			RHICmdList.UpdateTexture2D(Atlas, 0, Region, Pitch, Data + Copy.Offset);
 		}
 	}
 
 	/** An atlas Rows tiles tall holding what Old held. */
-	FTextureRHIRef GrowAtlas(FRHICommandListImmediate& RHICmdList, FRHITexture* Old, int32 OldRows, int32 Rows)
+	FTextureRHIRef GrowAtlas(FRHICommandListImmediate& RHICmdList, int32 Which, FRHITexture* Old, int32 OldRows, int32 Rows)
 	{
-		const int32 Width = FTextureReplacementGpu::AtlasColumns * FTextureReplacementGpu::TileSize;
-		FTextureRHIRef Atlas = CreateEmpty(RHICmdList, TEXT("TextureReplacementAtlas"), FIntPoint(Width, Rows * FTextureReplacementGpu::TileSize), PF_R8G8B8A8);
+		const int32 Width = AtlasColumns[Which] * TileSize;
+		FTextureRHIRef Atlas = CreateEmpty(RHICmdList, AtlasNames[Which], FIntPoint(Width, Rows * TileSize), AtlasFormats[Which]);
 		if (OldRows == 0) return Atlas;
 		RHICmdList.Transition({FRHITransitionInfo(Old, ERHIAccess::SRVMask, ERHIAccess::CopySrc), FRHITransitionInfo(Atlas, ERHIAccess::SRVMask, ERHIAccess::CopyDest)});
 		FRHICopyTextureInfo Copy;
-		Copy.Size = FIntVector(Width, OldRows * FTextureReplacementGpu::TileSize, 1);
+		Copy.Size = FIntVector(Width, OldRows * TileSize, 1);
 		RHICmdList.CopyTexture(Old, Atlas, Copy);
 		RHICmdList.Transition({FRHITransitionInfo(Old, ERHIAccess::CopySrc, ERHIAccess::SRVMask), FRHITransitionInfo(Atlas, ERHIAccess::CopyDest, ERHIAccess::SRVMask)});
 		return Atlas;
-	}
-
-	/** The most rows of tiles the atlas grows to: 512 MiB, or what the device's largest texture holds. */
-	int32 MostAtlasRows()
-	{
-		return FMath::Min(FTextureReplacementGpu::MaxAtlasRows, static_cast<int32>(GMaxTextureDimensions) / FTextureReplacementGpu::TileSize);
 	}
 }
 
@@ -134,7 +76,8 @@ void FTextureReplacementGpu::InitRHI(FRHICommandListBase& RHICmdList)
 	Gpu.RegionMaps = CreateFilled(RHICmdList, TEXT("TextureReplacementMaps"), 1, PF_R16_UINT, &Zero, 1, sizeof(uint16));
 	Gpu.Regions = CreateFilled(RHICmdList, TEXT("TextureReplacementRegions"), 1, PF_R32G32B32A32_UINT, &Missing, 1, sizeof(FUintVector4));
 	Gpu.Palettes = CreateFilled(RHICmdList, TEXT("TextureReplacementPalettes"), 1, PF_R16_UINT, &Zero, 1, sizeof(uint16));
-	Gpu.Atlas = CreateFilled(RHICmdList, TEXT("TextureReplacementAtlas"), 1, PF_R8G8B8A8, &Zero, 1, sizeof(uint32));
+	// The shaders read neither before a picture is in it.
+	for (int32 Which = 0; Which < 2; ++Which) Gpu.Atlases[Which] = CreateFilled(RHICmdList, AtlasNames[Which], 1, PF_R8G8B8A8, &Zero, 1, sizeof(uint32));
 	Gpu.ViewMask = 0;
 	Gpu.ViewCount = 0;
 }
@@ -144,237 +87,36 @@ void FTextureReplacementGpu::ReleaseRHI()
 	Gpu = FTextureReplacementResources{};
 }
 
-bool FTextureReplacementGpu::AllocateTiles(uint32 Count, uint32& First)
+void FTextureReplacementGpu::Send(Weltall::FTextureReplacementUploads&& Changed)
 {
-	for (int32 Run = 0; Run < FreeRuns.Num(); ++Run)
+	ENQUEUE_RENDER_COMMAND(UploadTextureReplacements)([this, Uploads = MoveTemp(Changed)](FRHICommandListImmediate& RHICmdList)
 	{
-		auto& [Start, Free] = FreeRuns[Run];
-		if (Free < Count) continue;
-		First = Start;
-		Start += Count;
-		Free -= Count;
-		if (Free == 0) FreeRuns.RemoveAt(Run);
-		return true;
-	}
-	return false;
-}
-
-void FTextureReplacementGpu::FreeTiles(uint32 First, uint32 Count)
-{
-	int32 At = 0;
-	while (At < FreeRuns.Num() && FreeRuns[At].Key < First) ++At;
-	FreeRuns.Insert({First, Count}, At);
-	if (At + 1 < FreeRuns.Num() && FreeRuns[At].Key + FreeRuns[At].Value == FreeRuns[At + 1].Key)
-	{
-		FreeRuns[At].Value += FreeRuns[At + 1].Value;
-		FreeRuns.RemoveAt(At + 1);
-	}
-	if (At > 0 && FreeRuns[At - 1].Key + FreeRuns[At - 1].Value == FreeRuns[At].Key)
-	{
-		FreeRuns[At - 1].Value += FreeRuns[At].Value;
-		FreeRuns.RemoveAt(At);
-	}
-}
-
-FTextureReplacementGpu::FResidentPicture* FTextureReplacementGpu::MakeResident(const TSharedPtr<const FTextureModImage>& Image, FUploads& Uploads)
-{
-	if (FResidentPicture* Found = Resident.Find(Image.Get())) return Found;
-	const uint32 Count = static_cast<uint32>(FMath::DivideAndRoundUp(Image->Width, TileSize) * FMath::DivideAndRoundUp(Image->Height, TileSize));
-	uint32 First = 0;
-	while (!AllocateTiles(Count, First))
-	{
-		const FTextureModImage* Oldest = nullptr;
-		uint64 OldestFrame = Frame;
-		for (const auto& [Key, Picture] : Resident)
+		for (int32 Which = 0; Which < 2; ++Which)
 		{
-			if (Picture.LastFrame < OldestFrame) { Oldest = Key; OldestFrame = Picture.LastFrame; }
+			const Weltall::FTextureReplacementUploads::FAtlas& New = Uploads.Atlases[Which];
+			if (New.bNew) Gpu.Atlases[Which] = GrowAtlas(RHICmdList, Which, Gpu.Atlases[Which], New.OldRows, New.Rows);
+			for (const auto& [Image, FirstTile] : New.Pictures) UploadPicture(RHICmdList, Gpu.Atlases[Which], *Image, FirstTile);
 		}
-		if (Oldest != nullptr)
+		if (Uploads.bNewMaps)
 		{
-			const FResidentPicture Evicted = Resident.FindAndRemoveChecked(Oldest);
-			FreeTiles(Evicted.FirstTile, Evicted.Tiles);
-			continue;
+			Gpu.RegionMaps = CreateEmpty(RHICmdList, TEXT("TextureReplacementMaps"), FIntPoint(MapsAcross * MapTexels, Uploads.MapRows * MapTexels), PF_R16_UINT);
 		}
-		if (AtlasRows < MostAtlasRows())
-		{
-			const int32 Rows = AtlasRows == 0 ? FirstAtlasRows : FMath::Min(AtlasRows * 2, MostAtlasRows());
-			FreeTiles(static_cast<uint32>(AtlasRows * AtlasColumns), static_cast<uint32>((Rows - AtlasRows) * AtlasColumns));
-			AtlasRows = Rows;
-			Uploads.bNewAtlas = true;
-			continue;
-		}
-		if (!bWarnedBudget)
-		{
-			UE_LOG(LogWeltall, Warning, TEXT("Texture replacements exceed %lld MiB for this scene; the rest keep their original textures"),
-				static_cast<int64>(AtlasRows) * AtlasColumns * TileSize * TileSize * 4 / (1024 * 1024));
-		}
-		bWarnedBudget = true;
-		return nullptr;
-	}
-	Uploads.Pictures.Add({Image, First});
-	return &Resident.Add(Image.Get(), {Image, First, Count, Frame});
-}
-
-uint32 FTextureReplacementGpu::RegionId(const FBoundTextureRegion& Bound, const FResidentPicture& Picture, bool& bChanged)
-{
-	const FRegionKey Key{Bound.Region, Bound.Image.Get(), Bound.Palette.Get()};
-	if (const uint32* Found = RegionIds.Find(Key))
-	{
-		FUintVector4& Entry = RegionEntries[static_cast<int32>(*Found) * EntriesPerRegion];
-		if (Entry.X == Picture.FirstTile) return *Found;
-		Entry.X = Picture.FirstTile;
-		bChanged = true;
-		return *Found;
-	}
-	const uint32 Id = FreeRegionIds.Num() > 0 ? FreeRegionIds.Pop(EAllowShrinking::No) : static_cast<uint32>(RegionLastFrame.Num());
-	if (Id == static_cast<uint32>(RegionLastFrame.Num()))
-	{
-		RegionEntries.AddZeroed(EntriesPerRegion);
-		PaletteRows.AddZeroed(PaletteWidth);
-		RegionLastFrame.Add(0);
-	}
-	const Weltall::FTextureRegion& Region = Bound.Region;
-	const uint32 Size = static_cast<uint32>(Bound.Image->Width) | static_cast<uint32>(Bound.Image->Height) << 16;
-	const uint32 Rect = Region.U | Region.V << 8 | static_cast<uint32>(Region.Width - 1) << 16 | static_cast<uint32>(Region.Height - 1) << 24;
-	const uint32 PictureFirst = static_cast<uint16>(Region.PictureFirstU()) | static_cast<uint32>(static_cast<uint16>(Region.PictureFirstV())) << 16;
-	const uint32 PictureTexels = static_cast<uint32>(Region.PictureTexelsWide()) | static_cast<uint32>(Region.PictureTexelsHigh()) << 16;
-	RegionEntries[static_cast<int32>(Id) * EntriesPerRegion] = FUintVector4(Picture.FirstTile, Size, Rect, Bound.Palette ? Id : NoPalette);
-	RegionEntries[static_cast<int32>(Id) * EntriesPerRegion + 1] = FUintVector4(PictureFirst, PictureTexels, Bound.Image->bKindsFromAlpha ? 1u : 0u, 0);
-	if (Bound.Palette)
-	{
-		FMemory::Memcpy(&PaletteRows[static_cast<int32>(Id) * PaletteWidth], Bound.Palette->GetData(), Bound.Palette->Num() * sizeof(uint16));
-	}
-	RegionIds.Add(Key, Id);
-	bChanged = true;
-	return Id;
-}
-
-void FTextureReplacementGpu::Update(TConstArrayView<FBoundTextureRegion> Bound)
-{
-	++Frame;
-	const TSharedRef<FUploads> Uploads = MakeShared<FUploads>();
-	Uploads->OldAtlasRows = AtlasRows;
-	// Every picture this frame draws stays: room for a new one is made from the others.
-	for (const FBoundTextureRegion& Entry : Bound)
-	{
-		if (FResidentPicture* Picture = Resident.Find(Entry.Image.Get())) Picture->LastFrame = Frame;
-	}
-	bool bRegionsChanged = false;
-	TSet<uint32> NewIds;
-	TMap<uint32, TArray<uint32>> ViewRegions;
-	for (const FBoundTextureRegion& Entry : Bound)
-	{
-		const FResidentPicture* Picture = MakeResident(Entry.Image, *Uploads);
-		if (Picture == nullptr) continue;
-		bool bNew = false;
-		const uint32 Id = RegionId(Entry, *Picture, bNew);
-		if (bNew) NewIds.Add(Id);
-		bRegionsChanged |= bNew;
-		RegionLastFrame[static_cast<int32>(Id)] = Frame;
-		ViewRegions.FindOrAdd(Entry.Region.View).AddUnique(Id);
-	}
-	for (auto It = RegionIds.CreateIterator(); It; ++It)
-	{
-		if (RegionLastFrame[static_cast<int32>(It.Value())] == Frame) continue;
-		FreeRegionIds.Add(It.Value());
-		It.RemoveCurrent();
-		bRegionsChanged = true;
-	}
-	bool bViewsChanged = false;
-	for (auto It = Slots.CreateIterator(); It; ++It)
-	{
-		if (ViewRegions.Contains(It.Key())) continue;
-		FreeSlots.Add(It.Value().Number);
-		It.RemoveCurrent();
-		bViewsChanged = true;
-	}
-	for (const auto& [View, Ids] : ViewRegions)
-	{
-		FSlot* Slot = Slots.Find(View);
-		bool bRemake = Slot == nullptr;
-		if (Slot == nullptr)
-		{
-			Slot = &Slots.Add(View);
-			Slot->Number = FreeSlots.Num() > 0 ? FreeSlots.Pop(EAllowShrinking::No) : SlotCount++;
-			bViewsChanged = true;
-		}
-		bRemake = bRemake || Slot->Regions != Ids || Ids.ContainsByPredicate([&NewIds](uint32 Id) { return NewIds.Contains(Id); });
-		if (!bRemake) continue;
-		Slot->Regions = Ids;
-		Slot->Map.Init(0, MapTexels * MapTexels);
-		for (const uint32 Id : Ids)
-		{
-			const uint32 Rect = RegionEntries[static_cast<int32>(Id) * EntriesPerRegion].Z;
-			const int32 FirstU = Rect & 0xFF, FirstV = Rect >> 8 & 0xFF, Width = (Rect >> 16 & 0xFF) + 1, Height = (Rect >> 24) + 1;
-			for (int32 V = FirstV; V < FirstV + Height; ++V)
-			{
-				uint16* Row = &Slot->Map[V * MapTexels];
-				for (int32 U = FirstU; U < FirstU + Width; ++U)
-				{
-					if (Row[U] == 0) Row[U] = static_cast<uint16>(Id + 1);
-				}
-			}
-		}
-		Uploads->Maps.Add({Slot->Number, Slot->Map});
-	}
-	const int32 NeededMapRows = FMath::DivideAndRoundUp(SlotCount, MapsAcross);
-	if (NeededMapRows > MapRows)
-	{
-		MapRows = FMath::Max(NeededMapRows, MapRows * 2);
-		Uploads->bNewMaps = true;
-		Uploads->Maps.Reset();
-		for (const auto& [View, Slot] : Slots) Uploads->Maps.Add({Slot.Number, Slot.Map});
-	}
-	Uploads->AtlasRows = AtlasRows;
-	Uploads->MapRows = MapRows;
-	if (bRegionsChanged)
-	{
-		Uploads->Regions = RegionEntries;
-		Uploads->Palettes = PaletteRows;
-	}
-	if (bViewsChanged)
-	{
-		TArray<TPair<uint32, uint32>> Views;
-		for (const auto& [View, Slot] : Slots) Views.Add({View, static_cast<uint32>(Slot.Number)});
-		Uploads->Views = MakeLookup(Views);
-		Uploads->ViewCount = static_cast<uint32>(Views.Num());
-		Uploads->bViews = true;
-	}
-	Send(Uploads);
-}
-
-void FTextureReplacementGpu::Send(TSharedRef<FUploads> Uploads)
-{
-	ENQUEUE_RENDER_COMMAND(UploadTextureReplacements)([this, Uploads](FRHICommandListImmediate& RHICmdList)
-	{
-		if (Uploads->bNewAtlas)
-		{
-			Gpu.Atlas = GrowAtlas(RHICmdList, Gpu.Atlas, Uploads->OldAtlasRows, Uploads->AtlasRows);
-		}
-		for (const auto& [Image, FirstTile] : Uploads->Pictures) UploadPicture(RHICmdList, Gpu.Atlas, *Image, FirstTile);
-		if (Uploads->bNewMaps)
-		{
-			Gpu.RegionMaps = CreateEmpty(RHICmdList, TEXT("TextureReplacementMaps"), FIntPoint(MapsAcross * MapTexels, Uploads->MapRows * MapTexels), PF_R16_UINT);
-		}
-		for (const auto& [Slot, Map] : Uploads->Maps)
+		for (const auto& [Slot, Map] : Uploads.Maps)
 		{
 			const FUpdateTextureRegion2D Region(Slot % MapsAcross * MapTexels, Slot / MapsAcross * MapTexels, 0, 0, MapTexels, MapTexels);
-			RHICmdList.UpdateTexture2D(Gpu.RegionMaps, 0, Region, MapTexels * sizeof(uint16), reinterpret_cast<const uint8*>(Map.GetData()));
+			RHICmdList.UpdateTexture2D(Gpu.RegionMaps, 0, Region, MapTexels * sizeof(uint16), reinterpret_cast<const uint8*>(Map.data()));
 		}
-		if (!Uploads->Regions.IsEmpty())
+		if (!Uploads.Regions.empty())
 		{
-			Gpu.Regions = CreateFilled(RHICmdList, TEXT("TextureReplacementRegions"), RegionsWidth, PF_R32G32B32A32_UINT, Uploads->Regions.GetData(),
-				Uploads->Regions.Num(), sizeof(FUintVector4));
-			Gpu.Palettes = CreateFilled(RHICmdList, TEXT("TextureReplacementPalettes"), PaletteWidth, PF_R16_UINT, Uploads->Palettes.GetData(),
-				Uploads->Palettes.Num(), sizeof(uint16));
+			Gpu.Regions = CreateFilled(RHICmdList, TEXT("TextureReplacementRegions"), RegionsWidth, PF_R32G32B32A32_UINT, Uploads.Regions);
+			Gpu.Palettes = CreateFilled(RHICmdList, TEXT("TextureReplacementPalettes"), PaletteWidth, PF_R16_UINT, Uploads.Palettes);
 		}
-		if (Uploads->bViews)
+		if (Uploads.bViews)
 		{
-			const int32 Width = FMath::Min(Uploads->Views.Num(), LookupWidth);
-			Gpu.Views = CreateFilled(RHICmdList, TEXT("TextureReplacementViews"), Width, PF_R32G32B32A32_UINT, Uploads->Views.GetData(), Uploads->Views.Num(),
-				sizeof(FUintVector4));
-			Gpu.ViewMask = static_cast<uint32>(Uploads->Views.Num() - 1);
-			Gpu.ViewCount = Uploads->ViewCount;
+			const int32 Count = static_cast<int32>(Uploads.Views.size());
+			Gpu.Views = CreateFilled(RHICmdList, TEXT("TextureReplacementViews"), FMath::Min(Count, LookupWidth), PF_R32G32B32A32_UINT, Uploads.Views);
+			Gpu.ViewMask = static_cast<uint32>(Count - 1);
+			Gpu.ViewCount = Uploads.ViewCount;
 		}
 	});
 }

@@ -84,7 +84,7 @@ namespace Weltall
 	void FKernelPad::Vblank(FPadState Held, uint32 VblankCount, FPadState SecondHeld)
 	{
 		const std::array<FKernelPadWords, Ports> Words{Read(State[0], FirstPortButtons(Held), Held, VblankCount),
-			Read(State[1], LogicalButtons(ReportWord(SecondHeld)), SecondHeld, VblankCount)};
+			Read(State[1], FirstPortButtons(ReportWord(SecondHeld), bJapaneseCommands && bBothPorts), SecondHeld, VblankCount)};
 		if (Count < QueueCapacity)
 		{
 			Queue[static_cast<std::size_t>((First + Count++) % QueueCapacity)] = Words;

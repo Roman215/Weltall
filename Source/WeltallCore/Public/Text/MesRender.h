@@ -8,6 +8,24 @@
 
 namespace Weltall
 {
+	/** An image text is typed into, two lines in it: its units, Pitch of them a row, and as many glyph marks (FVramGlyphs), or none for a font that has no finer glyphs. */
+	struct FMesImage
+	{
+		std::span<uint16> Units;
+		int32 Pitch = 0;
+		std::span<uint32> Marks{};
+	};
+
+	/** The image of Units with the marks Glyphs keeps beside them, made ready for text in Font: as many as the units, or none. */
+	WELTALLCORE_API FMesImage MesImageOf(const FMesFont* Font, std::span<uint16> Units, int32 Pitch, FVramGlyphs& Glyphs);
+	WELTALLCORE_API FMesImage MesImageOf(const FMesFont* Font, FVramImage& Image);
+
+	/**
+	 * Marks Code's glyph where it was typed into the image: 3 x 13 units from X and Top, in Plane, for a finer font to be drawn
+	 * there. Style is GlyphMark::LetterOnly for a glyph typed without its outline.
+	 */
+	WELTALLCORE_API void MarkMesGlyph(const FMesFont& Font, FMesCode Code, const FMesImage& Image, int32 X, int32 Plane, int32 Top = 0, uint16 Style = 0);
+
 	/**
 	 * The kernel's string renderer, with which the menus and the battle make their text
 	 * images: String typed on one line at once by Typing (a one-line window as wide as the text may run), each
@@ -22,10 +40,10 @@ namespace Weltall
 	 * drawn as the French translation's program draws it, X pixels from the left, with a drop shadow; StepBudget is the
 	 * glyphs its step had left (FMesPlacedGlyph), which that program's drawing reads.
 	 */
-	WELTALLCORE_API void DrawMesGlyph(const FMesFont* Font, FMesCode Code, std::span<uint16> Units, int32 Pitch, int32 X, int32 Plane, uint8 StepBudget = 0);
+	WELTALLCORE_API void DrawMesGlyph(const FMesFont* Font, FMesCode Code, const FMesImage& Image, int32 X, int32 Plane, uint8 StepBudget = 0);
 
 	/**
-	 * What a window's latest step typed, drawn into the image its strips share (Units, Pitch units a row), and each
+	 * What a window's latest step typed, drawn into the image its strips share, and each
 	 * strip typed on handed to Upload in turn, the strip of the line the text is on last and whether or not a glyph
 	 * was typed on it: the kernel uploads that strip after every step. The image is never cleared, so a line types
 	 * over what the lines before it left in its plane, and an upload made before the next line is drawn is what a
@@ -33,7 +51,7 @@ namespace Weltall
 	 * text types a page's lines in one tick.
 	 */
 	template <typename TUpload>
-	void DrawMesTypedLines(const FMesFont* Font, const FMesWindow& Window, std::span<uint16> Units, int32 Pitch, TUpload&& Upload)
+	void DrawMesTypedLines(const FMesFont* Font, const FMesWindow& Window, const FMesImage& Image, TUpload&& Upload)
 	{
 		const int32 Current = Window.CurrentStrip();
 		const std::span<const FMesPlacedGlyph> Glyphs = Window.TypedGlyphs();
@@ -41,7 +59,7 @@ namespace Weltall
 		{
 			for (const FMesPlacedGlyph& Glyph : Glyphs.subspan(static_cast<std::size_t>(Line.First), static_cast<std::size_t>(Line.Count)))
 			{
-				DrawMesGlyph(Font, Glyph.Code, Units, Pitch, Glyph.XUnits, Line.Strip & 1, Glyph.StepBudget);
+				DrawMesGlyph(Font, Glyph.Code, Image, Glyph.XUnits, Line.Strip & 1, Glyph.StepBudget);
 			}
 			if (Line.Strip != Current)
 			{

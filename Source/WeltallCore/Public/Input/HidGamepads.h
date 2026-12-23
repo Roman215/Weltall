@@ -49,6 +49,12 @@ namespace Weltall
 		return 1u << static_cast<uint32>(Control);
 	}
 
+	/** The name bindings give a control ("Gamepad_FaceButton_Bottom"). */
+	WELTALLCORE_API std::string_view GamepadControlName(EGamepadControl Control);
+
+	/** The control a binding's key names; none for any other key, a stick's axes among them. */
+	WELTALLCORE_API std::optional<EGamepadControl> GamepadControlNamed(std::string_view Key);
+
 	/** Where a gamepad's controls stand: its buttons (EGamepadControl bits), its sticks -1 to 1 (right and up positive), its triggers 0 to 1. */
 	struct FGamepadReading
 	{

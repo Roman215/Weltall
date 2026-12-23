@@ -1,8 +1,11 @@
 #include "Screens/MovieScreen.h"
 
+#include "DisplayScreenFrame.h"
+#include "Game/MovieProgram.h"
 #include "Media/GameMovies.h"
 #include "Media/Iso9660.h"
 #include "Media/PsxExecutable.h"
+#include "Rendering/GameDisplayDevice.h"
 #include "Timing/PsxTiming.h"
 #include "WeltallLog.h"
 
@@ -53,9 +56,11 @@ TSharedPtr<FMovieScreen> FMovieScreen::Open(const Weltall::FIso9660& Disc, int32
 FMovieScreen::FMovieScreen(const Weltall::FCdImage& Image, Weltall::FMovieLocation Location, uint32 EndFrame, bool bSkippable, Weltall::FGameSoundSystem& Sound,
 	Weltall::EMovieFilter InFilter, std::optional<Weltall::FMovieSubtitles> Subtitles)
 	: Player(Image, Location, {.EndFrame = EndFrame, .bSkippable = bSkippable}, Sound, std::move(Subtitles)), Vblanks(Weltall::PsxTiming::FrameSeconds),
-	  Filter(InFilter)
+	  Device(MakeUnique<FGameDisplayDevice>()), Picture(*Device), Frames(MakeUnique<FDisplayScreenFrames>()), Filter(InFilter)
 {
 }
+
+FMovieScreen::~FMovieScreen() = default;
 
 void FMovieScreen::Update(double DeltaSeconds, Weltall::FPadState Held)
 {
@@ -78,5 +83,7 @@ void FMovieScreen::Update(double DeltaSeconds, Weltall::FPadState Held)
 
 TSharedRef<const IScreenFrame> FMovieScreen::CaptureFrame() const
 {
-	return Picture.Capture(Screen, Window);
+	const TSharedRef<FDisplayScreenFrame> Frame = Frames->Take();
+	Picture.Capture(Weltall::FMovieProgram::Screen, Weltall::FMovieProgram::Window, Frame->Frame);
+	return Frame;
 }

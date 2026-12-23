@@ -3,8 +3,7 @@
 #include "Game/StateNotice.h"
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
-#include "Support/GameText.h"
-#include "Text/MesGlyphs.h"
+#include "Support/MenuWords.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -83,7 +82,7 @@ TEST_CASE("A state slot's read tells an empty slot, another version's state and 
 	Written.resize(Written.size() / 2);
 	REQUIRE_FALSE(ReplaceWholeFile(Slots.File(1), Written));
 	CHECK_FALSE(Slots.Read(Told).has_value());
-	CHECK(Told.Line == "Slot 1 can't be read.");
+	CHECK(Told.Line == "Couldn't read slot 1.");
 }
 
 TEST_CASE("A state's line shows at once, holds two seconds and fades over half of one", "[Game]")
@@ -107,29 +106,20 @@ TEST_CASE("A state's line shows at once, holds two seconds and fades over half o
 TEST_CASE("Every save state line, and every other line the corner tells, is in the game's font and fits across the screen", "[Game][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Resident = Testing::LoadMesResident(*Disc);
 	// The line starts 12 pixels in and ends as far from the screen's right edge.
 	constexpr int32 Room = 320 - 2 * 12;
-	const auto Width = [&Resident](std::string_view Words)
-	{
-		int32 Units = 0;
-		for (const char Character : Words)
-		{
-			const std::optional<FMesCode> Code = MesCodeOfCharacter(Character);
-			CHECK(Code.has_value());
-			Units += Code ? Resident.Font.WidthUnits(*Code) : 0;
-		}
-		return Units * 4;
-	};
 	const std::string Number = "10";
 	const std::string Time = "199:59";
-	for (const std::string& Line : {OptionsText::Fill(Text::Saved, {Number}), OptionsText::Fill(Text::Loaded, {Number}),
-			 OptionsText::Fill(Text::Chosen, {Number, Time}), OptionsText::Fill(Text::ChosenEmpty, {Number}), std::string(Text::CannotSave),
-			 OptionsText::Fill(Text::NotWritten, {Number}), OptionsText::Fill(Text::Empty, {Number}), OptionsText::Fill(Text::OtherVersion, {Number}),
-			 OptionsText::Fill(Text::Unreadable, {Number}), OptionsText::Fill(Text::NeedsDisc, {Number, "2"}), OptionsText::Fill(Text::OtherFiles, {Number}),
-			 std::string(OptionsText::SecondDisc::ExpansionMissing)})
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		INFO(Line);
-		CHECK(Width(Line) <= Room);
-	}
+		for (const std::string& Line : {OptionsText::Fill(Text::Saved, {Number}), OptionsText::Fill(Text::Loaded, {Number}),
+				 OptionsText::Fill(Text::Chosen, {Number, Time}), OptionsText::Fill(Text::ChosenEmpty, {Number}), std::string(Text::CannotSave),
+				 OptionsText::Fill(Text::NotWritten, {Number}), OptionsText::Fill(Text::Empty, {Number}), OptionsText::Fill(Text::OtherVersion, {Number}),
+				 OptionsText::Fill(Text::Unreadable, {Number}), OptionsText::Fill(Text::NeedsDisc, {Number, "2"}), OptionsText::Fill(Text::OtherFiles, {Number}),
+				 std::string(OptionsText::SecondDisc::ExpansionMissing)})
+		{
+			INFO(Line);
+			CHECK(Testing::WordsWidth(Font, Line) <= Room);
+		}
+	});
 }

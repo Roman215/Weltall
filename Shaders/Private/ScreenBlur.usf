@@ -1,5 +1,4 @@
-// Blurs a picture as the PlayStation's 2 x 2 means do: each pixel the mean of itself and the pixels one of the original
-// screen's pixels to its right, below it, and both, the taps kept inside the picture's area.
+// Blurs a picture as the PlayStation's 2 x 2 means do (ScreenBlurRules.ush).
 
 #include "/Engine/Public/Platform.ush"
 
@@ -12,13 +11,9 @@ float4 AreaUv;
 // One pixel of the original's screen, in the source's pixels.
 float Step;
 
-float4 Tap(float2 Position)
-{
-	return Source.SampleLevel(LinearClamp, clamp(Position / SourceSize, AreaUv.xy, AreaUv.zw), 0);
-}
+#include "/Weltall/Private/ScreenBlurRules.ush"
 
 float4 MainPS(float4 SvPosition : SV_POSITION) : SV_Target0
 {
-	const float2 At = SvPosition.xy;
-	return (Tap(At) + Tap(At + float2(Step, 0.0)) + Tap(At + float2(0.0, Step)) + Tap(At + float2(Step, Step))) * 0.25;
+	return BlurredPixel(SvPosition.xy);
 }

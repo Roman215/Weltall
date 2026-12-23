@@ -2,6 +2,7 @@
 
 #include "Foundation/Result.h"
 #include "Foundation/Types.h"
+#include "Text/MesEncoding.h"
 
 #include <span>
 #include <vector>
@@ -30,7 +31,7 @@ namespace Weltall
 		/** The small face of the menus, the battle's panels and the results screen (24 × 24 at 8 bits), made so. */
 		WELTALLCORE_API TResult<FTim> SmallFace(std::span<const uint8> Face);
 
-		/** "Id" in the message encoding, ended by 0: his name wherever the menus type the party's. */
-		WELTALLCORE_API std::span<const uint8> Name();
+		/** "Id" (イド) in a release's text codes, ended by 0: his name wherever the menus type the party's. */
+		WELTALLCORE_API std::span<const uint8> Name(const FMesEncoding& Encoding = FMesEncoding::Usa());
 	}
 }

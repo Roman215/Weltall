@@ -39,6 +39,7 @@ namespace Weltall
 	class IMenuAssets;
 	class IMenuDeviceFiles;
 	class IMenuDiscFolder;
+	class IMenuUpdates;
 	class FVram;
 	class IVramUploads;
 	struct FPlayClock;
@@ -147,6 +148,8 @@ namespace Weltall
 		virtual IMenuDeviceFiles* DeviceFiles() const { return nullptr; }
 		/** The computer's folder dialog for the disc folder, on the Saves page; none where the game has no such page row. */
 		virtual IMenuDiscFolder* DiscFolder() const { return nullptr; }
+		/** Whether a newer version is out, on the Display page; none where the game cannot ask. */
+		virtual IMenuUpdates* Updates() const { return nullptr; }
 		/** The mods found; none where the game looked for none. */
 		virtual FMenuMods Mods() const { return {}; }
 		/** Whether the game has its example scenes to copy into the Mods folder. */
@@ -161,7 +164,7 @@ namespace Weltall
 	struct FPressedKey
 	{
 		std::string Key;
-		/** For an axis moved (a stick, the mouse, its wheel), the way it moved: +1 or -1; 0 for a key or button pressed. */
+		/** For an axis moved, the way it moved: +1 for a stick or the mouse moved up or right and the wheel turned up, -1 for the other way; 0 for a key or button pressed. */
 		int32 Axis = 0;
 
 		bool operator==(const FPressedKey&) const = default;

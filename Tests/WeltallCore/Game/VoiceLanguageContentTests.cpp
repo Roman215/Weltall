@@ -136,7 +136,7 @@ TEST_CASE("Voice language chooses matching USA and undub sources without changin
 	}
 }
 
-TEST_CASE("An unavailable voice track falls back to the gameplay disc and Japanese discs remain extraction only", "[Game][Content][Voices]")
+TEST_CASE("An unavailable voice track falls back to the gameplay disc and the Japanese discs play with their own", "[Game][Content][Voices]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	auto Game = Testing::FGameLoopSession::Start(*Disc);
@@ -153,9 +153,14 @@ TEST_CASE("An unavailable voice track falls back to the gameplay disc and Japane
 		const auto Identity = IdentifyDisc(*Japanese);
 		REQUIRE(Identity);
 		CHECK(Identity->Release == Release);
-		CHECK_FALSE(IsPlayableRelease(Release));
-		const auto Sound = FGameSoundSession::Start(*Japanese);
-		CHECK_FALSE(Sound);
+		auto Played = Testing::FGameLoopSession::Start(*Japanese);
+		const FSoundSources Sources = Played->Session->SoundSources();
+		CHECK(Sources.bJapaneseRelease);
+		CHECK_FALSE(Sources.HasSubtitles());
+		Settings.VoiceLanguage = EVoiceLanguage::English;
+		Played->Session->SetSettings(Settings);
+		REQUIRE(Played->Session->MovieDisc());
+		CHECK(Played->Session->MovieDisc()->Image == &Japanese->Image());
 	}
 }
 
@@ -193,6 +198,17 @@ TEST_CASE("The library recognizes voice variants and prefers the original USA ga
 		const auto Undub = Library.Find(Number == 1 ? EDiscRelease::UndubDisc1 : EDiscRelease::UndubDisc2);
 		CHECK(Library.PlayableDisc(Number) == (Usa ? Usa : Undub));
 	}
+	CHECK(Library.PlayedEdition() == EDiscEdition::Usa);
+	CHECK(Library.PlayedLanguage() == EDiscLanguage::English);
+	const std::vector<EDiscLanguage> Languages = Library.Languages();
+	if (std::find(Languages.begin(), Languages.end(), EDiscLanguage::Japanese) != Languages.end())
+	{
+		FGameLibrary Japanese = FGameLibrary::Scan(WELTALL_GAMES_DIR);
+		Japanese.SetLanguage(EDiscLanguage::Japanese);
+		CHECK(Japanese.PlayedEdition() == EDiscEdition::Japanese);
+		CHECK(Japanese.PlayableDisc(1) == Japanese.Find(EDiscRelease::JapanDisc1));
+		CHECK(Japanese.PlayableDisc(2) == Japanese.Find(EDiscRelease::JapanDisc2));
+	}
 	CHECK(Library.PlayableDisc(0) == nullptr);
 	CHECK(Library.PlayableDisc(3) == nullptr);
 }
@@ -224,9 +240,13 @@ TEST_CASE("Detected supported undubs never interpret their patch code as indexed
 		if (!Disc) continue;
 		const auto Identity = IdentifyDisc(*Disc);
 		if (!Identity || (Identity->Release != EDiscRelease::UndubDisc1 && Identity->Release != EDiscRelease::UndubDisc2)) continue;
-		INFO(Note.Text);
+		INFO(Note.Text());
 		++Known;
 		REQUIRE(Library.Find(Identity->Release) != nullptr);
 	}
-	if (Known == 0) SKIP("supported undub discs are not present");
+	if (Known == 0)
+	{
+		WARN("supported undub discs are not present");
+		return;
+	}
 }

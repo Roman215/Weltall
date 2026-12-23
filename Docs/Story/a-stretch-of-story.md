@@ -1,4 +1,4 @@
-# A stretch of story
+# A playable sequence
 
 The example scenes (`Content/Examples`) turn two narrated sections into playable sequences: the
 rematch with Ramsus above the forest, and Elly's trip to the Mass Driver. Each branches from the

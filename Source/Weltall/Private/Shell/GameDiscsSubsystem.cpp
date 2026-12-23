@@ -3,15 +3,19 @@
 #include "Engine/GameInstance.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
 #include "HAL/PlatformProperties.h"
+#include "Menu/OptionsText.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Shell/FolderDialog.h"
+#include "Shell/PlayerFolders.h"
 #include "Shell/PlayerSettingsSubsystem.h"
 #include "WeltallLog.h"
 
-#include <array>
+#include <filesystem>
+#include <string>
 
 #if PLATFORM_ANDROID
 #include <sys/stat.h>
@@ -28,7 +32,11 @@ namespace
 		bool CanChoose() const override { return FolderDialog::IsAvailable(); }
 		bool Choose() override { return Discs.ChooseFolder(); }
 		bool IsChoosing() const override { return Discs.IsChoosingFolder(); }
-		std::string Folder() const override { return std::string(TCHAR_TO_UTF8(*Discs.ChosenFolder())); }
+		std::string Folder() const override
+		{
+			const std::filesystem::path Chosen = Discs.Discs().Chosen();
+			return Chosen.empty() ? std::string() : std::string(TCHAR_TO_UTF8(*EnginePath(Chosen)));
+		}
 
 	private:
 		UGameDiscsSubsystem& Discs;
@@ -56,29 +64,22 @@ FString UGameDiscsSubsystem::GamesFolder()
 void UGameDiscsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
+	UPlayerSettingsSubsystem* Settings = Collection.InitializeDependency<UPlayerSettingsSubsystem>();
+	const std::filesystem::path Games(*GamesFolder());
+	const std::filesystem::path Program(*FPaths::ConvertRelativePathToFull(FPlatformProcess::BaseDir()));
 #if PLATFORM_ANDROID
 	// The player copies the discs in from a computer, which finds the folder made for them (Android may refuse a
 	// computer a new folder inside an app's own) and open to the shared storage's group, as the app's own folders are
 	// not: adb's shell, in that group, is refused a file in them.
-	const FString Games = GamesFolder();
-	IFileManager::Get().MakeDirectory(*Games, true);
-	chmod(TCHAR_TO_UTF8(*Games), S_IRWXU | S_IRWXG | S_ISGID);
+	IFileManager::Get().MakeDirectory(*GamesFolder(), true);
+	chmod(Games.c_str(), S_IRWXU | S_IRWXG | S_ISGID);
+	Found.emplace(Games, Program, std::string(), LogReport, Settings->Settings().GameLanguage);
 #else
-	UPlayerSettingsSubsystem* Settings = Collection.InitializeDependency<UPlayerSettingsSubsystem>();
 	Chooser = MakeUnique<FDiscFolderChooser>(*this);
 	// A disc folder chosen while the game runs is looked in at once.
-	SettingsChanged = Settings->OnSettingsChanged.AddWeakLambda(this, [this]()
-	{
-		if (ChosenFolder() != Scanned)
-		{
-			Rescan();
-		}
-	});
+	SettingsChanged = Settings->OnSettingsChanged.AddWeakLambda(this, [this, Settings]() { Found->FollowDiscFolder(Settings->Settings().DiscFolder); });
+	Found.emplace(Games, Program, Settings->Settings().DiscFolder, LogReport, Settings->Settings().GameLanguage);
 #endif
-	Scanned = ChosenFolder();
-	Discs = ScanFolders();
-	LogFound();
-	LogNotes();
 }
 
 void UGameDiscsSubsystem::Deinitialize()
@@ -91,21 +92,6 @@ void UGameDiscsSubsystem::Deinitialize()
 	Super::Deinitialize();
 }
 
-FString UGameDiscsSubsystem::ChosenFolder() const
-{
-#if PLATFORM_ANDROID
-	return {};
-#else
-	const std::filesystem::path Folder = Weltall::ChosenDiscFolder(GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().DiscFolder);
-	if (Folder.empty())
-	{
-		return {};
-	}
-	const std::u8string Name = Folder.u8string();
-	return FPaths::ConvertRelativePathToFull(UTF8_TO_TCHAR(reinterpret_cast<const char*>(Name.c_str())));
-#endif
-}
-
 bool UGameDiscsSubsystem::ChooseFolder()
 {
 	if (bChoosing || !Chooser || !FolderDialog::IsAvailable())
@@ -114,8 +100,10 @@ bool UGameDiscsSubsystem::ChooseFolder()
 	}
 	bChoosing = true;
 	OnChoosingChanged.Broadcast();
-	const FString Shown = ChosenFolder().IsEmpty() ? GamesFolder() : ChosenFolder();
-	FolderDialog::Open(TEXT("Choose the folder with your Xenogears disc images"), Shown, [Weak = TWeakObjectPtr<UGameDiscsSubsystem>(this)](const FString& Folder)
+	const std::filesystem::path Chosen = Found->Chosen();
+	const FString Shown = Chosen.empty() ? GamesFolder() : EnginePath(Chosen);
+	const std::string Title(Weltall::OptionsText::Window::ChooseDiscFolder);
+	FolderDialog::Open(UTF8_TO_TCHAR(Title.c_str()), Shown, [Weak = TWeakObjectPtr<UGameDiscsSubsystem>(this)](const FString& Folder)
 	{
 		if (UGameDiscsSubsystem* Discs = Weak.Get())
 		{
@@ -134,55 +122,5 @@ void UGameDiscsSubsystem::FolderChosen(const FString& Folder)
 		return;
 	}
 	UE_LOG(LogWeltall, Log, TEXT("Disc folder chosen: %s"), *Folder);
-	GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->KeepDiscFolder(std::string(TCHAR_TO_UTF8(*Folder)));
-}
-
-Weltall::FGameLibrary UGameDiscsSubsystem::ScanFolders() const
-{
-	if (Scanned.IsEmpty())
-	{
-		return Weltall::FGameLibrary::Scan(std::filesystem::path(*GamesFolder()));
-	}
-	const std::array<std::filesystem::path, 2> Folders{std::filesystem::path(*GamesFolder()), std::filesystem::path(*Scanned)};
-	return Weltall::FGameLibrary::Scan(Folders);
-}
-
-void UGameDiscsSubsystem::LogFound() const
-{
-	const int32 Count = static_cast<int32>(Discs.Releases().size());
-	if (Scanned.IsEmpty())
-	{
-		UE_LOG(LogWeltall, Log, TEXT("Found %d of the game's discs in %s"), Count, *GamesFolder());
-	}
-	else
-	{
-		UE_LOG(LogWeltall, Log, TEXT("Found %d of the game's discs in %s and %s"), Count, *GamesFolder(), *Scanned);
-	}
-}
-
-const Weltall::FIso9660* UGameDiscsSubsystem::Find(Weltall::EDiscRelease Release) const
-{
-	return Discs.Find(Release);
-}
-
-void UGameDiscsSubsystem::Rescan()
-{
-	const std::size_t Before = Discs.Releases().size();
-	const bool bNewFolder = ChosenFolder() != Scanned;
-	Scanned = ChosenFolder();
-	Discs.Adopt(ScanFolders());
-	if (Discs.Releases().size() != Before || bNewFolder)
-	{
-		LogFound();
-		LogNotes();
-	}
-}
-
-void UGameDiscsSubsystem::LogNotes() const
-{
-	for (const Weltall::FLibraryNote& Note : Discs.Notes())
-	{
-		const std::u8string File = std::filesystem::path(Note.File).make_preferred().u8string();
-		UE_LOG(LogWeltall, Warning, TEXT("%s: %hs"), UTF8_TO_TCHAR(reinterpret_cast<const char*>(File.c_str())), Note.Text.c_str());
-	}
+	GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Keeper().KeepDiscFolder(std::string(TCHAR_TO_UTF8(*Folder)));
 }

@@ -13,6 +13,7 @@
 #include "Game/IdsPictures.h"
 #include "Graphics/TextureRegion.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 #include "Media/PsxExecutable.h"
 #include "Text/MesRender.h"
 #include "Text/MessageOverrides.h"
@@ -321,6 +322,23 @@ namespace Weltall
 		return Places;
 	}
 
+	FBattleHudPlaces FBattleHudPlaces::Japanese()
+	{
+		FBattleHudPlaces Places;
+		Places.NameWindowWidth = 100;
+		Places.NameBoxCentre = 0x3A;
+		return Places;
+	}
+
+	FBattleResultPlaces FBattleResultPlaces::Japanese()
+	{
+		FBattleResultPlaces Places;
+		Places.PortraitX = 0x24;
+		Places.LevelUpPortraitX = 0x44;
+		Places.LearnedPortraitX = 0x44;
+		return Places;
+	}
+
 	FBattleResultPlaces FBattleResultPlaces::French()
 	{
 		FBattleResultPlaces Places;
@@ -411,7 +429,7 @@ namespace Weltall
 		{
 			return File.Error();
 		}
-		const TResult<std::vector<uint8>> Program = ReadBattleProgram(Image, Index);
+		const TResult<std::vector<uint8>> Program = ReadProgramFile(Image, Index, EProgramFile::Battle);
 		if (!Program)
 		{
 			return Program.Error();
@@ -472,6 +490,11 @@ namespace Weltall
 			{
 				Resources->ResultPlaces = FBattleResultPlaces::French();
 			}
+		}
+		if (Index.IsJapanese())
+		{
+			Resources->Tables.Places = FBattleHudPlaces::Japanese();
+			Resources->ResultPlaces = FBattleResultPlaces::Japanese();
 		}
 		const std::array<std::pair<std::string_view, std::vector<uint8>*>, 5> Tables = {{
 			{MessageTables::Battle, &Resources->Messages},

@@ -271,6 +271,12 @@ namespace Weltall
 					return;
 				}
 				Context.Combatants[Slot] = Scene.Enemy(Type);
+				if (Context.Balance.bStoryMode)
+				{
+					// Slower than anyone in the party, whom no random battles have raised, and with next to no Ether damage.
+					Context.Combatants[Slot].Agility = 0;
+					Context.Combatants[Slot].Ether = 0;
+				}
 				FBattleAiRecord& Ai = Context.AiRecords[Enemy];
 				const uint32 Block = Scene.ScriptBlock(Type);
 				for (int32 Script = 0; Script < 4; ++Script)
@@ -459,6 +465,7 @@ namespace Weltall
 		const FGameBalance Balance = Context.Balance;
 		const std::array<uint8, 2> NewGameWeltallMultipliers = Context.NewGameWeltallMultipliers;
 		const EMesAutoAdvance AutoAdvance = Context.AutoAdvance;
+		const EBattleMessageBoxes MessageBoxes = Context.MessageBoxes;
 		Context = FBattleContext{};
 		Context.GameState = State;
 		Context.Unreached = Unreached;
@@ -473,6 +480,7 @@ namespace Weltall
 		Context.Balance = Balance;
 		Context.NewGameWeltallMultipliers = NewGameWeltallMultipliers;
 		Context.AutoAdvance = AutoAdvance;
+		Context.MessageBoxes = MessageBoxes;
 		Context.Formation = Formation;
 		Context.SceneFile = Scene.Bytes();
 		// The battle's memory starts cleared: zeros where the context names "none" until the setup and the

@@ -53,6 +53,8 @@ namespace Weltall
 	FTouchPad FTouchPad::Standard(float Aspect, ETouchMovement Movement)
 	{
 		FTouchPad Pad;
+		Pad.LaidOutAspect = Aspect;
+		Pad.LaidOutMovement = Movement;
 		const float Right = Aspect - ClusterInset;
 		const ETouchControlKind Mover = Movement == ETouchMovement::Stick ? ETouchControlKind::Stick : ETouchControlKind::DirectionPad;
 		Pad.ControlList = {
@@ -69,6 +71,16 @@ namespace Weltall
 			{ETouchControlKind::Button, EPadButton::Start, Aspect - MiddleInset, UpperShoulderY, MiddleRadius},
 		};
 		return Pad;
+	}
+
+	bool FTouchPad::Follow(float Aspect, ETouchMovement Movement)
+	{
+		if (Aspect == LaidOutAspect && Movement == LaidOutMovement)
+		{
+			return false;
+		}
+		*this = Standard(Aspect, Movement);
+		return true;
 	}
 
 	bool FTouchPad::Press(uint64 Finger, float X, float Y)
@@ -224,6 +236,23 @@ namespace Weltall
 				Held |= Buttons;
 			}
 		}
+		return Held;
+	}
+
+	FPadState WithTouch(FPadState Held, const FPadState& Touched)
+	{
+		const uint16 ByStick = Held.StickButtons | Touched.StickButtons;
+		const uint16 ByOther = (Held.Buttons & ~Held.StickButtons) | (Touched.Buttons & ~Touched.StickButtons);
+		Held.StickButtons = static_cast<uint16>(ByStick & ~ByOther);
+		Held.Buttons |= Touched.Buttons;
+		// The touch pad's camera buttons always turn: it has no stick to turn with.
+		Held.ZoomButtons &= static_cast<uint16>(~Touched.Buttons);
+		if (Touched.StickX != FPadState::StickCentre || Touched.StickY != FPadState::StickCentre)
+		{
+			Held.StickX = Touched.StickX;
+			Held.StickY = Touched.StickY;
+		}
+		Held.bAnalog = Held.bAnalog || Touched.bAnalog;
 		return Held;
 	}
 }

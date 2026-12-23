@@ -56,22 +56,21 @@ namespace
 	};
 
 	/**
-	 * Runs the init scripts of maps First to End - 1 of the first disc, from zeroed variables with a
+	 * Runs the init scripts of maps First to End - 1 of Disc, from zeroed variables with a
 	 * new game's party, its sprite files loaded as the field enters its first map.
 	 */
-	FInitCensus RunInits(int32 First, int32 End)
+	FInitCensus RunInits(const FIso9660& Disc, int32 First, int32 End)
 	{
-		REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-		const auto Executable = ReadBootExecutable(*Disc);
+		const auto Executable = ReadBootExecutable(Disc);
 		REQUIRE(Executable);
 		const auto Index = FGameFileIndex::Read(*Executable);
 		REQUIRE(Index);
 		const auto Arctangents = FGteArctangents::Read(*Executable);
 		REQUIRE(Arctangents);
 		FGameState NewGame;
-		REQUIRE(Testing::CopyNewGameParty(Disc->Image(), *Index, NewGame));
-		FPartySpriteFiles EnteredParty(Disc->Image(), *Index);
-		FFieldDiscFiles Files(&Disc->Image(), &*Index);
+		REQUIRE(Testing::CopyNewGameParty(Disc.Image(), *Index, NewGame));
+		FPartySpriteFiles EnteredParty(Disc.Image(), *Index);
+		FFieldDiscFiles Files(&Disc.Image(), &*Index);
 		std::array<uint8, 3> FieldParty{};
 		REQUIRE_FALSE(EnteredParty.LoadForMap(false, NewGame, FieldParty));
 		FInitCensus Census;
@@ -79,7 +78,7 @@ namespace
 		for (int32 Number = First; Number < End; ++Number)
 		{
 			INFO("map " << Number);
-			auto Map = LoadFieldMap(Disc->Image(), *Index, Number);
+			auto Map = LoadFieldMap(Disc.Image(), *Index, Number);
 			REQUIRE(Map);
 			const auto Scripts = FEventScripts::Parse(Map->EventScripts);
 			REQUIRE(Scripts);
@@ -114,7 +113,7 @@ namespace
 			REQUIRE(Messages);
 			Context.Messages.Table = *Messages;
 			Context.Messages.EnterMap();
-			FFieldSprites Sprites(*SpriteFiles, Map->SpriteSlots, Party, Context.States, Disc->Image(), *Index);
+			FFieldSprites Sprites(*SpriteFiles, Map->SpriteSlots, Party, Context.States, Disc.Image(), *Index);
 			Sprites.System().Random = &Random;
 			Sprites.System().Arctangents = &*Arctangents;
 			Context.Models = &Sprites;
@@ -150,7 +149,8 @@ namespace
 // instruction the port does not run yet; the census of those instructions follows the port's progress.
 TEST_CASE("Every map's event scripts parse and their inits run to their end or an unimplemented opcode, maps 0 to 364", "[Field][Content]")
 {
-	const FInitCensus Census = RunInits(0, 365);
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const FInitCensus Census = RunInits(*Disc, 0, 365);
 	CHECK(Census.Maps == 365);
 	CHECK(Census.Completed == 365);
 	CHECK(Census.StoppedBy.empty());
@@ -158,7 +158,8 @@ TEST_CASE("Every map's event scripts parse and their inits run to their end or a
 
 TEST_CASE("Every map's event scripts parse and their inits run to their end or an unimplemented opcode, maps 365 to 729", "[Field][Content]")
 {
-	const FInitCensus Census = RunInits(365, 730);
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const FInitCensus Census = RunInits(*Disc, 365, 730);
 	CHECK(Census.Maps == 365);
 	CHECK(Census.Completed == 365);
 	CHECK(Census.StoppedBy.empty());

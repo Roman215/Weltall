@@ -11,7 +11,10 @@ namespace Weltall
 {
 	class FMesFont;
 
-	/** The port's name and version on the title screen, "Weltall 0.8.1", drawn over the title's picture and its menu. */
+	/**
+	 * A line of the port's on the title screen, drawn over the title's picture and its menu: its name and version,
+	 * "Weltall 0.8.1", and under them that a newer one is out.
+	 */
 	class FTitleMarkDrawing
 	{
 	public:
@@ -24,8 +27,8 @@ namespace Weltall
 		 */
 		WELTALLCORE_API static int32 Strength(const FFieldRenderState& Render, bool bUnderMenu);
 
-		/** The mark of Version at Level (0 to 255) as a list over the 320 x 224 game screen, its textures in Pictures(). */
-		WELTALLCORE_API void Build(std::string_view Version, int32 Level, const FMesFont& Font, FDrawList& Out);
+		/** Line, Row lines under the version's own place, at Level (0 to 255) as a list over the 320 x 224 game screen, its textures in Pictures(). */
+		WELTALLCORE_API void Build(std::string_view Line, int32 Row, int32 Level, const FMesFont& Font, FDrawList& Out);
 
 		const FVram& Pictures() const { return Words.Pictures(); }
 

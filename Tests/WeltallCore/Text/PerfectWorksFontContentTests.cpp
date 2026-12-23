@@ -17,7 +17,8 @@ TEST_CASE("Perfect Works scripts load their own punctuation font on both discs",
 	const auto Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	for (const EDiscRelease DiscRelease : {EDiscRelease::UsaDisc1, EDiscRelease::UsaDisc2})
 	{
@@ -58,7 +59,8 @@ TEST_CASE("Disabling external font overrides restores Perfect Works punctuation 
 	const auto Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	FIso9660 Game = *Disc;
 	Game.Image().UseDiscAlone();

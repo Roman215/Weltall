@@ -12,7 +12,7 @@ namespace Weltall
 	class FCdImage;
 	class FGameFileIndex;
 
-	/** A chapter of the story: its number from 1 in the story's order, the first value of the story's progress in it, and its title. */
+	/** A chapter of the story: its number from 1 in the story's order, the first value of the story's progress in it, and its title (UTF-8). */
 	struct FChapter
 	{
 		int32 Number = 0;

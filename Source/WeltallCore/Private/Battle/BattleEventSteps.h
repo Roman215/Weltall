@@ -11,6 +11,9 @@ namespace Weltall::BattleEventSteps
 	/** A handler's answer when the instruction waits for a frame inside itself; otherwise its length (0 waits). */
 	inline constexpr int32 TakeFrame = -1;
 	inline constexpr uint8 Free = FBattleEventRecord::Free;
+	/** FBattleEventRecord::PerformState. */
+	inline constexpr uint8 PerformEnded = 1;
+	inline constexpr uint8 PerformPlaying = 2;
 
 	/** The code's byte or little-endian word at an offset from the code's start; past the script faults. */
 	uint8 CodeByte(FBattleContext& Context, std::size_t Offset);

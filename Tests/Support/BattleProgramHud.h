@@ -29,6 +29,7 @@ namespace Weltall::Testing
 		void HideMessageBoxes() override { Hud.HideMessageBoxes(); }
 		void PlayMenuCue(EBattleMenuCue Cue, uint8 Slot, uint8 Arg) override { Hud.PlayMenuCue(Cue, Slot, Arg); }
 		void PlayEventCue(const FBattleEventCue& Cue) override { Hud.PlayEventCue(Cue); }
+		FMesExtent MeasureEventMessage(std::span<const uint8> Text, int32 MostUnits) const override { return Hud.MeasureEventMessage(Text, MostUnits); }
 		bool HasStopped() const override { return Hud.HasStopped(); }
 
 		EBattleHudFault Fault() const { return Hud.Fault(); }

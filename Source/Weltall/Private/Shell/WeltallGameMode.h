@@ -5,8 +5,6 @@
 #include "GameFramework/GameModeBase.h"
 #include "Shell/GameNotice.h"
 
-#include <string>
-
 #include "WeltallGameMode.generated.h"
 
 class SBorder;
@@ -56,14 +54,8 @@ private:
 	void ContinueWithOneDisc();
 	/** What the player is told while both discs are missing: where they go, what was found and what was not used. */
 	FText DiscsMissing() const;
-	/** The discs found and the files not used, as the screen without discs lists them; empty when there are none. */
-	std::string DiscsFound() const;
-	/**
-	 * Where the discs come in through the device's file picker: under the screen's button, the copy as it goes and the
-	 * discs found; under the stopped game's button, what became of the log's copy.
-	 */
+	/** Where the discs come in through the device's file picker, under the screen's button: the copy as it goes and the discs found. */
 	FText DiscsAdded() const;
-	FText LogSaved() const;
 	/** Why the game stopped, or cannot start (bStarted false), over its last picture or in its place. */
 	void ShowStopped(const Weltall::FError& Error, bool bStarted);
 	/** Follows the transfer on the notice's button; a copy of discs that ended looks for them at once. */
@@ -78,9 +70,12 @@ private:
 	void HideNotice();
 	/**
 	 * The game's input as the screen needs it: on a computer, the mouse shown and free while a notice has buttons to
-	 * click (the first one focused) or the folder dialog is open; otherwise captured and hidden, as play wants it.
+	 * click (the first one focused) or the folder dialog is open, or in a window where the player wants it free (held
+	 * and hidden only while one of its buttons is down); otherwise captured and hidden, as play wants it.
 	 */
 	void FollowInput();
+	/** The player's setting for the mouse in a window, in effect while the game is in one. */
+	bool WantsFreeMouse() const;
 
 	/** The game follows the player's settings as they change. */
 	FDelegateHandle SettingsChanged;
@@ -94,6 +89,8 @@ private:
 	/** The shown notice's first button; none without buttons. */
 	TSharedPtr<SWidget> NoticeButton;
 	uint64 TransferSeen = 0;
+	/** WantsFreeMouse as FollowInput last had it. */
+	bool bMouseFree = false;
 	/** The screen waiting for discs offers to go on with the one there. */
 	bool bContinueOffered = false;
 };

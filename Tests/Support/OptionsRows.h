@@ -7,6 +7,6 @@
 
 namespace Weltall::Testing
 {
-	/** Every row's label and value side by side in the options screen's list, every help line in its strip, in the font's widths and letters. */
-	bool OptionsRowsFit(const std::vector<FSettingsRow>& Rows, const FMesFont& Font);
+	/** Checks that each row's label and value fit side by side in the options screen's list and each help line in its strip, and that the font has their letters. */
+	void CheckOptionsRowsFit(const std::vector<FSettingsRow>& Rows, const FMesFont& Font);
 }

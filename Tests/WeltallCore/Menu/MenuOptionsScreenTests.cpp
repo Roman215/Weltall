@@ -7,7 +7,7 @@
 #include "Menu/MenuDeviceFiles.h"
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
-#include "Support/GameText.h"
+#include "Support/MenuWords.h"
 #include "Support/OptionsRows.h"
 #include "Support/MenuOracleRun.h"
 #include "Support/PressedKeys.h"
@@ -36,6 +36,7 @@ namespace
 		FDisplayModes DisplayModes() const override { return Display; }
 		IMenuAssets* Assets() const override { return AssetExport; }
 		IMenuDeviceFiles* DeviceFiles() const override { return Files; }
+		IMenuUpdates* Updates() const override { return Newest; }
 		FMenuMods Mods() const override { return Found; }
 		FSoundSources SoundSources() const override { return Sources; }
 		bool HasExampleScenes() const override { return bExampleScenes; }
@@ -51,6 +52,7 @@ namespace
 		std::vector<FPlayerSettings> Kept;
 		IMenuAssets* AssetExport = nullptr;
 		IMenuDeviceFiles* Files = nullptr;
+		IMenuUpdates* Newest = nullptr;
 		FMenuMods Found;
 		FSoundSources Sources;
 		bool bExampleScenes = false;
@@ -192,19 +194,29 @@ TEST_CASE("The Modding page changes balance and party options without external a
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.Balance.Encounters == EEncounterRate::Half);
-	// Down turns Deathblow levels off; once more, Left wraps Battle rules round to Rebalanced; past Arena rules, Left
-	// turns the party-change switch on; Up four times returns to Encounters, which Left steps again.
+	// Down turns Deathblow levels off; once more, Left wraps Deathblow practice round to None, then Battle rules to
+	// Rebalanced; past Arena rules, Left turns the damage cap off, story mode on, then the party-change switch on; Up seven
+	// times returns to Encounters, which Left steps again.
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
 	CHECK_FALSE(Settings.Current.Balance.bDeathblowLevels);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Left);
+	CHECK(Settings.Current.Balance.DeathblowPractice == EDeathblowPractice::None);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.Balance.BattleRules == EBattleRules::Rebalanced);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
+	CHECK_FALSE(Settings.Current.Balance.bDamageCap);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Left);
+	CHECK(Settings.Current.Balance.bStoryMode);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.bPartyChangeAnywhere);
-	for (int32 Row = 0; Row < 4; ++Row)
+	for (int32 Row = 0; Row < 7; ++Row)
 	{
 		Press(Menu, EPadButton::Up);
 	}
@@ -214,7 +226,7 @@ TEST_CASE("The Modding page changes balance and party options without external a
 	Press(Menu, EPadButton::Cross);
 	Press(Menu, EPadButton::R1);
 	Press(Menu, EPadButton::Right);
-	CHECK(Settings.Current.Balance == FGameBalance{ERewardRate::Double, ERewardRate::ThreeQuarters, EEncounterRate::Quarter, false, false, EBattleRules::Rebalanced, EArenaRules::Original});
+	CHECK(Settings.Current.Balance == FGameBalance{ERewardRate::Double, ERewardRate::ThreeQuarters, EEncounterRate::Quarter, false, false, EDeathblowPractice::None, EBattleRules::Rebalanced, EArenaRules::Original, false, true});
 	Press(Menu, EPadButton::Circle, 40);
 	REQUIRE(Settings.Kept.size() == 1);
 	CHECK(Settings.Kept.front().Balance.Gold == ERewardRate::ThreeQuarters);
@@ -343,44 +355,46 @@ TEST_CASE("The Modding page's Disc 2 rows switch the expansions, choose the one 
 TEST_CASE("Everything the Modding page's Disc 2 rows tell is in the game's font and fits", "[Menu][Content][Mods]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Resident = Testing::LoadMesResident(*Disc);
-	namespace Text = OptionsText::Modding;
-	// Names with the font's widest letters, as long as the rows show them: a value's 16 letters, a line's 30.
-	const std::string Value = std::string(14, 'W') + "..";
-	const std::string Line = std::string(28, 'W') + "..";
-	std::vector<FSettingsRow> Rows;
-	Rows.push_back({std::string(Text::Disc2), {}, {}});
-	for (const std::string_view Switch : {OptionsText::On, OptionsText::Off})
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		Rows.push_back({std::string(Text::Expansions.Label), std::string(Switch), OptionsText::Fill(Text::Expansions.Help)});
-	}
-	Rows.push_back({std::string(Text::Expansion), Value, OptionsText::Fill(Text::ExpansionHelp, {Line, Line})});
-	Rows.push_back({Value, std::string(Text::Unplayable), OptionsText::Fill(Text::UnplayableHelp, {Line})});
-	Rows.push_back({Value, std::string(Text::Unchanged), OptionsText::Fill(Text::UnchangedHelp, {Line})});
-	for (const std::string_view Files : {"1 file", "999 files"})
-	{
-		Rows.push_back({Value, std::string(Text::ForAnotherDisc), OptionsText::Fill(Text::ForAnotherDiscHelp, {Line, Files})});
-	}
-	for (const auto& Help : {Text::ExampleScenes.Help, Text::ExampleScenesCopied, Text::ExampleScenesThere, Text::ExampleScenesFailed})
-	{
-		Rows.push_back({std::string(Text::ExampleScenes.Label), {}, OptionsText::Fill(Help)});
-	}
-	for (const auto& Help : {Text::ExportDisc2.Help, Text::ExportDisc2Working, Text::ExportDisc2Done, Text::ExportDisc2Failed, Text::ExportDisc2Unavailable})
-	{
-		for (const std::string_view Shown : {std::string_view("100%"), OptionsText::Assets::States[1], OptionsText::Assets::States[3], OptionsText::Assets::States[5]})
+		namespace Text = OptionsText::Modding;
+		// Names with the font's widest letters, as long as the rows show them: a value's 16 letters, a line's 30.
+		const std::string Value = std::string(14, 'W') + "..";
+		const std::string Line = std::string(28, 'W') + "..";
+		std::vector<FSettingsRow> Rows;
+		Rows.push_back({std::string(Text::Disc2), {}, {}});
+		for (const OptionsText::FWords Switch : {OptionsText::On, OptionsText::Off})
 		{
-			Rows.push_back({std::string(Text::ExportDisc2.Label), std::string(Shown), OptionsText::Fill(Help)});
+			Rows.push_back({std::string(Text::Expansions.Label), std::string(Switch), OptionsText::Fill(Text::Expansions.Help)});
 		}
-	}
-	for (const auto& Help : {Text::MakeShareable.Help, Text::MakeShareableWorking, Text::MakeShareableDone, Text::MakeShareableFailed, Text::MakeShareableUnavailable,
-		Text::MakeShareableThere})
-	{
-		for (const std::string_view Shown : {std::string_view("100%"), OptionsText::Assets::States[1], OptionsText::Assets::States[3], OptionsText::Assets::States[5]})
+		Rows.push_back({std::string(Text::Expansion), Value, OptionsText::Fill(Text::ExpansionHelp, {Line, Line})});
+		Rows.push_back({Value, std::string(Text::Unplayable), OptionsText::Fill(Text::UnplayableHelp, {Line})});
+		Rows.push_back({Value, std::string(Text::Unchanged), OptionsText::Fill(Text::UnchangedHelp, {Line})});
+		for (const std::string& Files : {std::string(OptionsText::Saves::OneFile), OptionsText::Fill(OptionsText::Saves::ManyFiles, {"999"})})
 		{
-			Rows.push_back({std::string(Text::MakeShareable.Label), std::string(Shown), OptionsText::Fill(Help, {Line})});
+			Rows.push_back({Value, std::string(Text::ForAnotherDisc), OptionsText::Fill(Text::ForAnotherDiscHelp, {Line, Files})});
 		}
-	}
-	CHECK(Testing::OptionsRowsFit(Rows, Resident.Font));
+		for (const auto& Help : {Text::ExampleScenes.Help, Text::ExampleScenesCopied, Text::ExampleScenesThere, Text::ExampleScenesFailed})
+		{
+			Rows.push_back({std::string(Text::ExampleScenes.Label), {}, OptionsText::Fill(Help)});
+		}
+		for (const auto& Help : {Text::ExportDisc2.Help, Text::ExportDisc2Working, Text::ExportDisc2Done, Text::ExportDisc2Failed, Text::ExportDisc2Unavailable})
+		{
+			for (const OptionsText::FWords Shown : {OptionsText::FWords("100%"), OptionsText::Assets::States[1], OptionsText::Assets::States[3], OptionsText::Assets::States[5]})
+			{
+				Rows.push_back({std::string(Text::ExportDisc2.Label), std::string(Shown), OptionsText::Fill(Help)});
+			}
+		}
+		for (const auto& Help : {Text::MakeShareable.Help, Text::MakeShareableWorking, Text::MakeShareableDone, Text::MakeShareableFailed, Text::MakeShareableUnavailable,
+			Text::MakeShareableThere})
+		{
+			for (const OptionsText::FWords Shown : {OptionsText::FWords("100%"), OptionsText::Assets::States[1], OptionsText::Assets::States[3], OptionsText::Assets::States[5]})
+			{
+				Rows.push_back({std::string(Text::MakeShareable.Label), std::string(Shown), OptionsText::Fill(Help, {Line})});
+			}
+		}
+		Testing::CheckOptionsRowsFit(Rows, Font);
+	});
 }
 
 TEST_CASE("The Modding page's Export Disc 2 row starts the export and stops it, and waits while another export runs", "[Menu][Content][Mods]")
@@ -690,10 +704,10 @@ TEST_CASE("Discs that give voices while the options screen is open change the So
 	Wait(Menu, 30);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Cross, 40);
-	// Sound, down from the first volume past the others, the output's rows and the heading to the voices: English
-	// alone, which Right does not change.
+	// Sound, down from the first volume past the others, the output's rows, the heading and the menus' language to the
+	// voices: English alone, which Right does not change.
 	Press(Menu, EPadButton::R1);
-	for (int32 Row = 0; Row < 7; ++Row)
+	for (int32 Row = 0; Row < 8; ++Row)
 	{
 		Press(Menu, EPadButton::Down);
 	}
@@ -706,6 +720,68 @@ TEST_CASE("Discs that give voices while the options screen is open change the So
 	Press(Menu, EPadButton::Right);
 	CHECK(Settings.Current.VoiceLanguage != EVoiceLanguage::Automatic);
 	CHECK(Settings.Changes == 1);
+}
+
+TEST_CASE("The Display page's updates row asks for the newest release, and opens its page once a newer one is known", "[Menu][Content][Updates]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const auto Executable = ReadBootExecutable(*Disc);
+	REQUIRE(Executable);
+	class FNewest final : public IMenuUpdates
+	{
+	public:
+		FUpdateNews News() override { return Known; }
+		bool Check() override
+		{
+			++Checks;
+			Known = {EUpdateState::Asking};
+			return true;
+		}
+		bool OpenPage() override
+		{
+			++Opened;
+			return true;
+		}
+		FUpdateNews Known;
+		int32 Checks = 0;
+		int32 Opened = 0;
+	} Newest;
+	FRecordedSettings Settings;
+	Settings.Newest = &Newest;
+	auto Play = FMenuPlay::NewGame(Disc->Image(), *Executable, 1, {EMenuMode::LoadGame, 0, false}, nullptr, &Settings);
+	REQUIRE(Play);
+	FMenuPlay& Menu = **Play;
+	Wait(Menu, 30);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Cross, 40);
+	// Display, down to its last row, the check at startup, which Left turns off; up to the check itself.
+	FSettingsContext Rows;
+	Rows.Updates.emplace();
+	for (int32 Row = 1; Row < FSettingsPages::RowCount(ESettingsPage::Display, Rows); ++Row)
+	{
+		Press(Menu, EPadButton::Down);
+	}
+	Press(Menu, EPadButton::Left);
+	CHECK_FALSE(Settings.Current.bCheckForUpdates);
+	Press(Menu, EPadButton::Up);
+	const int32 Changes = Settings.Changes;
+	Press(Menu, EPadButton::Right);
+	CHECK(Settings.Changes == Changes);
+	Press(Menu, EPadButton::Cross);
+	CHECK(Newest.Checks == 1);
+	CHECK(Newest.Opened == 0);
+	// The answer comes while the page is open: Cross opens the newer version's page, and asks no more.
+	Newest.Known = {EUpdateState::Newer, "1.0.6"};
+	Wait(Menu, 4);
+	Press(Menu, EPadButton::Cross);
+	CHECK(Newest.Checks == 1);
+	CHECK(Newest.Opened == 1);
+	// The screen opened again has it first.
+	Press(Menu, EPadButton::Circle, 40);
+	Press(Menu, EPadButton::Cross, 40);
+	Press(Menu, EPadButton::Cross);
+	CHECK(Newest.Checks == 1);
+	CHECK(Newest.Opened == 2);
 }
 
 TEST_CASE("The CRT filter's row opens its parts, each change handed on at once, and Cancel goes back to the row", "[Menu][Content]")
@@ -765,10 +841,12 @@ TEST_CASE("The Normal Menu's eighth orb, over Status, opens the options screen a
 	Press(Menu, EPadButton::Up);
 	Press(Menu, EPadButton::Cross, 40);
 	// It opens on Display, on full screen; Down to the window's size, Right: the display's next size up from the window's;
-	// Down, Left: the picture 4:3; Down three times, past integer scaling, to the scenery's texels, Right: crisp.
+	// Down twice, past the mouse in a window, Left: the picture 4:3; Down three times, past integer scaling, to the
+	// scenery's texels, Right: crisp.
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Right);
 	CHECK(Settings.Current.Display.WindowSize == FDisplaySize{1920, 1080});
+	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Down);
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.Display.Aspect == EDisplayAspect::Standard);

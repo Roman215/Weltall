@@ -1,7 +1,10 @@
 #include "Foundation/LittleEndian.h"
 #include "Menu/MenuMain.h"
+#include "Text/MesCharacters.h"
 #include "Text/MesFont.h"
 #include "Text/MesGlyphs.h"
+#include "Text/MesRender.h"
+#include "Text/ShiftJisText.h"
 
 #include <algorithm>
 namespace Weltall
@@ -123,6 +126,7 @@ namespace Weltall
 					bInked = true;
 				}
 			}
+			MarkMesGlyph(Font, Code, MesImageOf(&Font, Image), Left / 4, 0, Top, GlyphMark::LetterOnly);
 			return bInked;
 		}
 	}
@@ -171,6 +175,10 @@ namespace Weltall
 			RenderMemberName(Slot, Character, File);
 		}
 		BuildTimeAndNumber(Data);
+		if (Resources.IsJapanese())
+		{
+			Details.Number.clear();
+		}
 		const bool bFrench = Resources.IsFrench();
 		const int32 Width = bFrench ? GlyphCell : GlyphWidth;
 		const uint8 CellTop = static_cast<uint8>(bFrench ? FrenchCellTop : 0xF0);
@@ -244,7 +252,7 @@ namespace Weltall
 		const FMenuMainTables& Tables = Resources.Main();
 		const std::size_t Strip = static_cast<std::size_t>(FirstDetailStrip + Slot);
 		DetailNameImage.Rect = {static_cast<int16>(NamePageX + Tables.NameStripX[Strip]), static_cast<int16>(Tables.NameStripY[Strip]), NameStripWidth, NameRows};
-		DetailNameImage.Units.assign(static_cast<std::size_t>(NameStripWidth * NameRows), 0);
+		DetailNameImage.Blank(static_cast<std::size_t>(NameStripWidth * NameRows));
 		RenderString(NameTyping, DetailNameImage, GlyphScratch, 0);
 		Upload(DetailNameImage);
 	}
@@ -302,7 +310,7 @@ namespace Weltall
 	void FMenuMain::ClearFileTitle()
 	{
 		TitleImage.Rect = {TitleX, TitleY, TitleUnits, TitleRows};
-		TitleImage.Units.assign(static_cast<std::size_t>(TitleUnits * TitleRows), 0);
+		TitleImage.Blank(static_cast<std::size_t>(TitleUnits * TitleRows));
 		const FVram::FKindScope TypedKind(MenuVram, EVramUploadKind::Text);
 		MenuVram.Upload(TitleImage);
 		Flags[MenuFlag::FileDetails] = 0;
@@ -321,9 +329,25 @@ namespace Weltall
 		const std::span<const uint8> Head(Listed.Head);
 		const FMesFont& Font = *Services.Text.Font;
 		TitleImage.Rect = {TitleX, TitleY, TitleUnits, TitleRows};
-		TitleImage.Units.assign(static_cast<std::size_t>(TitleUnits * TitleRows), 0);
+		TitleImage.Blank(static_cast<std::size_t>(TitleUnits * TitleRows));
 		std::size_t At = TitleInHead;
 		int32 LastInked = -1;
+		if (Resources.IsJapanese())
+		{
+			// The first line, the game's name and the play time, is never shown.
+			int32 Place = ShownLineFirst;
+			std::string Title = TextOfShiftJis(Head.subspan(TitleInHead + static_cast<std::size_t>(ShownLineFirst) * 2, TitleBytes - static_cast<std::size_t>(ShownLineFirst) * 2));
+			for (std::string_view Rest = Title; !Rest.empty() && Place < TitleGlyphs; ++Place)
+			{
+				const std::optional<FMesCharacterCode> Character = FMesCharacters::Japanese().CodeAt(Rest);
+				if (Character && TypeTitleGlyph(TitleImage, Font, Character->Code, Place))
+				{
+					LastInked = Place;
+				}
+				Rest.remove_prefix(std::max<std::size_t>(Utf8SequenceLength(Rest), 1));
+			}
+			At = TitleInHead + TitleBytes;
+		}
 		for (int32 Place = 0; Place < TitleGlyphs && At < TitleInHead + TitleBytes && Head[At] != 0; ++Place)
 		{
 			const bool bWide = Head[At] >= 0x80;

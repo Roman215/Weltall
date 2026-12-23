@@ -6,6 +6,7 @@
 // and to the picture's UVs.
 
 #include "/Engine/Public/Platform.ush"
+#include "/Weltall/Private/FieldPictureRules.ush"
 
 // Each vertex: where it is drawn (xy) and which place of the picture it shows (zw).
 StructuredBuffer<float4> Vertices;
@@ -33,18 +34,15 @@ void MainVS(
 	noperspective out float OutShade : TEXCOORD1)
 {
 	const float4 Vertex = Vertices[VertexId];
-	const float2 Pixel = Vertex.xy * Placement.xy + Placement.zw;
-	const float2 Ndc = Pixel / TargetSize * 2.0 - 1.0;
-	OutPosition = float4(Ndc.x, -Ndc.y, 0.0, 1.0);
-	OutUv = Vertex.zw * SourcePlacement.xy + SourcePlacement.zw;
+	OutPosition = FieldPicturePosition(Vertex.xy, Placement, TargetSize);
+	OutUv = FieldPictureUv(Vertex.zw, SourcePlacement);
 	OutShade = bShaded != 0 ? Shades[VertexId] : 1.0;
 }
 
 float4 MainPS(float4 SvPosition : SV_POSITION, noperspective float2 Uv : TEXCOORD0, noperspective float Shade : TEXCOORD1) : SV_Target0
 {
 	const float3 Texel = Source.SampleLevel(SourceSampler, Uv, 0).rgb;
-	// The frame buffer's 5 bits a channel: a pixel whose channels all round down to 0 there is its black.
-	if (bBlackIsTransparent != 0 && all(Texel < 8.0 / 255.0))
+	if (bBlackIsTransparent != 0 && IsPictureBlack(Texel))
 	{
 		discard;
 	}

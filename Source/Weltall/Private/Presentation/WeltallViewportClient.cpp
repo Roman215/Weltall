@@ -12,6 +12,7 @@
 #include "Screens/GameScreenSubsystem.h"
 #include "Shell/PlayerSettingsSubsystem.h"
 #include "Shell/AndroidDisplay.h"
+#include "Shell/GraphicsStart.h"
 #include "UnrealClient.h"
 
 void UWeltallViewportClient::Init(FWorldContext& WorldContext, UGameInstance* OwningGameInstance, bool bCreateNewAudioDevice)
@@ -43,12 +44,13 @@ void UWeltallViewportClient::KeepFullscreen(bool bFullscreen)
 	{
 		Weltall::FPlayerSettings Updated = Settings->Settings();
 		Updated.Display.bFullScreen = bFullscreen;
-		Settings->Change(Updated);
+		Settings->Keeper().Change(Updated);
 	}
 }
 
 void UWeltallViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 {
+	GraphicsStart::CountFrame();
 	// Without world rendering this only clears the viewport and queues the engine's own overlays,
 	// which are drawn after the screen.
 	Super::Draw(InViewport, SceneCanvas);
@@ -59,11 +61,8 @@ void UWeltallViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 	const UPlayerSettingsSubsystem* Settings = Game != nullptr ? Game->GetSubsystem<UPlayerSettingsSubsystem>() : nullptr;
 	const Weltall::FDisplayOptions Options = Settings != nullptr ? Settings->Settings().Display : Weltall::FDisplayOptions{};
 	const FIntPoint Size = InViewport->GetSizeXY();
-	FTouchControlsDrawn Touch;
-	if (UTouchControlsSubsystem* Controls = Game != nullptr ? Game->GetSubsystem<UTouchControlsSubsystem>() : nullptr)
-	{
-		Controls->Draw(Size, Touch);
-	}
+	UTouchControlsSubsystem* Controls = Game != nullptr ? Game->GetSubsystem<UTouchControlsSubsystem>() : nullptr;
+	Weltall::FTouchControlsDraw Touch = Controls != nullptr ? Controls->Draw(Size) : Weltall::FTouchControlsDraw{};
 	ENQUEUE_RENDER_COMMAND(DrawGameScreen)([InViewport, Frame = MoveTemp(Frame), Size, Options, Touch = MoveTemp(Touch)](FRHICommandListImmediate& RHICmdList)
 	{
 		FRHITexture* Target = InViewport->GetRenderTargetTexture();
@@ -75,7 +74,7 @@ void UWeltallViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 		FRDGTextureRef Output = RegisterExternalTexture(GraphBuilder, Target, TEXT("GameViewport"));
 		GraphBuilder.SetTextureAccessFinal(Output, ERHIAccess::RTV);
 		AddDisplayFramePasses(GraphBuilder, Output, FIntRect(FIntPoint::ZeroValue, Size.ComponentMin(Output->Desc.Extent)), Options, Frame.Get(),
-			!Touch.Controls.IsEmpty() && Touch.Opacity > 0.0f);
+			Touch.IsShown());
 		AddTouchControlsPasses(GraphBuilder, Output, Touch);
 		GraphBuilder.Execute();
 	});

@@ -6,6 +6,8 @@
 #include "Media/GameFileIndex.h"
 
 #include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace Weltall
 {
@@ -111,9 +113,14 @@ namespace Weltall
 		return std::span<uint8>(Bytes).subspan(Layout.Items, Layout.Slots);
 	}
 
+	namespace
+	{
+		/** The item of a slot whose last was taken. */
+		constexpr uint8 NoItem = 0xFF;
+	}
+
 	bool FGameState::TakeItem(int32 List, uint8 Item)
 	{
-		constexpr uint8 NoItem = 0xFF;
 		const std::span<uint8> Counts = InventoryCounts(List);
 		const std::span<uint8> Items = InventoryItems(List);
 		for (std::size_t Slot = 0; Slot < Counts.size(); ++Slot)
@@ -128,6 +135,28 @@ namespace Weltall
 			}
 		}
 		return false;
+	}
+
+	void FGameState::SortInventory(int32 List)
+	{
+		const std::span<uint8> Counts = InventoryCounts(List);
+		const std::span<uint8> Items = InventoryItems(List);
+		std::vector<std::pair<uint8, uint8>> Held;
+		for (std::size_t Slot = 0; Slot < Items.size(); ++Slot)
+		{
+			if (Items[Slot] != 0 && Items[Slot] != NoItem && Counts[Slot] != 0)
+			{
+				Held.emplace_back(Items[Slot], Counts[Slot]);
+			}
+		}
+		std::stable_sort(Held.begin(), Held.end(), [](const auto& A, const auto& B) { return A.first < B.first; });
+		std::fill(Counts.begin(), Counts.end(), uint8{0});
+		std::fill(Items.begin(), Items.end(), uint8{0});
+		for (std::size_t Slot = 0; Slot < Held.size(); ++Slot)
+		{
+			Items[Slot] = Held[Slot].first;
+			Counts[Slot] = Held[Slot].second;
+		}
 	}
 
 	uint16 FGameState::JoinedCharacters() const

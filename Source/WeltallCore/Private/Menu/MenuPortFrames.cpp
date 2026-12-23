@@ -3,6 +3,7 @@
 #include "Foundation/Sha1.h"
 #include "Menu/MenuResources.h"
 #include "Menu/MenuSpriteSheet.h"
+#include "Menu/OptionsText.h"
 #include "Text/MesFont.h"
 
 #include <algorithm>
@@ -265,7 +266,7 @@ namespace Weltall
 
 	void TypeMenuPortWords(FMenuSpriteSheet& Sheet, const FMenuMainTables& Tables, const FMesFont& Font, std::span<const FVramImage> Archive)
 	{
-		FMenuSheetPicture Word = MenuLetteredWord(Font, LetteringColours(Sheet, Archive), "Options");
+		FMenuSheetPicture Word = MenuLetteredWord(Font, LetteringColours(Sheet, Archive), OptionsText::Titles::Options);
 		FMenuSpritePart Part;
 		Part.Width = static_cast<int16>(Word.Width);
 		Part.Height = static_cast<int16>(Word.Height);

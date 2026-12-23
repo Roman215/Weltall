@@ -122,7 +122,7 @@ namespace Weltall
 		WELTALLCORE_API void ReportOnce(std::string_view Table, int32 Index, const std::string& Message) const;
 
 		/** The window a message's own glyphs need, measured with the font sheet's widths. */
-		FMesExtent Extent(std::span<const uint8> Codes) const { return MesExtentOfCodes(Codes, Widths); }
+		FMesExtent Extent(std::span<const uint8> Codes) const { return MesExtentOfCodes(Codes, Widths, *Encoding); }
 
 	private:
 		struct FOverride
@@ -137,6 +137,8 @@ namespace Weltall
 
 		std::map<std::string, std::map<int32, FOverride>, std::less<>> Tables;
 		FMesGlyphWidths Widths;
+		/** The font's whose characters the messages are written in. */
+		const FMesEncoding* Encoding = &FMesEncoding::Usa();
 		FReport Report;
 		mutable std::mutex Guard;
 		mutable std::set<std::string, std::less<>> Reported;

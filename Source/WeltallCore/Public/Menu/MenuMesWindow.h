@@ -58,5 +58,6 @@ namespace Weltall
 
 	private:
 		std::vector<uint16> Units;
+		FVramGlyphs Glyphs;
 	};
 }

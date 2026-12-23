@@ -32,13 +32,8 @@ void AddDisplayFramePasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Output, con
 	{
 		return;
 	}
-	FIntPoint DrawSize = Area.Size();
-	if (Options.Aspect == Weltall::EDisplayAspect::Standard && !Options.bIntegerScaling && Screen.Width > 0 && Screen.Height > 0)
-	{
-		// Fit the active rows at their native proportions, then map them onto the 4:3 display.
-		const int32 ActiveHeight = static_cast<int32>(static_cast<int64>(DrawSize.X) * Screen.Height / Screen.Width);
-		DrawSize.Y = FMath::Clamp(ActiveHeight, 1, DrawSize.Y);
-	}
+	const Weltall::FDisplayRect Composed = Weltall::ComposedArea(Placed, Options, Screen).Rect;
+	const FIntPoint DrawSize(Composed.Width, Composed.Height);
 	const bool bScaleToDisplay = DrawSize != Area.Size();
 	const bool bCrt = Options.Crt != Weltall::ECrtFilter::Off;
 	if (!bCrt && !bScaleToDisplay)
@@ -133,7 +128,7 @@ void UGameScreenSubsystem::Tick(float DeltaTime)
 			}
 		}
 	}
-	FGamePads Pads;
+	Weltall::FGamePads Pads;
 	const UButtonGlyphSubsystem* Glyphs = GetGameInstance()->GetSubsystem<UButtonGlyphSubsystem>();
 	if (Glyphs != nullptr)
 	{
@@ -148,15 +143,12 @@ void UGameScreenSubsystem::Tick(float DeltaTime)
 	}
 	Screen->SetPads(Pads);
 	Weltall::FPadState Held = Controller ? Controller->HeldPad() : Weltall::FPadState{};
+	// A gamepad in use is a DualShock in analog mode to the game, as the touch pad's stick is; the keyboard is a digital pad.
+	Held.bAnalog = Glyphs != nullptr && Glyphs->GamepadInUse().IsValid();
 	if (UTouchControlsSubsystem* Touch = GetGameInstance()->GetSubsystem<UTouchControlsSubsystem>())
 	{
-		const uint16 Touched = Touch->TakeHeld().Buttons;
-		Held.Buttons |= Touched;
-		// The touch screen's camera buttons always turn: it has no stick to turn with.
-		Held.ZoomButtons &= static_cast<uint16>(~Touched);
+		Held = Weltall::WithTouch(Held, Touch->TakeHeld());
 	}
-	// A gamepad in use is a DualShock in analog mode to the game; the keyboard and the touch screen's pad are digital pads.
-	Held.bAnalog = Glyphs != nullptr && Glyphs->GamepadInUse().IsValid();
 	if (UKeyListenerSubsystem* Keys = GetGameInstance()->GetSubsystem<UKeyListenerSubsystem>())
 	{
 		Held = Keys->Filter(Held);

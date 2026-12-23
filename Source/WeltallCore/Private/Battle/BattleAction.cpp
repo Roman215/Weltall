@@ -4,6 +4,7 @@
 #include "Battle/BattleRules.h"
 #include "Battle/BattleSteps.h"
 
+#include <algorithm>
 #include <optional>
 
 namespace Weltall
@@ -119,7 +120,7 @@ namespace Weltall
 				{
 					Target.Mental &= 0xDFFF;
 				}
-				if ((BattleRules::Command(Context).Flags & BattleCommandFlags::Ether) != 0)
+				if ((BattleRules::Command(Context).Flags & BattleCommandFlags::Ether) != 0 && !BattleSteps::LandsInStoryMode(Context))
 				{
 					if ((Target.Absorption & 0x4000) != 0)
 					{
@@ -167,7 +168,7 @@ namespace Weltall
 				{
 					Result = BattleResults::HpDamage;
 				}
-				else if (Result == BattleResults::HpDamage || Result == BattleResults::HalvedDamage)
+				else if ((Result == BattleResults::HpDamage || Result == BattleResults::HalvedDamage) && !BattleSteps::LandsInStoryMode(Context))
 				{
 					Result = BattleResults::HpHeal;
 				}
@@ -407,7 +408,8 @@ namespace Weltall
 			uint16& Counter = Performer.DeathblowCounters[Action.Command];
 			if (Counter < 65000)
 			{
-				Counter = static_cast<uint16>(Counter + Performer.LearningRate + Performer.LearningBonus);
+				const uint32 Gained = PracticeGained(Context.Balance.DeathblowPractice, static_cast<uint32>(Performer.LearningRate) + Performer.LearningBonus);
+				Counter = static_cast<uint16>(std::min<uint32>(Counter + Gained, 0xFFFF));
 			}
 		}
 	}

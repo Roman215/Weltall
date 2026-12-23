@@ -22,7 +22,7 @@ namespace Weltall
 
 	/**
 	 * The movie upscaler, in integer arithmetic so that every machine gives the same pixels; the GPU runs the
-	 * same steps (MovieUpscale.usf), and these are what its output is held to. Each step's rule is with it below.
+	 * same steps (MovieUpscaleRules.ush), and these are what its output is held to. Each step's rule is with it below.
 	 */
 	namespace MovieUpscale
 	{

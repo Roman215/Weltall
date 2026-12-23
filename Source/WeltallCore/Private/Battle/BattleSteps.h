@@ -12,6 +12,8 @@ namespace Weltall
 	 */
 	namespace BattleSteps
 	{
+		/** Story mode, and the action is a party member's on an enemy: its damage lands, whatever the enemy dodges or takes in. */
+		bool LandsInStoryMode(const FBattleContext& Context);
 		/** The hit roll: 1 hit, 2 halved, 3 miss, 5 sure hit (the element step may make it 4, absorbed). */
 		uint8 RollHit(FBattleContext& Context);
 		/** The attack and defense of an on-foot hit, before the buffs and the element. */
@@ -21,6 +23,8 @@ namespace Weltall
 		void ApplyElement(FBattleContext& Context, uint16& Attack, uint16& Defense, uint8& Hit);
 		/** Chu-Chu's power: half again per pinch of Fei's and Bart's, and a chance of half or twice more. */
 		void ChuChuPowerBonus(FBattleContext& Context, uint16& Power);
+		/** A hit's damage as its result records it: none at least, and 9,999 at most unless the player lifted the cap. */
+		uint32 RecordedDamage(const FBattleContext& Context, int32 Damage);
 		/** Elly's ether may fail: a third of the damage. */
 		void RollEtherFailure(FBattleContext& Context);
 

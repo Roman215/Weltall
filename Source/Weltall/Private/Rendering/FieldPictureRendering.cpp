@@ -20,28 +20,21 @@ namespace
 	END_SHADER_PARAMETER_STRUCT()
 }
 
-void AddFieldPicturePass(FRDGBuilder& GraphBuilder, FRDGTextureRef Source, FRDGTextureRef Output, const FFieldPictureDraw& Picture)
+void AddFieldPicturePass(FRDGBuilder& GraphBuilder, FRDGTextureRef Source, FRDGTextureRef Output, const Weltall::FFieldPictureDraw& Picture)
 {
-	if (Picture.Vertices.IsEmpty())
+	if (Picture.Vertices.empty())
 	{
 		return;
 	}
-	const uint32 Count = static_cast<uint32>(Picture.Vertices.Num());
-	FVector4f* Vertices = GraphBuilder.AllocPODArray<FVector4f>(Count);
-	FMemory::Memcpy(Vertices, Picture.Vertices.GetData(), Count * sizeof(FVector4f));
-	FRDGBufferRef Buffer = CreateStructuredBuffer(GraphBuilder, TEXT("FieldPictureVertices"), sizeof(FVector4f), Count, Vertices, Count * sizeof(FVector4f),
-		ERDGInitialDataFlags::NoCopy);
+	const uint32 Count = static_cast<uint32>(Picture.Vertices.size());
+	FRDGBufferRef Buffer = CreateStructuredBuffer(GraphBuilder, TEXT("FieldPictureVertices"), sizeof(Weltall::FFloat4), Count, Picture.Vertices.data(),
+		Picture.Vertices.size_bytes());
 	// A picture without shades still binds one.
-	const bool bShaded = Picture.Shades.Num() == Picture.Vertices.Num();
-	const uint32 ShadeCount = bShaded ? Count : 1;
-	float* Shades = GraphBuilder.AllocPODArray<float>(ShadeCount);
-	Shades[0] = 1.0f;
-	if (bShaded)
-	{
-		FMemory::Memcpy(Shades, Picture.Shades.GetData(), ShadeCount * sizeof(float));
-	}
-	FRDGBufferRef ShadeBuffer = CreateStructuredBuffer(GraphBuilder, TEXT("FieldPictureShades"), sizeof(float), ShadeCount, Shades, ShadeCount * sizeof(float),
-		ERDGInitialDataFlags::NoCopy);
+	const bool bShaded = Picture.Shades.size() == Picture.Vertices.size();
+	static constexpr float Unshaded = 1.0f;
+	const std::span<const float> Shades = bShaded ? Picture.Shades : std::span(&Unshaded, 1);
+	FRDGBufferRef ShadeBuffer = CreateStructuredBuffer(GraphBuilder, TEXT("FieldPictureShades"), sizeof(float), static_cast<uint32>(Shades.size()), Shades.data(),
+		Shades.size_bytes());
 	FFieldPicturePassParameters* PassParameters = GraphBuilder.AllocParameters<FFieldPicturePassParameters>();
 	PassParameters->Vertices = GraphBuilder.CreateSRV(Buffer);
 	PassParameters->Shades = GraphBuilder.CreateSRV(ShadeBuffer);
@@ -53,18 +46,18 @@ void AddFieldPicturePass(FRDGBuilder& GraphBuilder, FRDGTextureRef Source, FRDGT
 	TShaderMapRef<FFieldPicturePS> PixelShader(ShaderMap);
 	const FIntPoint TargetSize = Output->Desc.Extent;
 	GraphBuilder.AddPass(RDG_EVENT_NAME("FieldPicture"), PassParameters, ERDGPassFlags::Raster,
-		[PassParameters, VertexShader, PixelShader, TargetSize, Count, bShaded, Placement = Picture.Placement, SourcePlacement = Picture.SourcePlacement,
+		[PassParameters, VertexShader, PixelShader, TargetSize, Count, bShaded, Placement = ToVector(Picture.Placement), SourcePlacement = ToVector(Picture.SourcePlacement),
 			ColorScale = Picture.ColorScale, Blend = Picture.Blend, bScissor = Picture.bScissor, Scissor = Picture.Scissor](FRDGAsyncTask, FRHICommandList& RHICmdList)
 		{
 			RHICmdList.SetViewport(0.0f, 0.0f, 0.0f, static_cast<float>(TargetSize.X), static_cast<float>(TargetSize.Y), 1.0f);
 			if (bScissor)
 			{
-				RHICmdList.SetScissorRect(true, Scissor.Min.X, Scissor.Min.Y, Scissor.Max.X, Scissor.Max.Y);
+				RHICmdList.SetScissorRect(true, Scissor.X, Scissor.Y, Scissor.X + Scissor.Width, Scissor.Y + Scissor.Height);
 			}
 			FGraphicsPipelineStateInitializer State;
 			RHICmdList.ApplyCachedRenderTargets(State);
-			State.BlendState = Blend == EFieldPictureBlend::Add ? TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_One>::GetRHI()
-				: Blend == EFieldPictureBlend::Average ? TStaticBlendState<CW_RGB, BO_Add, BF_SourceAlpha, BF_InverseSourceAlpha>::GetRHI()
+			State.BlendState = Blend == Weltall::EFieldPictureBlend::Add ? TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_One>::GetRHI()
+				: Blend == Weltall::EFieldPictureBlend::Average ? TStaticBlendState<CW_RGB, BO_Add, BF_SourceAlpha, BF_InverseSourceAlpha>::GetRHI()
 				: TStaticBlendState<CW_RGB>::GetRHI();
 			State.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
 			State.DepthStencilState = TStaticDepthStencilState<false, CF_Always>::GetRHI();
@@ -85,8 +78,8 @@ void AddFieldPicturePass(FRDGBuilder& GraphBuilder, FRDGTextureRef Source, FRDGT
 			PixelParameters.Source = PassParameters->Source;
 			PixelParameters.SourceSampler = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
 			PixelParameters.ColorScale = ColorScale;
-			PixelParameters.bBlackIsTransparent = Blend == EFieldPictureBlend::OpaqueBlackTransparent ? 1u : 0u;
-			PixelParameters.OutputAlpha = Blend == EFieldPictureBlend::Average ? 0.5f : 1.0f;
+			PixelParameters.bBlackIsTransparent = Blend == Weltall::EFieldPictureBlend::OpaqueBlackTransparent ? 1u : 0u;
+			PixelParameters.OutputAlpha = Blend == Weltall::EFieldPictureBlend::Average ? 0.5f : 1.0f;
 			SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), PixelParameters);
 			RHICmdList.DrawPrimitive(0, Count / 3, 1);
 		});

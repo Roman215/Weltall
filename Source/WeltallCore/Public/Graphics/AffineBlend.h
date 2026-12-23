@@ -20,7 +20,15 @@ namespace Weltall
 		std::array<std::array<float, 3>, 3> M{};
 		std::array<float, 3> T{};
 
+		bool operator==(const FAffine&) const = default;
+
+		static constexpr FAffine Identity() { return {{{{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}}, {}}; }
+
 		WELTALLCORE_API static FAffine From(const FGteMatrix& Matrix);
+		WELTALLCORE_API static FAffine From(const FViewMove& Move);
+
+		/** A point through all of it. */
+		WELTALLCORE_API std::array<float, 3> Place(const std::array<float, 3>& Point) const;
 
 		/** A direction through the rotation and scale alone. */
 		WELTALLCORE_API std::array<float, 3> Turn(const std::array<float, 3>& Point) const;
@@ -42,4 +50,26 @@ namespace Weltall
 	 * (BlendAffine's); the unmoved view where they do not blend or To flattens space.
 	 */
 	WELTALLCORE_API FViewMove BlendedViewMove(const FAffine& From, const FAffine& To, float Alpha);
+
+	/**
+	 * How what two ticks put in view space, each under its own view, is drawn under the view between the two: blended in the
+	 * latest's view space, then moved to the view between, all of it as one. Blended straight from the one view space to the
+	 * other instead, each thing would cut across the arc a turning view carries it along by its own distance from the
+	 * middle, and what stands still would slide over the ground.
+	 */
+	struct FViewBlend
+	{
+		/** The tick before's view space to the latest's. */
+		FAffine Carry = FAffine::Identity();
+		/** The latest's view space to the drawn view's. */
+		FAffine Between = FAffine::Identity();
+		float Alpha = 1.0f;
+
+		/** Between the two views (world to view space), which look at BeforeFocus and LatestFocus in the world. */
+		WELTALLCORE_API static FViewBlend Make(const FAffine& Before, const std::array<float, 3>& BeforeFocus, const FAffine& Latest,
+			const std::array<float, 3>& LatestFocus, float Alpha);
+
+		/** What takes a point To puts in the latest's view space to where it is drawn, From having put the same local point in the tick before's. */
+		WELTALLCORE_API FViewMove Move(const FAffine& From, const FAffine& To) const;
+	};
 }

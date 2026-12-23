@@ -59,6 +59,8 @@ namespace Weltall
 		const FFieldGearStandIns* GearStandIns() const { return GearModels.get(); }
 
 		const FVram& Vram() const { return MapVram; }
+		/** What packs name the scene's ground (WorldMapGroundName), 0 before a scene. */
+		WELTALLCORE_API uint64 GroundName() const;
 		/** Whether the last Tick drew a frame: a tick of the loop does, a frame of the pause does not. */
 		bool DrewFrame() const { return bDrewFrame; }
 		/** What the texture animations loaded into VRAM as the last pass ended, before its frame is shown. */
@@ -89,6 +91,7 @@ namespace Weltall
 		{
 			int16 VramY = 0;
 			std::vector<uint16> Units;
+			FVramGlyphs Glyphs{};
 		};
 		/** The message windows as their tasks drew them this tick (the notice's, then the place name's), and the lines they typed. */
 		void DrawWindows(const FWorldMapContext& Context, FDrawList& Windows);

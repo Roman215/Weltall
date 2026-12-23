@@ -4,8 +4,10 @@
 #include "Game/ChapterTitles.h"
 #include "Game/FieldProgram.h"
 #include "Game/WorldMapProgram.h"
+#include "Graphics/Texture.h"
 #include "Media/GameFileIndex.h"
 #include "Media/PsxExecutable.h"
+#include "Menu/MenuLanguage.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameLoopSession.h"
 #include "Support/GameText.h"
@@ -485,6 +487,9 @@ TEST_CASE("A chapter's card is its number and title in the game's font, over a b
 	const FMesResident Resident = Testing::LoadMesResident(*Disc);
 	const FChapter Chapter{13, 54, "Pirate's Lair"};
 	CHECK(FChapterCardDrawing::Text(Chapter) == "Chapter 13: Pirate's Lair");
+	SetMenuLanguage(EMenuLanguage::Italian);
+	CHECK(FChapterCardDrawing::Text(Chapter) == "Capitolo 13: Pirate's Lair");
+	SetMenuLanguage(EMenuLanguage::English);
 
 	FChapterCardDrawing Drawing;
 	FDrawList List;
@@ -516,7 +521,7 @@ TEST_CASE("A chapter's card is its number and title in the game's font, over a b
 	CHECK(Letters.Corners[0].X > 40.0f);
 	CHECK(Letters.Corners[1].X < 280.0f);
 	CHECK((Letters.Corners[0].X + Letters.Corners[1].X) / 2 == Catch::Approx(166.0f).margin(1.0f));
-	// The pictures: every letter's texel is in the outlines' picture too, which has more.
+	// Every letter's texel is one of the outlines' too, which are more.
 	int32 Ink = 0;
 	int32 Shaded = 0;
 	const int32 Width = static_cast<int32>(Letters.Corners[1].X - Letters.Corners[0].X);
@@ -524,8 +529,10 @@ TEST_CASE("A chapter's card is its number and title in the game's font, over a b
 	{
 		for (int32 Column = 0; Column < Width; ++Column)
 		{
-			const bool bLetter = Drawing.Pictures().At(Column, static_cast<int32>(Letters.Corners[0].V) + Row) != 0;
-			const bool bShade = Drawing.Pictures().At(Column, static_cast<int32>(Shade.Corners[0].V) + Row) != 0;
+			const auto IsDrawn = [&Drawing, Column, Row](const FDrawTexture& Texture)
+			{ return FetchTexel(Drawing.Pictures(), Texture.Page, Texture.Clut, static_cast<uint8>(Column), static_cast<uint8>(Row)) != 0; };
+			const bool bLetter = IsDrawn(*Letters.Texture);
+			const bool bShade = IsDrawn(*Shade.Texture);
 			Ink += bLetter ? 1 : 0;
 			Shaded += bShade ? 1 : 0;
 			CHECK((!bLetter || bShade));

@@ -969,7 +969,7 @@ TEST_CASE("A damage number past 65,535 is drawn whole, six digits centred, where
 	const std::optional<FBattleHudSheet> Sheet = ReadHudSheet(*Disc);
 	REQUIRE(Sheet);
 	// Chu-Chu's giant form under "HP - 1": 199,999 taken, whose 16 bits are 3,391.
-	const auto Drawn = [&Sheet](bool bWhole)
+	const auto Drawn = [&Sheet](bool bWhole, uint32 Amount = 199999)
 	{
 		auto State = std::make_unique<FNumbersCase>();
 		FNumbersCase& C = *State;
@@ -982,9 +982,9 @@ TEST_CASE("A damage number past 65,535 is drawn whole, six digits centred, where
 		FBattlePerformance& Record = C.Records[0];
 		Record.Results.fill(BattleResults::NoResult);
 		Record.Results[3] = BattleResults::HpDamage;
-		Record.WholeAmounts[3] = 199999;
-		Record.Amounts[3] = static_cast<uint16>(199999 & 0xFFFF);
-		Record.WholeTotals[3] = 199999;
+		Record.WholeAmounts[3] = Amount;
+		Record.Amounts[3] = static_cast<uint16>(Amount & 0xFFFF);
+		Record.WholeTotals[3] = Amount;
 		Record.Totals[3] = Record.Amounts[3];
 		Record.WholeTotalKinds[3] = Record.TotalKinds[3] = BattleResults::HpDamage;
 		Record.bShownWhole = bWhole;
@@ -1007,6 +1007,10 @@ TEST_CASE("A damage number past 65,535 is drawn whole, six digits centred, where
 	// Ten apart from -24 (the digit 1's frame sits a texel right).
 	CHECK(Whole == std::vector<int16>{-23, -14, -4, 6, 16, 26});
 	CHECK(WholeTotal == 199999u);
+	// A hit without the damage cap may come to seven digits.
+	const auto [Longest, LongestTotal] = Drawn(true, 4000000);
+	CHECK(Longest == std::vector<int16>{-28, -18, -8, 2, 12, 22, 32});
+	CHECK(LongestTotal == 4000000u);
 	const auto [Original, OriginalTotal] = Drawn(false);
 	CHECK(Original == std::vector<int16>{-16, -6, 4, 15});
 	CHECK(OriginalTotal == 3391u);

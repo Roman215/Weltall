@@ -32,8 +32,8 @@ import java.util.zip.ZipOutputStream;
 	private static final int WELTALL_COPYING = 2, WELTALL_DONE = 3, WELTALL_CANCELLED = 4, WELTALL_FAILED = 5;
 	private static final int WELTALL_NO_ROOM = 1, WELTALL_UNREADABLE = 2, WELTALL_UNWRITABLE = 3, WELTALL_NOT_A_BACKUP = 4, WELTALL_NO_PICKER = 5,
 		WELTALL_NOT_A_MOD = 6, WELTALL_NOT_A_ZIP = 7, WELTALL_NO_DISC_IMAGES = 8;
-	/** A backup's save, after the folder the saves were zipped in, if any. */
-	private static final Pattern WELTALL_SAVE = Pattern.compile("(.*/)?Card[1-8]/No[0-9][0-9]\\.sav");
+	/** A backup's save, after the folder the saves were zipped in, if any; the Japanese release's lie in one of their own. */
+	private static final Pattern WELTALL_SAVE = Pattern.compile("(.*?/)??(?:Japan/)?Card[1-8]/No[0-9][0-9]\\.sav");
 
 	private int weltallFilesKind = WELTALL_DISCS;
 	private String weltallFilesPath = "";

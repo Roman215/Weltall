@@ -5,9 +5,12 @@
 #include "Media/GameFileIndex.h"
 #include "Media/PsxExecutable.h"
 #include "Support/GameDiscs.h"
+#include "Support/GameText.h"
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <memory>
 #include <set>
@@ -52,13 +55,13 @@ namespace
 		int32 Frames = 0;
 
 		explicit FEventBattle(std::vector<uint8> InScript, const FBattleEventOptions& Options = FBattleEventOptions::Original(),
-			EBattleMessageLayout Layout = EBattleMessageLayout::Original)
+			EBattleMessageLayout Layout = EBattleMessageLayout::Original, const std::vector<uint8>& Messages = OneMessage)
 			: Script(std::move(InScript))
 		{
 			Context->GameState = &State;
 			Context->Random = &Random;
 			Context->EventOptions = Options;
-			BeginBattleEvent(*Context, Script, OneMessage, Layout);
+			BeginBattleEvent(*Context, Script, Messages, Layout);
 			Finish();
 		}
 
@@ -98,13 +101,13 @@ namespace
 namespace
 {
 	/**
-	 * Actor 0: SetWindow (its operands literals) at the automatic place, 12 wide and 6 lines with style 0, ShowMessage 0
-	 * with Portrait, Return, End.
+	 * Actor 0: SetWindow (its operands literals) at the automatic place (or X from the left), 12 wide and 6 lines with
+	 * WindowStyle, ShowMessage 0 with Portrait, Return, End.
 	 */
-	std::vector<uint8> WindowThenMessage(uint8 Portrait)
+	std::vector<uint8> WindowThenMessage(uint8 Portrait, uint16 X = 0, uint8 WindowStyle = 0)
 	{
 		return MakeScript({{0x0000}},
-			{0x1A, 0x00, 0x80, 0x00, 0x80, 0x0C, 0x80, 0x06, 0x80, 0x00, 0x80,
+			{0x1A, static_cast<uint8>(X), static_cast<uint8>(0x80 | X >> 8), 0x00, 0x80, 0x0C, 0x80, 0x06, 0x80, WindowStyle, 0x80,
 			 0x19, Portrait, 0x00, 0x00, 0x00,
 			 0x22, 0x00});
 	}
@@ -154,6 +157,102 @@ TEST_CASE("With Perfect Works' scripts a message beside a portrait has 4 lines",
 	CHECK(Event.bPortraitShown);
 }
 
+TEST_CASE("Fitted to its text, a battle event's message box is as large as its widest line and tallest page need", "[Battle]")
+{
+	const auto Shown = [](std::vector<uint8> Script, EBattleMessageLayout Layout = EBattleMessageLayout::Original)
+	{
+		FEventBattle Battle(std::move(Script), FBattleEventOptions::Original(), Layout);
+		Battle.Context->MessageBoxes = EBattleMessageBoxes::Fitted;
+		const FBattleEventWork& Event = RunToMessage(Battle);
+		return std::array<int32, 4>{static_cast<int32>(Event.TextX), static_cast<int32>(Event.TextY), Event.Text->WidthUnits(), Event.Text->Lines()};
+	};
+	// The one letter's 8 pixels and the 24 of the edges, centred: 160 - 16, the text 12 pixels in, one line.
+	CHECK(Shown(WindowThenMessage(0xFF)) == std::array<int32, 4>{156, 24, 3, 1});
+	CHECK(Shown(WindowThenMessage(0xFF), EBattleMessageLayout::PerfectWorks) == std::array<int32, 4>{156, 24, 3, 1});
+	// Beside a portrait: its 64 pixels wider, and the four lines it is tall.
+	CHECK(Shown(WindowThenMessage(0)) == std::array<int32, 4>{188, 24, 3, 4});
+	// At a place of its own (100 to 268) it keeps the middle; at the screen's right it stays on the screen.
+	CHECK(Shown(WindowThenMessage(0xFF, 100)) == std::array<int32, 4>{180, 24, 3, 1});
+	CHECK(Shown(WindowThenMessage(0xFF, 288)) == std::array<int32, 4>{292, 24, 3, 1});
+	// Text alone, with no box around it (style 8), stays where its script puts it.
+	CHECK(Shown(WindowThenMessage(0xFF, 0, 8)) == std::array<int32, 4>{88, 24, 37, 6});
+
+	// Six lines at the bottom: 98 pixels tall, it ends where a box of four lines there does (212).
+	const std::vector<uint8> SixLines = {0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x01, 0x06, 0x21, 0x01, 0x21, 0x01, 0x21, 0x01, 0x21, 0x01, 0x21, 0x01, 0x21, 0x00};
+	FEventBattle Tall(WindowThenMessage(0xFF, 0, 4), FBattleEventOptions::Original(), EBattleMessageLayout::Original, SixLines);
+	Tall.Context->MessageBoxes = EBattleMessageBoxes::Fitted;
+	const FBattleEventWork& Event = RunToMessage(Tall);
+	CHECK(Event.TextY == 212u - 98u + 8u);
+	CHECK(Event.Text->Lines() == 6);
+}
+
+TEST_CASE("Every battle event's message on the disc fits the screen in a box of its own size, and is typed there without a scroll", "[Battle][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const FMesResident Resident = Testing::LoadMesResident(*Disc);
+	const auto Executable = ReadBootExecutable(*Disc);
+	REQUIRE(Executable);
+	const auto Index = FGameFileIndex::Read(*Executable);
+	REQUIRE(Index);
+	const auto Archive = FBattleEventArchive::Load(Disc->Image(), *Index);
+	REQUIRE(Archive);
+	// Every name five wide letters long.
+	struct FNames final : IMesGameState
+	{
+		std::array<uint8, 6> Letters{0x2C, 0x2C, 0x2C, 0x2C, 0x2C, 0x00};
+		std::span<const uint8> Name(int32) const override { return Letters; }
+		uint8 PartyName(int32) const override { return 0; }
+	} Names;
+	const FMesContext Context{&Resident.Font, &Resident.NameTables, &Names, {1, 0, 3, 2, 4, 5, 6, 7}, {}, EMesTextSpeed::Original};
+	constexpr int32 MostBesidePortrait = 54;
+	int32 Messages = 0;
+	int32 Widest = 0;
+	int32 Tallest = 0;
+	for (int32 Number = 0; Number < Archive->Count(); ++Number)
+	{
+		const auto Table = FMessageTable::Parse(Archive->Messages(Number));
+		if (!Table)
+		{
+			continue;
+		}
+		for (int32 Message = 0; Message < Table->Count(); ++Message)
+		{
+			if (Table->StartsPastBytes(Message))
+			{
+				continue;
+			}
+			INFO("event " << Number << ", message " << Message);
+			const FMesExtent Extent = MeasureMessage(Context, Table->String(Message), MostBesidePortrait);
+			Widest = std::max(Widest, Extent.WidthUnits);
+			Tallest = std::max(Tallest, Extent.Lines);
+			++Messages;
+			FMesContext Typing = Context;
+			Typing.Speed = EMesTextSpeed::Instant;
+			FMesWindow Window(Extent.WidthUnits, Extent.Lines);
+			Window.Queue(Table->String(Message));
+			for (int32 Tick = 0; Tick < 4000; ++Tick)
+			{
+				Window.Update(Typing);
+				REQUIRE(Window.State().LinesTyped < Extent.Lines);
+				if (Window.IsStopped())
+				{
+					Window.Continue();
+				}
+				if (!Window.HasText())
+				{
+					break;
+				}
+			}
+			CHECK_FALSE(Window.HasText());
+		}
+	}
+	CHECK(Messages > 300);
+	CHECK(Widest <= MostBesidePortrait);
+	CHECK(Tallest <= 6);
+	CAPTURE(Messages, Widest, Tallest);
+	CHECK(Widest > 40);
+}
+
 TEST_CASE("A waited start of a script the actor has just started on another actor is skipped in the original", "[Battle]")
 {
 	FEventBattle Battle(StartThenWaitedStart());
@@ -180,6 +279,74 @@ TEST_CASE("With the fix a waited start starts the script of the actor it names",
 	CHECK(Context.EventVariables[5] == 1);
 	CHECK(Context.EventVariables[6] == 1);
 	CHECK(Context.EventVariables[7] == 1);
+}
+
+namespace
+{
+	/**
+	 * Actor 0's opening starts actor 1's script 2, which performs slot 0's sequence 9 and counts var 6, and returns before it
+	 * is over; its next run performs the same slot's sequence 1Fh, counts var 5 and returns.
+	 */
+	std::vector<uint8> MoveOutlastingItsScene()
+	{
+		return MakeScript({{0x0000, 0x0005}, {0x001C, 0x001C, 0x0011}},
+			{0x03, 0x01, 0x62, 0x22, 0x00,
+			 0x23, 0xF3, 0x80, 0xF6, 0x80, 0x1F, 0x80, 0x0D, 0x0A, 0x00, 0x22, 0x00,
+			 0x23, 0xF3, 0x80, 0xF6, 0x80, 0x09, 0x80, 0x0D, 0x0C, 0x00, 0x00,
+			 0x00});
+	}
+
+	/** The run after the opening, at most two seconds of it: whether it ends. The show reports the end of actor 0's own move half a second in. */
+	bool RunNextScene(FEventBattle& Battle)
+	{
+		FBattleContext& Context = *Battle.Context;
+		BeginBattleEventRun(Context);
+		for (int32 Frame = 0; Frame < 60; ++Frame)
+		{
+			if (!StepBattleEvent(Context))
+			{
+				return true;
+			}
+			if (Frame == 15 && Context.Event.Records[0].PerformActor == 0)
+			{
+				FinishBattleEventPerform(Context, 0);
+			}
+		}
+		return false;
+	}
+}
+
+TEST_CASE("In the original a move cut off between an event's scenes holds the next scene for good", "[Battle]")
+{
+	FEventBattle Battle(MoveOutlastingItsScene());
+	Battle.Run();
+	CutBattleEventPerform(*Battle.Context, 0);
+	CHECK_FALSE(RunNextScene(Battle));
+	CHECK(Battle.Context->EventVariables[5] == 0);
+	CHECK(Battle.Context->EventVariables[6] == 0);
+}
+
+TEST_CASE("In the original a move that ends between an event's scenes passes for the next scene's first", "[Battle]")
+{
+	FEventBattle Battle(MoveOutlastingItsScene());
+	Battle.Run();
+	FinishBattleEventPerform(*Battle.Context, 0);
+	CHECK(RunNextScene(Battle));
+	CHECK(Battle.Context->EventVariables[5] == 1);
+	// Actor 0 took the end of actor 1's move: its own never began.
+	CHECK(Battle.Context->Event.Records[0].PerformActor == 1);
+}
+
+TEST_CASE("With the fix a move cut off or over between an event's scenes is over for the instruction that began it alone", "[Battle]")
+{
+	const bool bCut = GENERATE(true, false);
+	FEventBattle Battle(MoveOutlastingItsScene(), FBattleEventOptions{});
+	Battle.Run();
+	bCut ? CutBattleEventPerform(*Battle.Context, 0) : FinishBattleEventPerform(*Battle.Context, 0);
+	CHECK(RunNextScene(Battle));
+	CHECK(Battle.Context->EventVariables[5] == 1);
+	CHECK(Battle.Context->EventVariables[6] == 1);
+	CHECK(Battle.Context->Event.Records[0].PerformActor == 0);
 }
 
 TEST_CASE("SetOrder moves the actor to the front and steps over the byte after its operand", "[Battle]")

@@ -148,6 +148,12 @@ TEST_CASE("The player's zoom and tilt pull the eye back and raise it, short of l
 	Steep.Pitch = 80;
 	Steep.Eye = FollowEye(Steep, Steep.Target);
 	CHECK(Elevation(Offset(OffsetFieldEye(Steep.Eye, Steep.Target, 1.0f, 20.0f, 0.0f), Steep.Target)) == Catch::Approx(85.0).margin(0.1));
+	// Tilted down it stays above what it looks at, unless the game's own camera is lower.
+	const FFieldPoint Middle{0, 0, 0};
+	const FFieldPoint Low{0, -100 * Unit, -400 * Unit};
+	CHECK(Elevation(Offset(OffsetFieldEye(Low, Middle, 1.0f, -20.0f, 0.0f), Middle)) == Catch::Approx(5.0).margin(0.1));
+	const FFieldPoint Under{0, 10 * Unit, -400 * Unit};
+	CHECK(Elevation(Offset(OffsetFieldEye(Under, Middle, 1.0f, -20.0f, 0.0f), Middle)) == Catch::Approx(-1.43).margin(0.1));
 }
 
 TEST_CASE("The far bucket moves back as far as the player pulls the eye back", "[Field]")

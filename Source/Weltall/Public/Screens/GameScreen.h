@@ -4,6 +4,7 @@
 #include "Field/FieldPlayerCamera.h"
 #include "Foundation/Result.h"
 #include "Input/ControlBindings.h"
+#include "Input/GamePads.h"
 #include "Input/PadState.h"
 #include "Presentation/DisplayOptions.h"
 #include "Presentation/GameScreen.h"
@@ -38,19 +39,6 @@ public:
 WELTALL_API void AddDisplayFramePasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Output, const FIntRect& Display, const Weltall::FDisplayOptions& Options,
 	const IScreenFrame* Frame, bool bTouchOverlay = false);
 
-/** The game's two controller ports as the players' devices fill them, at a display frame. */
-struct FGamePads
-{
-	/** Whether the player has a controller: the game's first pad is plugged in or pulled out. */
-	bool bConnected = true;
-	/** Whether the first pad's controller has a motor. */
-	bool bMotor = false;
-	/** Whether a second player's gamepad fills the second port; it has a motor. */
-	bool bSecondConnected = false;
-	/** The buttons held on it. */
-	Weltall::FPadState SecondHeld;
-};
-
 /** A screen of a game: it runs at the game's own tick and is shown at the display's rate. */
 class IGameScreen
 {
@@ -71,7 +59,7 @@ public:
 	virtual void PressPortKey(Weltall::EControlAction Action) {}
 
 	/** The controllers, before each Update. */
-	virtual void SetPads(const FGamePads& Pads) {}
+	virtual void SetPads(const Weltall::FGamePads& Pads) {}
 
 	/** Whether the screen holds its game still (the message log open over it): no time passes for the game, and it makes no sound. */
 	virtual bool HoldsGame() const { return false; }

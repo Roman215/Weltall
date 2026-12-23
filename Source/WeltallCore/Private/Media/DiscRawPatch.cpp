@@ -2,6 +2,7 @@
 
 #include "Foundation/FileByteSource.h"
 #include "Foundation/LittleEndian.h"
+#include "Foundation/PathText.h"
 #include "Media/CdImage.h"
 
 #include <algorithm>
@@ -117,18 +118,18 @@ namespace Weltall
 		auto Indexing = FFileByteSource::Open(Path);
 		if (!Source || !Indexing)
 		{
-			return MakeError("cannot open a movie patch: " + Path.string());
+			return MakeError("cannot open a movie patch: " + PathText(Path));
 		}
 		const uint64 Size = (*Source)->Size();
 		std::vector<uint8> Header(HeaderBytes);
 		if (Size < HeaderBytes || !(*Source)->Read(0, Header) || std::string_view(reinterpret_cast<const char*>(Header.data()), Mark.size()) != Mark
 			|| Header[Mark.size()] != Method)
 		{
-			return MakeError("not a PPF 3.0 patch: " + Path.string());
+			return MakeError("not a PPF 3.0 patch: " + PathText(Path));
 		}
 		if (Header[ImageTypeAt] != 0)
 		{
-			return MakeError("a PPF patch of another kind of image than a plain one: " + Path.string());
+			return MakeError("a PPF patch of another kind of image than a plain one: " + PathText(Path));
 		}
 		std::shared_ptr<FDiscRawPatch> Patch(new FDiscRawPatch());
 		Patch->bUndo = Header[UndoAt] != 0;
@@ -138,7 +139,7 @@ namespace Weltall
 			Patch->Check.resize(CheckBytes);
 			if (Size < HeaderBytes + CheckBytes || !(*Source)->Read(HeaderBytes, Patch->Check))
 			{
-				return MakeError("a PPF patch cut short: " + Path.string());
+				return MakeError("a PPF patch cut short: " + PathText(Path));
 			}
 			Patch->RecordsAt += CheckBytes;
 		}
@@ -152,7 +153,7 @@ namespace Weltall
 			if (Diz > Size - Patch->RecordsAt || !(*Source)->Read(Size - Diz, Begin)
 				|| std::string_view(reinterpret_cast<const char*>(Begin.data()), Begin.size()) != DizBegin)
 			{
-				return MakeError("a PPF patch's FILE_ID.DIZ is malformed: " + Path.string());
+				return MakeError("a PPF patch's FILE_ID.DIZ is malformed: " + PathText(Path));
 			}
 			Patch->RecordsEnd = Size - Diz;
 		}

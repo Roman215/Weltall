@@ -4,7 +4,8 @@
 #include "Media/GameLibrary.h"
 #include "Media/PsxExecutable.h"
 #include "Misc/Paths.h"
-#include "Shell/TextureExport.h"
+#include "Textures/TextureExport.h"
+#include "WeltallLog.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogExportTextures, Log, All);
 
@@ -34,7 +35,7 @@ int32 UExportTexturesCommandlet::Main(const FString& Params)
 		UE_LOG(LogExportTextures, Error, TEXT("%hs"), Index.Error().Message.c_str());
 		return 1;
 	}
-	auto Export = FTextureExport::Open(*Disc, *Index, FPaths::ConvertRelativePathToFull(Out));
+	auto Export = Weltall::FTextureExport::Open(*Disc, *Index, std::filesystem::path(*FPaths::ConvertRelativePathToFull(Out)), LogReport);
 	if (!Export)
 	{
 		UE_LOG(LogExportTextures, Error, TEXT("%hs"), Export.Error().Message.c_str());
@@ -54,6 +55,6 @@ int32 UExportTexturesCommandlet::Main(const FString& Params)
 			break;
 		}
 	}
-	UE_LOG(LogExportTextures, Display, TEXT("Exported %u items in %.1f s"), (*Export)->TotalItems(), FPlatformTime::Seconds() - Started);
+	UE_LOG(LogExportTextures, Display, TEXT("Exported %d items in %.1f s"), static_cast<int32>((*Export)->TotalItems()), FPlatformTime::Seconds() - Started);
 	return 0;
 }

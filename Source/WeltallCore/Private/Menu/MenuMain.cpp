@@ -165,6 +165,7 @@ namespace Weltall
 
 	void FMenuMain::InitBackground()
 	{
+		BarWidth = Request.Mode == EMenuMode::LoadGame ? WideBar : NarrowBar;
 		HideSelection();
 		InitBackdrop();
 		SelectionMode = FMenuPrimitive::MakeDrawMode(MenuGpu::TexturePage(0, 0, SelectionPageX, SelectionPageY));

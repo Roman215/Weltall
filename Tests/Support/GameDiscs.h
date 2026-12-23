@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace Weltall
 {
@@ -23,6 +24,9 @@ namespace Weltall::Testing
 	 * The folder is scanned once per test process.
 	 */
 	const FIso9660* FindDisc(EDiscRelease Release);
+
+	/** The text of a CUE sheet, for any folder, that names the Games folder's disc of a release where it lies. */
+	std::string SheetOfDisc(EDiscRelease Release);
 
 	/**
 	 * A translation's disc of a release from the folder the environment variable WELTALL_PATCHED_GAMES names (copies of
@@ -46,6 +50,12 @@ namespace Weltall::Testing
 	/** The Brazilian Portuguese translation's disc of a release from the folder WELTALL_BRAZILIAN_GAMES names; or null. */
 	const FIso9660* FindBrazilianDisc(EDiscRelease Release);
 
+	/**
+	 * A disc of a release that a mod's own patcher made from the player's (new files, the undub's movies and subtitles, the
+	 * Japanese commands, the text's speed), from the folder WELTALL_MODDED_GAMES names; or null.
+	 */
+	const FIso9660* FindModdedDisc(EDiscRelease Release);
+
 	/** The folder WELTALL_ITALIAN_PATCH names, a Mods folder holding the Italian translation's patch and movie patches, if it names one. */
 	std::optional<std::filesystem::path> ItalianPatchMods();
 
@@ -61,17 +71,21 @@ namespace Weltall::Testing
 	};
 }
 
-/** Skips the current test, naming the missing disc, unless the release is present. */
+/**
+ * Leaves the current test, naming the missing disc, unless the release is present; CTest then reports it as skipped by the
+ * words of the warning (Tests/CMakeLists.txt). Catch2's own SKIP needs the exceptions the build turns off, and ends the run.
+ */
 #define REQUIRE_DISC(Variable, Release)                                                       \
 	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindDisc(Release);         \
 	if (Variable == nullptr)                                                                  \
 	{                                                                                         \
-		SKIP("disc not found in Games/: " #Release);                                          \
+		WARN("disc not found in Games/: " #Release);                                          \
+		return;                                                                               \
 	}
 
 /**
  * Leaves the current test with a warning naming the missing disc unless WELTALL_PATCHED_GAMES's folder holds a
- * translation's disc of the release: those discs are optional, and SKIP needs the exceptions the build turns off.
+ * translation's disc of the release: those discs are optional.
  */
 #define REQUIRE_PATCHED_DISC(Variable, Release)                                               \
 	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindPatchedDisc(Release);  \
@@ -97,6 +111,15 @@ namespace Weltall::Testing
 	{                                                                                                    \
 		WARN("Italian disc with the Japanese commands not found (WELTALL_ITALIAN_JP_GAMES): " #Release); \
 		return;                                                                                          \
+	}
+
+/** As REQUIRE_PATCHED_DISC, for a mod's patched discs in WELTALL_MODDED_GAMES's folder. */
+#define REQUIRE_MODDED_DISC(Variable, Release)                                               \
+	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindModdedDisc(Release);  \
+	if (Variable == nullptr)                                                                 \
+	{                                                                                        \
+		WARN("modded disc not found (WELTALL_MODDED_GAMES): " #Release);                     \
+		return;                                                                              \
 	}
 
 /** As REQUIRE_PATCHED_DISC, for the Brazilian Portuguese translation's discs in WELTALL_BRAZILIAN_GAMES's folder. */

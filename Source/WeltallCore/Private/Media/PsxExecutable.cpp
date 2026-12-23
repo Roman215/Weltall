@@ -2,8 +2,10 @@
 
 #include "Foundation/LittleEndian.h"
 #include "Media/Iso9660.h"
+#include "Media/ProgramFiles.h"
 
 #include <algorithm>
+#include <array>
 
 namespace Weltall
 {
@@ -14,6 +16,9 @@ namespace Weltall
 		constexpr std::size_t GpOffset = 0x14;
 		constexpr std::size_t LoadAddressOffset = 0x18;
 		constexpr std::size_t LoadSizeOffset = 0x1C;
+
+		/** The Japanese release's two discs' programs. */
+		constexpr std::array<std::string_view, 2> JapaneseExecutables = {"SLPS_011.60", "SLPS_011.61"};
 
 		std::string_view Trim(std::string_view Text)
 		{
@@ -45,6 +50,18 @@ namespace Weltall
 		, Load(InLoad)
 		, BodySize(InBodySize)
 	{
+	}
+
+	FPsxExecutable FPsxExecutable::OfJapaneseRelease(const FPsxExecutable& Executable)
+	{
+		FPsxExecutable LaidOut = Executable;
+		const std::span<const uint8> Own = Executable.Body();
+		const std::vector<uint8> Body = KernelLaidOutAsUsa(std::vector<uint8>(Own.begin(), Own.end()));
+		LaidOut.File.resize(HeaderSize);
+		LaidOut.File.insert(LaidOut.File.end(), Body.begin(), Body.end());
+		LaidOut.BodySize = static_cast<uint32>(Body.size());
+		LaidOut.bJapanese = true;
+		return LaidOut;
 	}
 
 	bool FPsxExecutable::Contains(uint32 Address, uint32 Size) const
@@ -124,6 +141,11 @@ namespace Weltall
 		{
 			return File.Error();
 		}
-		return FPsxExecutable::Parse(std::move(*File));
+		TResult<FPsxExecutable> Executable = FPsxExecutable::Parse(std::move(*File));
+		if (Executable && std::ranges::find(JapaneseExecutables, *Path) != JapaneseExecutables.end())
+		{
+			return FPsxExecutable::OfJapaneseRelease(*Executable);
+		}
+		return Executable;
 	}
 }

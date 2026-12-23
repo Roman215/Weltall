@@ -1,5 +1,6 @@
 #include "Support/GameDiscs.h"
 
+#include "Foundation/PathText.h"
 #include "Media/GameLibrary.h"
 
 #include <cstdlib>
@@ -17,6 +18,12 @@ namespace Weltall::Testing
 	const FIso9660* FindDisc(EDiscRelease Release)
 	{
 		return GamesLibrary().Find(Release);
+	}
+
+	std::string SheetOfDisc(EDiscRelease Release)
+	{
+		const std::filesystem::path Bin = std::filesystem::absolute(GamesLibrary().FileOf(Release)).replace_extension(".bin");
+		return "\xEF\xBB\xBF" "FILE \"" + PathText(Bin) + "\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n";
 	}
 
 	namespace
@@ -76,6 +83,12 @@ namespace Weltall::Testing
 	const FIso9660* FindItalianJapaneseCommandsDisc(EDiscRelease Release)
 	{
 		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_ITALIAN_JP_GAMES");
+		return Library ? Library->Find(Release) : nullptr;
+	}
+
+	const FIso9660* FindModdedDisc(EDiscRelease Release)
+	{
+		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_MODDED_GAMES");
 		return Library ? Library->Find(Release) : nullptr;
 	}
 

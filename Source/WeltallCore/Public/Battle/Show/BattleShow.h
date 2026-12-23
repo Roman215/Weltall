@@ -292,6 +292,7 @@ namespace Weltall
 		bool NumbersPending() override { return Numbers.Pending() != 0; }
 		void StopCountingTasks() override;
 		void SignalEventPerform(int32 Slot) override;
+		void CutEventPerform(int32 Slot) override;
 		void CountModelRecord() override { Playback.CountModelRecord(); }
 		void BeginEventPerformance(int32 Slot, int32 Target) override;
 		void SpawnEffect(const FBattleBoneEffect& Effect) override;

@@ -1,16 +1,16 @@
-// The arena's demonstration: the frame before drawn under the next, as its sprites copy the other draw buffer, each 5-bit
-// channel at 70h/80h of its value; a black pixel is a texel of 0, which the GPU leaves out.
+// The arena's demonstration: the frame before drawn under the next (BattlingTrailsRules.ush).
 
 #include "/Engine/Public/Platform.ush"
+#include "/Weltall/Private/BattlingTrailsRules.ush"
 
 Texture2D Source;
 
 float4 MainPS(float4 SvPosition : SV_POSITION) : SV_Target0
 {
-	const float3 Five = floor(saturate(Source.Load(int3(SvPosition.xy, 0)).rgb) * 31.0 + 0.5);
+	const float3 Five = TrailChannels(Source.Load(int3(SvPosition.xy, 0)).rgb);
 	if (all(Five == 0.0))
 	{
 		discard;
 	}
-	return float4(floor(Five * 112.0 / 128.0) / 31.0, 1.0);
+	return float4(DimmedTrail(Five), 1.0);
 }

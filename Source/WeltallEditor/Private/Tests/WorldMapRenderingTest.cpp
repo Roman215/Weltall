@@ -7,7 +7,7 @@
 #include "RenderingThread.h"
 #include "Rendering/FieldSceneRendering.h"
 #include "Rendering/VramTexture.h"
-#include "Rendering/WorldMapRendering.h"
+#include "Scene/WorldMapFrameDraw.h"
 #include "WorldMap/WorldMapFrame.h"
 
 #include <array>
@@ -52,11 +52,11 @@ namespace
 		EFieldSorting Sorting = EFieldSorting::PaintersOrder)
 	{
 		const FFieldSceneMesh NoMesh{Weltall::FFieldScene{}};
-		FWorldMapRenderOptions Options;
+		Weltall::FWorldMapRenderOptions Options;
 		Options.Sorting = Sorting;
 		Options.AntiAliasing = EFieldAntiAliasing::None;
-		FFieldSceneDraw Draw;
-		BuildWorldMapFrameDraw(Frame, nullptr, Options, Draw, static_cast<float>(ScreenHeight), ColumnScale);
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildWorldMapFrameDraw(Frame, nullptr, Options, Draw, static_cast<float>(ScreenHeight), ColumnScale);
 		return RenderFieldSceneOffscreen(NoMesh, Vram, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	}
 }
@@ -176,24 +176,24 @@ bool FWorldMapTexelKindsRenderingTest::RunTest(const FString&)
 	Quad(20, 100, 140, 140, 1000.0f, 2, true);
 	Quad(180, 100, 300, 140, 1000.0f, 0, true);
 	const FFieldSceneMesh NoMesh{Weltall::FFieldScene{}};
-	const auto Passes = [](const FFieldSceneDraw& Draw, uint8 Pass)
+	const auto Passes = [](const Weltall::FFieldSceneDraw& Draw, uint8 Pass)
 	{
-		return Algo::CountIf(Draw.Runs, [Pass](const FFieldDrawRun& Run) { return Run.Pass == Pass; });
+		return Algo::CountIf(Draw.Runs, [Pass](const Weltall::FFieldDrawRun& Run) { return Run.Pass == Pass; });
 	};
 	for (const EFieldSorting Sorting : {EFieldSorting::PaintersOrder, EFieldSorting::DepthBufferWithScenery})
 	{
 		for (const EFieldAntiAliasing AntiAliasing : {EFieldAntiAliasing::None, EFieldAntiAliasing::Msaa})
 		{
 			const FString Case = FString::Printf(TEXT("sorting %d, anti-aliasing %d"), static_cast<int32>(Sorting), static_cast<int32>(AntiAliasing));
-			FWorldMapRenderOptions Options;
+			Weltall::FWorldMapRenderOptions Options;
 			Options.Sorting = Sorting;
 			Options.AntiAliasing = AntiAliasing;
-			FFieldSceneDraw Both;
-			BuildWorldMapFrameDraw(Frame, nullptr, Options, Both, static_cast<float>(ScreenHeight));
+			Weltall::FFieldSceneDraw Both;
+			Weltall::BuildWorldMapFrameDraw(Frame, nullptr, Options, Both, static_cast<float>(ScreenHeight));
 			Weltall::FTexelKindCache Kinds;
 			Kinds.Follow(Vram);
-			FFieldSceneDraw Needed;
-			BuildWorldMapFrameDraw(Frame, nullptr, Options, Needed, static_cast<float>(ScreenHeight), 1.0f, nullptr, &Kinds);
+			Weltall::FFieldSceneDraw Needed;
+			Weltall::BuildWorldMapFrameDraw(Frame, nullptr, Options, Needed, static_cast<float>(ScreenHeight), 1.0f, nullptr, &Kinds);
 			if (Sorting == EFieldSorting::PaintersOrder)
 			{
 				// Every semi-transparent quad drawn twice; then the mixed one alone, the blended pair as one run, the plain one opaque.
@@ -202,7 +202,7 @@ bool FWorldMapTexelKindsRenderingTest::RunTest(const FString&)
 				TestEqual(Case + TEXT(": blended runs"), Passes(Needed, 2), Passes(Both, 2) - 2);
 			}
 			// The depth rule adds the scenery's prepass, of the opaque texels only.
-			TestTrue(Case + TEXT(": fewer runs"), Needed.Runs.Num() < Both.Runs.Num());
+			TestTrue(Case + TEXT(": fewer runs"), Needed.Runs.size() < Both.Runs.size());
 			const TArray<FColor> Expected = RenderFieldSceneOffscreen(NoMesh, Units, Both, FIntPoint(ScreenWidth, ScreenHeight) * 2);
 			const TArray<FColor> Drawn = RenderFieldSceneOffscreen(NoMesh, Units, Needed, FIntPoint(ScreenWidth, ScreenHeight) * 2);
 			TestTrue(Case + TEXT(": drawn"), Expected.Num() == ScreenWidth * ScreenHeight * 4 && Drawn.Num() == Expected.Num());
@@ -488,13 +488,13 @@ bool FArenaDepthRenderingTest::RunTest(const FString&)
 	const auto Render = [&](EFieldSorting Sorting)
 	{
 		const FFieldSceneMesh NoMesh{Weltall::FFieldScene{}};
-		FWorldMapRenderOptions Options;
+		Weltall::FWorldMapRenderOptions Options;
 		Options.Sorting = Sorting;
 		Options.AntiAliasing = EFieldAntiAliasing::None;
-		FFieldSceneDraw Draw;
-		BuildWorldMapFrameDraw(Frame, nullptr, Options, Draw, static_cast<float>(ScreenHeight));
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildWorldMapFrameDraw(Frame, nullptr, Options, Draw, static_cast<float>(ScreenHeight));
 		// As the arena's view: the floor's up, the world's -y.
-		Draw.FloorUp = FVector3f(0.0f, -1.0f, 0.0f);
+		Draw.FloorUp = {0.0f, -1.0f, 0.0f};
 		return RenderFieldSceneOffscreen(NoMesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	};
 	const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder);
@@ -526,6 +526,100 @@ bool FArenaDepthRenderingTest::RunTest(const FString&)
 		Near(*Pixels, *FString::Printf(TEXT("%s: the gear's sole, 2 units above the floor, in its shadow"), Name), 180, 133, 0, 0, 127);
 		Near(*Pixels, *FString::Printf(TEXT("%s: the shadow on the floor beside the gear"), Name), 200, 130, 64, 64, 64);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWorldMapSpritesAsTheViewMovesTest, "Weltall.Rendering.WorldMapSpritesKeepTheirPlaceAsTheViewMoves",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWorldMapSpritesAsTheViewMovesTest::RunTest(const FString&)
+{
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeVram());
+
+	// A blue wall 100 units behind two overlapping sprites of one entry, near the top and in the middle of the screen, and a
+	// yellow one 300 before their lower halves, linked far to near: right in the order from anywhere, and by depth the same,
+	// as well when the view has moved on by more than the sprites' margin since the tick their entries are of.
+	Weltall::FWorldMapFrame Frame;
+	Frame.ScreenCenterY = 140;
+	Frame.ProjectionDistance = Distance;
+	Frame.Anchors.resize(1);
+	const auto Wall = [&Frame](int32 Y0, int32 Y1, float Depth, Weltall::FDrawColor Color)
+	{
+		Weltall::FWorldMapPolygon& Polygon = Frame.Polygons.emplace_back(ScreenQuad(40, Y0, 280, Y1, Depth, 140));
+		Polygon.Layer = Weltall::EWorldMapLayer::Model;
+		Polygon.Colors.fill(Color);
+		Polygon.Anchor = 0;
+	};
+	Wall(-20, 200, 1100.0f, {0, 0, 255});
+	for (const int32 Y : {10, 110})
+	{
+		for (const float Texel : {0.0f, 16.0f})
+		{
+			Weltall::FWorldMapPolygon& Sprite = Frame.Polygons.emplace_back(ScreenQuad(140 + static_cast<int32>(Texel), Y, 180 + static_cast<int32>(Texel), Y + 40, 1000.0f, 140));
+			Sprite.Layer = Weltall::EWorldMapLayer::Sprite;
+			Sprite.Anchor = 0;
+			Sprite.bTextured = true;
+			Sprite.bRaw = true;
+			Sprite.TexturePage = Page;
+			Sprite.Clut = Clut;
+			Sprite.Bucket = 1000 / 16 - 2;
+			for (std::size_t Corner = 0; Corner < 4; ++Corner)
+			{
+				Sprite.TexCoords[Corner] = {(Corner & 1) != 0 ? Texel + 16.0f : Texel, (Corner & 2) != 0 ? 2.0f : 0.0f};
+			}
+			Sprite.TexelMin = {static_cast<uint8>(Texel), 0};
+			Sprite.TexelMax = {static_cast<uint8>(Texel + 15.0f), 1};
+		}
+		Wall(Y + 25, Y + 50, 700.0f, {255, 255, 0});
+	}
+
+	const auto Render = [&](EFieldSorting Sorting, const Weltall::FWorldMapViewMove& View)
+	{
+		Weltall::FWorldMapFrameBlend Blend;
+		Blend.Moves.push_back(View);
+		Blend.View = View;
+		Blend.ProjectionDistance = Distance;
+		Blend.ScreenCenterY = 140.0f;
+		const FFieldSceneMesh NoMesh{Weltall::FFieldScene{}};
+		Weltall::FWorldMapRenderOptions Options;
+		Options.Sorting = Sorting;
+		Options.AntiAliasing = EFieldAntiAliasing::None;
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildWorldMapFrameDraw(Frame, &Blend, Options, Draw, static_cast<float>(ScreenHeight));
+		return RenderFieldSceneOffscreen(NoMesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
+	};
+	// The view zoomed about what stands 1000 ahead, and tilted about it by 20 degrees either way.
+	const auto ViewOf = [](float Degrees, float Nearer)
+	{
+		const float Sine = FMath::Sin(FMath::DegreesToRadians(Degrees));
+		const float Cosine = FMath::Cos(FMath::DegreesToRadians(Degrees));
+		return Weltall::FWorldMapViewMove{{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, Cosine, -Sine, Sine * 1000.0f}, {0.0f, Sine, Cosine, (1.0f - Cosine) * 1000.0f - Nearer}}};
+	};
+	const std::pair<const TCHAR*, Weltall::FWorldMapViewMove> Views[] = {{TEXT("the tick's own"), Weltall::UnmovedView}, {TEXT("zoomed in"), ViewOf(0.0f, 300.0f)},
+		{TEXT("zoomed out"), ViewOf(0.0f, -300.0f)}, {TEXT("tilted down"), ViewOf(20.0f, 0.0f)}, {TEXT("tilted up"), ViewOf(-20.0f, 0.0f)}};
+	for (const auto& [Name, View] : Views)
+	{
+		const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder, View);
+		TestTrue(FString::Printf(TEXT("%s: the sprites show"), Name), Algo::CountIf(Painted, [](const FColor& Pixel) { return Pixel.R > 250 && Pixel.G < 5; }) > 100);
+		for (const auto& [Sorting, How] : {std::pair(EFieldSorting::DepthBuffer, TEXT("per pixel")), std::pair(EFieldSorting::DepthBufferWithScenery, TEXT("scenery too"))})
+		{
+			const TArray<FColor> Sorted = Render(Sorting, View);
+			if (!TestEqual(TEXT("The frames were read back"), Sorted.Num(), ScreenWidth * ScreenHeight) || !TestEqual(TEXT("both"), Painted.Num(), Sorted.Num()))
+			{
+				continue;
+			}
+			int32 Others = 0;
+			for (int32 Pixel = 0; Pixel < Sorted.Num(); ++Pixel)
+			{
+				Others += Sorted[Pixel] != Painted[Pixel] ? 1 : 0;
+			}
+			TestEqual(FString::Printf(TEXT("%s, %s: pixels unlike the order's"), Name, How), Others, 0);
+		}
+	}
+	BeginReleaseResource(&Units);
+	FlushRenderingCommands();
 	return true;
 }
 
@@ -568,6 +662,7 @@ bool FWorldMapDrawingMoveTest::RunTest(const FString&)
 		Blend.ProjectionDistance = Projection;
 		Blend.ScreenCenterY = CenterY;
 		Blend.HorizonScroll = Scroll;
+		Blend.View[2][3] = Shift;
 		return Blend;
 	};
 	// Built a tick's moment, moved to a later one: as built at that moment. Texel 8 scrolled by 4 still wraps once; by 24 it
@@ -575,27 +670,28 @@ bool FWorldMapDrawingMoveTest::RunTest(const FString&)
 	const Weltall::FWorldMapFrameBlend Built = BlendOf(0.0f, 256.0f, 140.0f, 0.0f);
 	const Weltall::FWorldMapFrameBlend Later = BlendOf(3.5f, 270.0f, 132.0f, 4.0f);
 	const Weltall::FWorldMapFrameBlend Unwrapped = BlendOf(7.0f, 280.0f, 128.0f, 24.0f);
-	FWorldMapRenderOptions Options;
-	FFieldSceneDraw Moved;
-	FWorldMapDrawLayout Layout;
-	BuildWorldMapFrameDraw(Frame, &Built, Options, Moved, static_cast<float>(ScreenHeight), 1.0f, &Layout);
-	if (!TestEqual(TEXT("The band's place is kept"), Layout.Bands.Num(), 1) || !TestEqual(TEXT("split in two"), Layout.Bands[0].Pieces, 2))
+	Weltall::FWorldMapRenderOptions Options;
+	Weltall::FFieldSceneDraw Moved;
+	Weltall::FWorldMapDrawLayout Layout;
+	Weltall::BuildWorldMapFrameDraw(Frame, &Built, Options, Moved, static_cast<float>(ScreenHeight), 1.0f, &Layout);
+	if (!TestEqual(TEXT("The band's place is kept"), static_cast<int32>(Layout.Bands.size()), 1) || !TestEqual(TEXT("split in two"), Layout.Bands[0].Pieces, 2))
 	{
 		return false;
 	}
-	TestTrue(TEXT("Moved within its pieces"), MoveWorldMapFrameDraw(Frame, &Later, Layout, Moved, static_cast<float>(ScreenHeight)));
-	FFieldSceneDraw Expected;
-	BuildWorldMapFrameDraw(Frame, &Later, Options, Expected, static_cast<float>(ScreenHeight));
+	TestTrue(TEXT("Moved within its pieces"), Weltall::MoveWorldMapFrameDraw(Frame, &Later, Layout, Moved, static_cast<float>(ScreenHeight)));
+	Weltall::FFieldSceneDraw Expected;
+	Weltall::BuildWorldMapFrameDraw(Frame, &Later, Options, Expected, static_cast<float>(ScreenHeight));
 	TestEqual(TEXT("The projection"), Moved.ProjectionDistance, Expected.ProjectionDistance);
 	TestTrue(TEXT("The anchors' rows"), Moved.Objects == Expected.Objects);
-	const bool bSameCorners = Moved.DynamicCorners.Num() == Expected.DynamicCorners.Num()
-		&& FMemory::Memcmp(Moved.DynamicCorners.GetData(), Expected.DynamicCorners.GetData(), Moved.DynamicCorners.Num() * sizeof(FFieldSceneCorner)) == 0;
+	TestTrue(TEXT("The depth the entries count in"), Moved.TickDepth == Expected.TickDepth && Moved.TickDepth.W == -3.5f);
+	const bool bSameCorners = Moved.DynamicCorners.size() == Expected.DynamicCorners.size()
+		&& FMemory::Memcmp(Moved.DynamicCorners.data(), Expected.DynamicCorners.data(), Moved.DynamicCorners.size() * sizeof(Weltall::FFieldSceneCorner)) == 0;
 	TestTrue(TEXT("The corners, the band's pieces with them"), bSameCorners);
-	const bool bSameStates = Moved.DynamicPolygons.Num() == Expected.DynamicPolygons.Num()
-		&& FMemory::Memcmp(Moved.DynamicPolygons.GetData(), Expected.DynamicPolygons.GetData(), Moved.DynamicPolygons.Num() * sizeof(FFieldScenePolygonState)) == 0;
+	const bool bSameStates = Moved.DynamicPolygons.size() == Expected.DynamicPolygons.size()
+		&& FMemory::Memcmp(Moved.DynamicPolygons.data(), Expected.DynamicPolygons.data(), Moved.DynamicPolygons.size() * sizeof(Weltall::FFieldScenePolygonState)) == 0;
 	TestTrue(TEXT("The polygons' states, the band's texels with them"), bSameStates);
-	TestEqual(TEXT("The runs"), Moved.Runs.Num(), Expected.Runs.Num());
-	TestFalse(TEXT("A scroll that wraps the band otherwise asks for a build"), MoveWorldMapFrameDraw(Frame, &Unwrapped, Layout, Moved, static_cast<float>(ScreenHeight)));
+	TestEqual(TEXT("The runs"), Moved.Runs.size(), Expected.Runs.size());
+	TestFalse(TEXT("A scroll that wraps the band otherwise asks for a build"), Weltall::MoveWorldMapFrameDraw(Frame, &Unwrapped, Layout, Moved, static_cast<float>(ScreenHeight)));
 	return true;
 }
 

@@ -1,6 +1,9 @@
 #include "Menu/MenuFileBrowser.h"
 
 #include "Foundation/HiddenFiles.h"
+#include "Menu/OptionsText.h"
+#include "Text/MesCharacters.h"
+#include "Text/MesFont.h"
 #include "Text/MesGlyphs.h"
 
 #include <algorithm>
@@ -55,7 +58,7 @@ namespace Weltall
 	{
 		if (Shown.empty())
 		{
-			return "Drives";
+			return std::string(OptionsText::Saves::Drives);
 		}
 		return DisplayName(Shown.has_filename() ? Shown.filename() : Shown);
 	}
@@ -110,25 +113,39 @@ namespace Weltall
 
 	std::string FFileBrowser::DisplayName(const std::filesystem::path& Name)
 	{
+		const std::u8string Units = Name.u8string();
+		const std::string Text(Units.begin(), Units.end());
 		std::string Shown;
-		for (const char8_t Unit : Name.u8string())
+		for (std::size_t At = 0, Past = 0; At < Text.size(); At = Past)
 		{
-			// A character past ASCII is several units: each continuation unit is dropped, its lead a question mark.
-			if ((Unit & 0xC0) == 0x80)
+			// A character past ASCII is several units: its lead, then its continuations.
+			Past = At + 1;
+			while (Past < Text.size() && (static_cast<uint8>(Text[Past]) & 0xC0) == 0x80)
 			{
-				continue;
+				++Past;
 			}
-			// The font has no underscore, which names often put for a space.
-			const char Character = Unit == u8'_' ? ' ' : static_cast<char>(Unit);
-			Shown.push_back(Unit < 0x80 && MesCodeOfCharacter(Character) ? Character : '?');
+			const std::string_view Character = std::string_view(Text).substr(At, Past - At);
+			if (Character.size() == 1)
+			{
+				// The font has no underscore, which names often put for a space.
+				const char Plain = Character.front() == '_' ? ' ' : Character.front();
+				Shown.push_back(MesCodeOfCharacter(Plain) ? Plain : '?');
+			}
+			else if (FMesFont::AccentedCodeOf(Character) || (MenuLanguage() == EMenuLanguage::Japanese && FMesCharacters::Japanese().CodeAt(Character)))
+			{
+				Shown += Character;
+			}
+			else
+			{
+				Shown.push_back('?');
+			}
 		}
 		return Shown;
 	}
 
-	std::string FFileBrowser::ShortDisplayName(std::string_view Name, std::size_t Letters)
+	std::string FFileBrowser::ShortDisplayName(std::string_view Name, int32 Letters)
 	{
-		const std::string Characters = DisplayName(std::filesystem::path(std::u8string(Name.begin(), Name.end())));
-		return Characters.size() <= Letters ? Characters : Characters.substr(0, Letters - 2) + "..";
+		return OptionsText::Shorten(DisplayName(std::filesystem::path(std::u8string(Name.begin(), Name.end()))), Letters);
 	}
 
 	void FFileBrowser::Show(const std::filesystem::path& Folder)

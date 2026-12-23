@@ -16,6 +16,7 @@ namespace Weltall
 		constexpr int32 LogoRight = 310;
 		constexpr int32 LastLetterSpace = 4;
 		constexpr int32 Top = 134;
+		constexpr int32 RowStep = 15;
 	}
 
 	std::string FTitleMarkDrawing::Text(std::string_view Version)
@@ -41,16 +42,16 @@ namespace Weltall
 		return 255 - std::min(Dark, 255);
 	}
 
-	void FTitleMarkDrawing::Build(std::string_view Version, int32 Level, const FMesFont& Font, FDrawList& Out)
+	void FTitleMarkDrawing::Build(std::string_view Line, int32 Row, int32 Level, const FMesFont& Font, FDrawList& Out)
 	{
 		Out.Primitives.clear();
 		if (Level <= 0)
 		{
 			return;
 		}
-		const int32 Advance = Words.Prepare(Text(Version), Font) - FMesFont::CellWidth;
+		const int32 Advance = Words.Prepare(Line, Font) - FMesFont::CellWidth;
 		// At half the level a texel is drawn as it is, so the mark's light falls as the picture's white does; the chapter
 		// cards draw theirs at the full level, doubled, and stay white until it is half gone.
-		Words.Add(LogoRight + LastLetterSpace - Advance, Top, Level / 2, Screen, Out);
+		Words.Add(LogoRight + LastLetterSpace - Advance, Top + Row * RowStep, Level / 2, Screen, Out);
 	}
 }

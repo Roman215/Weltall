@@ -35,7 +35,6 @@ namespace Weltall
 		constexpr uint32 SettingsValidMask = 0xF;
 		constexpr uint32 SettingsValid = 1;
 		constexpr uint32 SettingsArgento = 0x10000;
-		constexpr uint8 DefaultWinsPerSet = 2;
 
 		/** The story's bout against Stier is fought at sunset. */
 		constexpr uint8 SunsetOpponent = 5;
@@ -105,11 +104,12 @@ namespace Weltall
 		}
 	}
 
-	FBattlingSavedSettings FBattlingSavedSettings::FromWord(uint32 Word)
+	FBattlingSavedSettings FBattlingSavedSettings::FromWord(uint32 Word, bool bJapanese)
 	{
 		FBattlingSavedSettings Settings;
 		if ((Word & SettingsValidMask) != SettingsValid)
 		{
+			Settings.Vibration = {bJapanese, bJapanese};
 			return Settings;
 		}
 		Settings.Vibration = {(Word >> 4 & 1) != 0, (Word >> 5 & 1) != 0};
@@ -125,18 +125,18 @@ namespace Weltall
 		Game.SetArenaSettings((Game.ArenaSettings() & 0xFFFF0000u) | Word);
 	}
 
-	FBattlingSavedSettings FBattlingSavedSettings::Load(FGameState& Game)
+	FBattlingSavedSettings FBattlingSavedSettings::Load(FGameState& Game, bool bJapanese)
 	{
 		const uint32 Word = Game.ArenaSettings();
 		if ((Word & SettingsValidMask) != SettingsValid)
 		{
-			Game.SetArenaSettings((Word & 0xFFFF0000u) | SettingsValid | static_cast<uint32>(DefaultWinsPerSet) << 6);
+			FromWord(Word, bJapanese).Save(Game);
 		}
 		else if ((Word & SettingsArgento) != 0)
 		{
 			Game.SetArenaDefeatedGears({});
 		}
-		return FromWord(Word);
+		return FromWord(Word, bJapanese);
 	}
 
 	FBattlingGameProgram::FBattlingGameProgram(FGameSession& InSession) : Session(InSession)
@@ -189,10 +189,10 @@ namespace Weltall
 		// computer's level from them too.
 		Fight.Settings.WinsPerSet = Parameters[4];
 		Fight.Settings.Level = Parameters[5];
-		Fight.Settings.Vibration = FBattlingSavedSettings::FromWord(Session.Game().ArenaSettings()).Vibration;
+		Fight.Settings.Vibration = FBattlingSavedSettings::FromWord(Session.Game().ArenaSettings(), Files.Tables.bJapanese).Vibration;
 		if (From != 0)
 		{
-			const FBattlingSavedSettings Saved = FBattlingSavedSettings::Load(Session.Game());
+			const FBattlingSavedSettings Saved = FBattlingSavedSettings::Load(Session.Game(), Files.Tables.bJapanese);
 			Fight.Settings.Vibration = Saved.Vibration;
 			if (bFromMenus)
 			{

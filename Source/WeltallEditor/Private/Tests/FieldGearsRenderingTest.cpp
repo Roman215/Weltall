@@ -275,14 +275,14 @@ bool FFieldGearsRenderingTest::RunTest(const FString&)
 	FFieldRenderOptions Options;
 	Options.AntiAliasing = EFieldAntiAliasing::None;
 	const Weltall::FFieldFrame Latest = Gear.Frame(1, 0);
-	FFieldSceneDraw Draw;
-	BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
+	Weltall::FFieldSceneDraw Draw;
+	Weltall::BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
 	const TArray<FColor> Pixels = RenderFieldSceneOffscreen(Mesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	// The bone's part 40 view units (20 pixels) further right in the tick before: half way between
 	// the ticks it stands 10 pixels right of its latest place.
 	const Weltall::FFieldFrame Before = Gear.Frame(0, 40);
-	FFieldSceneDraw Between;
-	BuildFieldFrameDraw(Scene, Latest, &Before, 0.5f, Mesh, Options, Between);
+	Weltall::FFieldSceneDraw Between;
+	Weltall::BuildFieldFrameDraw(Scene, Latest, &Before, 0.5f, Mesh, Options, Between);
 	const TArray<FColor> Moving = RenderFieldSceneOffscreen(Mesh, Units, Between, FIntPoint(ScreenWidth, ScreenHeight));
 	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
@@ -331,8 +331,8 @@ bool FFieldGearShadowRenderingTest::RunTest(const FString&)
 		FFieldRenderOptions Options;
 		Options.AntiAliasing = EFieldAntiAliasing::None;
 		Options.Sorting = Sorting;
-		FFieldSceneDraw Draw;
-		BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
 		return RenderFieldSceneOffscreen(Mesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	};
 	const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder);
@@ -376,8 +376,8 @@ bool FFieldGearPartsDepthRenderingTest::RunTest(const FString&)
 		FFieldRenderOptions Options;
 		Options.AntiAliasing = EFieldAntiAliasing::None;
 		Options.Sorting = Sorting;
-		FFieldSceneDraw Draw;
-		BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
 		return RenderFieldSceneOffscreen(Mesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	};
 	const FLayeredGear Apart(300);
@@ -455,8 +455,8 @@ bool FFieldGearSceneryDepthRenderingTest::RunTest(const FString&)
 		FFieldRenderOptions Options;
 		Options.AntiAliasing = EFieldAntiAliasing::None;
 		Options.Sorting = Sorting;
-		FFieldSceneDraw Draw;
-		BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
 		return RenderFieldSceneOffscreen(Mesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	};
 	const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder);
@@ -576,13 +576,13 @@ bool FFieldPlacedGearRenderingTest::RunTest(const FString&)
 	FFieldRenderOptions Options;
 	Options.AntiAliasing = EFieldAntiAliasing::None;
 	const Weltall::FFieldFrame Latest = Gear.Frame(1, 0.0f);
-	FFieldSceneDraw Draw;
-	BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
+	Weltall::FFieldSceneDraw Draw;
+	Weltall::BuildFieldFrameDraw(Scene, Latest, nullptr, 1.0f, Mesh, Options, Draw);
 	const TArray<FColor> Pixels = RenderFieldSceneOffscreen(Mesh, Units, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 	// The gear 40 view units (20 pixels) further right in the tick before: half way between the ticks, 10 pixels.
 	const Weltall::FFieldFrame Before = Gear.Frame(0, 40.0f);
-	FFieldSceneDraw Between;
-	BuildFieldFrameDraw(Scene, Latest, &Before, 0.5f, Mesh, Options, Between);
+	Weltall::FFieldSceneDraw Between;
+	Weltall::BuildFieldFrameDraw(Scene, Latest, &Before, 0.5f, Mesh, Options, Between);
 	const TArray<FColor> Moving = RenderFieldSceneOffscreen(Mesh, Units, Between, FIntPoint(ScreenWidth, ScreenHeight));
 	BeginReleaseResource(&Units);
 	FlushRenderingCommands();

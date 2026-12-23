@@ -29,7 +29,7 @@ namespace Weltall::Testing
 		EFieldSorting Sorting = EFieldSorting::DepthBufferWithScenery;
 	};
 
-	/** The port's per-pixel sorting's measures, in view units (FieldSceneRendering.cpp's and FieldScene.usf's). */
+	/** The port's per-pixel sorting's measures, in view units (ScenePasses.cpp's and FieldSceneRules.ush's). */
 	namespace PortSorting
 	{
 		/** How far above its floor what lies under a shadow may stand for the shadow to be drawn over it: a character's, a gear's broad one, and either over a model. */

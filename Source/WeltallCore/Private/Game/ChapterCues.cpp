@@ -22,9 +22,11 @@ namespace Weltall
 			std::array<uint8, 3> Instruction{};
 		};
 
-		constexpr std::array<FSceneCue, 5> SceneCues = {{
+		constexpr std::array<FSceneCue, 6> SceneCues = {{
 			// Lahan burning: Fei runs off to look for the villagers and the scene cuts to the gears among the houses.
 			{5, 2, 0x0449, {0x09, 0x01, 0x6A}},
+			// The same in the Japanese release.
+			{5, 2, 0x043E, {0x09, 0x01, 0x6A}},
 			// Solaris's dock goes to black after the red gear's rampage, before the Yggdrasil's bridge watches the city fall.
 			{53, 610, 0x016B, {0x5B, 0x36, 0x04}},
 			// Shevat's throne room fades out on Citan's account of Fei, before the council that decides what to do with him.

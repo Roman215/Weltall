@@ -2,6 +2,7 @@
 
 #include "Foundation/FileByteSource.h"
 #include "Foundation/HiddenFiles.h"
+#include "Foundation/PathText.h"
 #include "Media/CdImage.h"
 #include "Text/MesText.h"
 #include "Text/MessageBlocks.h"
@@ -163,7 +164,7 @@ namespace Weltall
 
 		bool IsTextFile(const std::filesystem::path& Path)
 		{
-			std::string Extension = Path.extension().string();
+			std::string Extension = PathText(Path.extension());
 			std::transform(Extension.begin(), Extension.end(), Extension.begin(), [](unsigned char Character) { return static_cast<char>(std::tolower(Character)); });
 			return Extension == ".txt";
 		}
@@ -200,6 +201,7 @@ namespace Weltall
 		auto Overrides = std::make_shared<FMessageOverrides>();
 		Overrides->Report = std::move(Report);
 		Overrides->Widths = std::move(Widths);
+		Overrides->Encoding = &Characters.Encoding();
 		const auto Say = [&Overrides](const std::string& Message)
 		{
 			if (Overrides->Report)
@@ -301,14 +303,15 @@ namespace Weltall
 		{
 			return std::nullopt;
 		}
+		const FMesEncoding& Encoding = *Overrides->Encoding;
 		const int32 Count = Parsed->Count();
 		std::vector<std::span<const uint8>> DiscMessages;
 		FMesExtent Largest{0, 0};
 		for (int32 Index = 0; Index < Count; ++Index)
 		{
 			const std::span<const uint8> String = Parsed->String(Index);
-			DiscMessages.push_back(String.first(MesMessageSize(String)));
-			const FMesExtent Extent = MesExtentOfCodes(DiscMessages.back());
+			DiscMessages.push_back(String.first(MesMessageSize(String, Encoding)));
+			const FMesExtent Extent = MesExtentOfCodes(DiscMessages.back(), Encoding);
 			Largest = {std::max(Largest.WidthUnits, Extent.WidthUnits), std::max(Largest.Lines, Extent.Lines)};
 		}
 		std::vector<FAddedMessage> Messages;
@@ -326,11 +329,11 @@ namespace Weltall
 				continue;
 			}
 			const std::vector<uint8>& Codes = Override->second.Codes;
-			if (const std::string Differences = MarkDifferences(MarksOf(MesTextOfCodes(Original)), MarksOf(Override->second.Text)); !Differences.empty())
+			if (const std::string Differences = MarkDifferences(MarksOf(MesTextOfCodes(Original, FMesCharacters::Of(Encoding))), MarksOf(Override->second.Text)); !Differences.empty())
 			{
 				Overrides->ReportOnce(Table, Index, Differences + " (it is used)");
 			}
-			const FMesExtent Before = MesExtentOfCodes(Original);
+			const FMesExtent Before = MesExtentOfCodes(Original, Encoding);
 			const FMesExtent After = Overrides->Extent(Codes);
 			const int32 Width = Remeasured(Message.WidthUnits, Before.WidthUnits, After.WidthUnits);
 			const int32 Lines = Remeasured(Message.Lines, Before.Lines, After.Lines);

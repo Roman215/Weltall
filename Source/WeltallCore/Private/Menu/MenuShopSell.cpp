@@ -400,7 +400,7 @@ namespace Weltall
 
 	void FMenuShop::RenderSellRows(int32 Top)
 	{
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Row = 0; Row < PageRows; ++Row)
 		{
 			const std::size_t At = static_cast<std::size_t>(Top + Row);
@@ -424,7 +424,7 @@ namespace Weltall
 	{
 		// The goods' name and their sale price, half the price, in the two planes of one strip.
 		const std::span<const uint8> Record = GoodsRecord(Id, Kind);
-		std::fill(DetailImage.Units.begin(), DetailImage.Units.end(), uint16{0});
+		DetailImage.Blank();
 		Scene.Detail.Width = static_cast<uint8>(RenderString(DetailTyping, DetailImage, GoodsName(Id, Kind), 0));
 		const uint16 Users = Kind == EShopKind::Item ? uint16{0} : Word(Record, 0);
 		const uint32 Price = static_cast<uint32>(Word(Record, Kind == EShopKind::Weapon ? 4 : 2) >> 1);

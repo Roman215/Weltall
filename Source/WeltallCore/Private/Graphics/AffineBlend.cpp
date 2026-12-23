@@ -41,6 +41,23 @@ namespace Weltall
 		return Result;
 	}
 
+	FAffine FAffine::From(const FViewMove& Move)
+	{
+		FAffine Result;
+		for (std::size_t Row = 0; Row < 3; ++Row)
+		{
+			Result.M[Row] = {Move[Row][0], Move[Row][1], Move[Row][2]};
+			Result.T[Row] = Move[Row][3];
+		}
+		return Result;
+	}
+
+	std::array<float, 3> FAffine::Place(const std::array<float, 3>& Point) const
+	{
+		const std::array<float, 3> Turned = Turn(Point);
+		return {Turned[0] + T[0], Turned[1] + T[1], Turned[2] + T[2]};
+	}
+
 	std::array<float, 3> FAffine::Turn(const std::array<float, 3>& Point) const
 	{
 		std::array<float, 3> Result{};
@@ -137,5 +154,47 @@ namespace Weltall
 			return UnmovedView;
 		}
 		return Blended.After(Inverse).ToMove();
+	}
+
+	FViewBlend FViewBlend::Make(const FAffine& Before, const std::array<float, 3>& BeforeFocus, const FAffine& Latest,
+		const std::array<float, 3>& LatestFocus, float Alpha)
+	{
+		FViewBlend Blend;
+		Blend.Alpha = Alpha;
+		FAffine BeforeInverse;
+		FAffine LatestInverse;
+		FAffine View;
+		if (Before == Latest || !Before.Invert(BeforeInverse) || !Latest.Invert(LatestInverse) || !BlendAffine(Before, Latest, Alpha, View))
+		{
+			return Blend;
+		}
+		// The view turns about what it looks at, whose own place in it goes straight from the one to the other.
+		const std::array<float, 3> Then = Before.Place(BeforeFocus);
+		const std::array<float, 3> Now = Latest.Place(LatestFocus);
+		const std::array<float, 3> Turned = View.Turn({Lerp(BeforeFocus[0], LatestFocus[0], Alpha), Lerp(BeforeFocus[1], LatestFocus[1], Alpha),
+			Lerp(BeforeFocus[2], LatestFocus[2], Alpha)});
+		for (std::size_t Row = 0; Row < 3; ++Row)
+		{
+			View.T[Row] = Lerp(Then[Row], Now[Row], Alpha) - Turned[Row];
+		}
+		Blend.Carry = Latest.After(BeforeInverse);
+		Blend.Between = View.After(LatestInverse);
+		return Blend;
+	}
+
+	FViewMove FViewBlend::Move(const FAffine& From, const FAffine& To) const
+	{
+		// The same in both view spaces, it goes with the view wherever that turns.
+		if (From == To)
+		{
+			return UnmovedView;
+		}
+		FAffine Blended;
+		FAffine Inverse;
+		if (!BlendAffine(Carry.After(From), To, Alpha, Blended) || !To.Invert(Inverse))
+		{
+			return Between.ToMove();
+		}
+		return Between.After(Blended.After(Inverse)).ToMove();
 	}
 }

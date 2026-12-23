@@ -81,7 +81,7 @@ void FRenderRoute::Pass()
 FPadState FRenderRoute::Step(FGameLoopScreen& Game)
 {
 	++Frame;
-	Weltall::FGameLoop* Loop = Game.Loop();
+	Weltall::FGameLoop* Loop = Game.Run().Loop();
 	if (Loop == nullptr || Next >= Points.Num())
 	{
 		return {};
@@ -156,7 +156,7 @@ FPadState FRenderRoute::Step(FGameLoopScreen& Game)
 		return FPadState{Toward};
 	}
 	// At a confirm point: on toward it while still far, the button pressed and let go the while.
-	const uint16 Confirm = FPadState::Bit(Weltall::MenuRoleButton(ConfirmRole, Game.HasJapaneseCommands()));
+	const uint16 Confirm = FPadState::Bit(Weltall::MenuRoleButton(ConfirmRole, Game.Run().Identity().bJapaneseCommands));
 	const uint16 Press = Frame % (2 * PressFrames) < PressFrames ? Confirm : 0;
 	return FPadState{static_cast<uint16>((Distance > (Field != nullptr ? FieldNear : WorldNear) ? Toward : 0) | Press)};
 }

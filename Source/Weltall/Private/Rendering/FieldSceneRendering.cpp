@@ -1,7 +1,6 @@
 #include "Rendering/FieldSceneRendering.h"
 
 #include "CommonRenderResources.h"
-#include "Field/FieldScrolls.h"
 #include "FieldSceneShaders.h"
 #include "PipelineStateCache.h"
 #include "PixelShaderUtils.h"
@@ -11,269 +10,72 @@
 #include "RenderGraphUtils.h"
 #include "Rendering/FieldPictureRendering.h"
 #include "Rendering/VramTexture.h"
+#include "Scene/ScenePasses.h"
 
 namespace
 {
-	/** The field's screen: 320 x 224 pixels, the view axis at its center. */
-	constexpr float ScreenWidth = 320.0f;
-	constexpr float ScreenHeight = 224.0f;
-	/** View units in front of the eye where the drawing clips; the depth is this over the view depth. */
-	constexpr float NearPlane = 1.0f;
-	constexpr uint8 MsaaSamples = 4;
-	constexpr int32 SupersamplingFactor = 2;
-
-	/** The GPU's blend modes as blend states; the pixel shader scales the new pixel for B + F / 4 and outputs alpha 0.5 for averaging. */
-	FRHIBlendState* BlendStateOf(const FFieldDrawRun& Run)
+	/** The GPU's blend modes; the pixel shader scales the new pixel for B + F / 4 and outputs alpha 0.5 for averaging. */
+	FRHIBlendState* BlendStateOf(Weltall::ESceneBlend Blend)
 	{
-		constexpr uint8 PlainTexels = 1;
-		constexpr uint8 Opaque = 0;
-		if (Run.Depth == EFieldRunDepth::Mask || Run.Depth == EFieldRunDepth::MaskBesideModels || Run.Depth == EFieldRunDepth::MaskBesideMarks ||
-			Run.Depth == EFieldRunDepth::PushedBack)
+		switch (Blend)
 		{
+		case Weltall::ESceneBlend::None:
 			return TStaticBlendState<CW_NONE>::GetRHI();
-		}
-		if (Run.Pass == Opaque || Run.Pass == PlainTexels)
-		{
-			return TStaticBlendState<CW_RGB>::GetRHI();
-		}
-		switch (Run.Blend)
-		{
-		case Weltall::EBlendMode::Average:
+		case Weltall::ESceneBlend::Average:
 			return TStaticBlendState<CW_RGB, BO_Add, BF_SourceAlpha, BF_InverseSourceAlpha>::GetRHI();
-		case Weltall::EBlendMode::Subtract:
+		case Weltall::ESceneBlend::Add:
+			return TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_One>::GetRHI();
+		case Weltall::ESceneBlend::Subtract:
 			return TStaticBlendState<CW_RGB, BO_ReverseSubtract, BF_One, BF_One>::GetRHI();
 		default:
-			return TStaticBlendState<CW_RGB, BO_Add, BF_One, BF_One>::GetRHI();
+			return TStaticBlendState<CW_RGB>::GetRHI();
 		}
 	}
 
-	/**
-	 * The stencil's bits: the pixels the sprites mark, those the sprite being drawn drew, and those the 3D models mark
-	 * (where a shadow is tested close to its floor). Inside the marks is inside either's.
-	 */
-	constexpr uint8 StencilMarked = 1;
-	constexpr uint8 StencilDrawn = 2;
-	constexpr uint8 StencilModel = 4;
-	constexpr uint8 StencilMarks = StencilMarked | StencilModel;
-
-	/**
-	 * How far a sprite stands from its entry's far edge against the scenery: eight entries. The order
-	 * decides between a sprite and the scenery within this depth of each other (a sprite's feet on the
-	 * floor before them, a close pillar); beyond it, the depth.
-	 */
-	constexpr float SpriteMargin = 128.0f;
-
-	/**
-	 * How far behind the nearest of the 3D models (the gears, the children's models) one may stand and still be drawn
-	 * in the order: within it the order decides (details laid on a surface), beyond it the depth. The thinnest models
-	 * seen from behind (a save point, 12 units through) must stand farther than it.
-	 */
-	constexpr float ModelMargin = 8.0f;
-
-	/**
-	 * How far behind the nearest surface of the scenery, across its plane, a piece may lie and still be drawn in the
-	 * order when the scenery is sorted by depth: the maps lay their decals up to 3 units under the ground they show
-	 * on (map 59's), so the order keeps them there; the pieces that cross farther apart are sorted by depth.
-	 */
-	constexpr float SceneryMargin = 4.0f;
-
-	/**
-	 * How far above a shadow's floor (view units) what was drawn before it must stand to hide it: a character's, and a
-	 * gear's broad one, whose ground rises and falls more across it. A ledge or a wall between it and the eye hides it.
-	 */
-	constexpr float CharacterShadowHeight = 64.0f;
-	constexpr float GearShadowHeight = 256.0f;
-
-	/**
-	 * Over a model's polygons a shadow is tested this close to its floor: a gear stands on the ground the shadow lies on,
-	 * so all of it but the soles of its feet stands in front of the floor behind it.
-	 */
-	constexpr float OverModelShadowHeight = 16.0f;
-
-	/** Draws a run's pixels outside the marks as they are, keeping their depth when asked (the shadows test it). */
-	FRHIDepthStencilState* OutsideMarks(bool bWrite)
+	ECompareFunction CompareOf(Weltall::ESceneCompare Compare)
 	{
-		return bWrite ? TStaticDepthStencilState<true, CF_Always, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, StencilMarks, 0>::GetRHI()
-					  : TStaticDepthStencilState<false, CF_Always, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, StencilMarks, 0>::GetRHI();
-	}
-
-	/** Draws a run's pixels inside any marks against the depth, writing its own when asked (the reference 0). */
-	FRHIDepthStencilState* InsideMarks(bool bWrite)
-	{
-		return bWrite ? TStaticDepthStencilState<true, CF_GreaterEqual, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, StencilMarks,
-							0>::GetRHI()
-					  : TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, StencilMarks,
-							0>::GetRHI();
-	}
-
-	/**
-	 * The margin a run's sprites and particles stand at from their entries' far edges, or its models and scenery from
-	 * their own depth (the scenery's across its polygons' planes). A model's or the scenery's prepass stands a margin
-	 * nearer, their drawing two: what lies within a margin behind the nearest is drawn in the order, what lies farther
-	 * fails the depth.
-	 */
-	float EntryMarginOf(const FFieldDrawRun& Run)
-	{
-		switch (Run.Rule)
+		switch (Compare)
 		{
-		case EFieldDepthRule::Model:
-			return Run.Depth == EFieldRunDepth::Mask ? -ModelMargin : Run.Depth == EFieldRunDepth::InsideMask || Run.Depth == EFieldRunDepth::Masked ? -2.0f * ModelMargin : 0.0f;
-		case EFieldDepthRule::Scenery:
-			if (Run.Depth == EFieldRunDepth::Mask || Run.Depth == EFieldRunDepth::MaskBesideModels || Run.Depth == EFieldRunDepth::MaskBesideMarks)
-			{
-				return -SceneryMargin;
-			}
-			return Run.Depth == EFieldRunDepth::Masked || Run.Depth == EFieldRunDepth::OverModels || Run.Depth == EFieldRunDepth::GroundOverModels
-				? -2.0f * SceneryMargin
-				: 0.0f;
-		case EFieldDepthRule::Entry:
-			break;
-		}
-		switch (Run.Depth)
-		{
-		case EFieldRunDepth::Mask:
-		case EFieldRunDepth::InsideMask:
-			return -SpriteMargin;
-		case EFieldRunDepth::PushedBack:
-			return SpriteMargin;
+		case Weltall::ESceneCompare::GreaterEqual:
+			return CF_GreaterEqual;
+		case Weltall::ESceneCompare::Equal:
+			return CF_Equal;
+		case Weltall::ESceneCompare::NotEqual:
+			return CF_NotEqual;
 		default:
-			return 0.0f;
+			return CF_Always;
 		}
 	}
 
-	/**
-	 * The depth and stencil states a run is drawn with, one draw each, the stencil value each compares with, and how far
-	 * above their floors each tests its shadows (a character's, a gear's: none, at their own depth).
-	 */
-	struct FRunDepthStates
+	EStencilOp StencilOf(Weltall::ESceneStencil Drawn)
 	{
-		FRHIDepthStencilState* States[2] = {};
-		uint32 References[2] = {};
-		FVector2f ShadowHeights[2] = {};
-		int32 Count = 1;
+		return Drawn == Weltall::ESceneStencil::Replace ? SO_Replace : Drawn == Weltall::ESceneStencil::Zero ? SO_Zero : SO_Keep;
+	}
+
+	/** The depth and stencil states the scenes' draws have asked for, each made the first time. Rendering thread. */
+	class FSceneDepthStates : public FRenderResource
+	{
+	public:
+		FRHIDepthStencilState* Get(const Weltall::FSceneDepthState& State)
+		{
+			FDepthStencilStateRHIRef& Made = States.FindOrAdd(State.Key());
+			if (!Made.IsValid())
+			{
+				const ECompareFunction Stencil = CompareOf(State.Stencil);
+				const EStencilOp Drawn = StencilOf(State.Drawn);
+				Made = RHICreateDepthStencilState(FDepthStencilStateInitializerRHI(State.bDepthWrite, CompareOf(State.Depth), State.bStencil, Stencil, SO_Keep, SO_Keep, Drawn,
+					State.bStencil, Stencil, SO_Keep, SO_Keep, Drawn, State.StencilReads, State.StencilWrites));
+			}
+			return Made;
+		}
+
+		virtual void ReleaseRHI() override { States.Empty(); }
+
+	private:
+		TMap<uint32, FDepthStencilStateRHIRef> States;
 	};
 
-	FRunDepthStates DepthStatesOf(const FFieldDrawRun& Run, bool bShadowsOnFloors)
-	{
-		FRunDepthStates Result;
-		switch (Run.Depth)
-		{
-		case EFieldRunDepth::Mask:
-			// The sprites mark their pixels with one bit, the models with the other; the scenery leaves its depth alone.
-			switch (Run.Rule)
-			{
-			case EFieldDepthRule::Model:
-				Result.States[0] = TStaticDepthStencilState<true, CF_GreaterEqual, true, CF_Always, SO_Keep, SO_Keep, SO_Replace, true, CF_Always, SO_Keep, SO_Keep,
-					SO_Replace, 0xFF, StencilModel>::GetRHI();
-				Result.References[0] = StencilModel;
-				break;
-			case EFieldDepthRule::Scenery:
-				Result.States[0] = TStaticDepthStencilState<true, CF_GreaterEqual>::GetRHI();
-				break;
-			case EFieldDepthRule::Entry:
-				Result.States[0] = TStaticDepthStencilState<true, CF_GreaterEqual, true, CF_Always, SO_Keep, SO_Keep, SO_Replace, true, CF_Always, SO_Keep, SO_Keep,
-					SO_Replace, 0xFF, StencilMarked>::GetRHI();
-				Result.References[0] = StencilMarked;
-				break;
-			}
-			break;
-		case EFieldRunDepth::Masked:
-			if (Run.Rule == EFieldDepthRule::Scenery)
-			{
-				// The scenery sorted by depth everywhere, against its prepass and the marks' depth.
-				Result.States[0] = TStaticDepthStencilState<false, CF_GreaterEqual>::GetRHI();
-				break;
-			}
-			Result.States[0] = OutsideMarks(Run.bDepthWrite);
-			Result.States[1] = InsideMarks(Run.bDepthWrite);
-			Result.Count = 2;
-			break;
-		case EFieldRunDepth::MaskBesideModels:
-			Result.States[0] = TStaticDepthStencilState<true, CF_GreaterEqual, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep,
-				StencilModel, 0>::GetRHI();
-			break;
-		case EFieldRunDepth::MaskBesideMarks:
-			Result.States[0] = TStaticDepthStencilState<true, CF_GreaterEqual, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep,
-				StencilMarks, 0>::GetRHI();
-			break;
-		case EFieldRunDepth::GroundOverModels:
-			if (Run.Rule == EFieldDepthRule::Scenery)
-			{
-				// Beside every mark against its prepass and the marks' depth; over the models' (not the sprites') as the order draws it.
-				Result.States[0] = TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep,
-					SO_Keep, StencilMarks, 0>::GetRHI();
-				Result.States[1] = TStaticDepthStencilState<false, CF_Always, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep,
-					StencilMarks, 0>::GetRHI();
-				Result.References[1] = StencilModel;
-				Result.Count = 2;
-				break;
-			}
-			// Outside the sprites' marks as the order draws it, over the models' too.
-			Result.States[0] = TStaticDepthStencilState<false, CF_Always, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep,
-				StencilMarked, 0>::GetRHI();
-			break;
-		case EFieldRunDepth::OverModels:
-			if (Run.Rule == EFieldDepthRule::Scenery)
-			{
-				// Beside the models' marks against its prepass and the marks' depth; over them as the order draws it.
-				Result.States[0] = TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep,
-					SO_Keep, StencilModel, 0>::GetRHI();
-				Result.States[1] = TStaticDepthStencilState<false, CF_Always, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, true, CF_NotEqual, SO_Keep, SO_Keep,
-					SO_Keep, StencilModel, 0>::GetRHI();
-				Result.Count = 2;
-				break;
-			}
-			// Outside the sprites' marks as the order draws it, over the models' too; inside them against the depth.
-			Result.States[0] = TStaticDepthStencilState<false, CF_Always, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep,
-				StencilMarked, 0>::GetRHI();
-			Result.States[1] = Run.bDepthWrite
-				? TStaticDepthStencilState<true, CF_GreaterEqual, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep,
-					  StencilMarked, 0>::GetRHI()
-				: TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep,
-					  StencilMarked, 0>::GetRHI();
-			Result.Count = 2;
-			break;
-		case EFieldRunDepth::InsideMask:
-			// Inside the marks: the reference holds no mark's bit, so it is unequal there. A sprite notes where it drew.
-			Result.States[0] = Run.Rule == EFieldDepthRule::Model
-				? TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Keep,
-					  StencilMarks, 0>::GetRHI()
-				: TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Replace, true, CF_NotEqual, SO_Keep, SO_Keep, SO_Replace,
-					  StencilMarks, StencilDrawn>::GetRHI();
-			Result.References[0] = Run.Rule == EFieldDepthRule::Model ? 0 : StencilDrawn;
-			break;
-		case EFieldRunDepth::PushedBack:
-			// Where it drew, its depth pushed back, the note cleared.
-			Result.States[0] = TStaticDepthStencilState<true, CF_Always, true, CF_Equal, SO_Keep, SO_Keep, SO_Zero, true, CF_Equal, SO_Keep, SO_Keep, SO_Zero,
-				StencilDrawn, StencilDrawn>::GetRHI();
-			Result.References[0] = StencilDrawn;
-			break;
-		case EFieldRunDepth::OutsideMask:
-			if (!bShadowsOnFloors)
-			{
-				Result.States[0] = OutsideMarks(false);
-				break;
-			}
-			// Outside the marks against what stands well above the floor; over a model's pixels (not a sprite's), close to it.
-			Result.States[0] = TStaticDepthStencilState<false, CF_GreaterEqual, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep, true, CF_Equal, SO_Keep, SO_Keep, SO_Keep,
-				StencilMarks, 0>::GetRHI();
-			Result.ShadowHeights[0] = FVector2f(CharacterShadowHeight, GearShadowHeight);
-			Result.States[1] = Result.States[0];
-			Result.References[1] = StencilModel;
-			Result.ShadowHeights[1] = FVector2f(OverModelShadowHeight, OverModelShadowHeight);
-			Result.Count = 2;
-			break;
-		default:
-			Result.States[0] = TStaticDepthStencilState<false, CF_Always>::GetRHI();
-			break;
-		}
-		return Result;
-	}
-
-	bool IsBlended(const FFieldDrawRun& Run)
-	{
-		return Run.Pass >= 2;
-	}
+	TGlobalResource<FSceneDepthStates> SceneDepthStates;
 
 	BEGIN_SHADER_PARAMETER_STRUCT(FFieldScenePassParameters, )
 		SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<FFieldCorner>, Corners)
@@ -289,17 +91,44 @@ namespace
 	END_SHADER_PARAMETER_STRUCT()
 
 	template <typename TElement>
-	FRDGBufferSRVRef Upload(FRDGBuilder& GraphBuilder, const TCHAR* Name, const TArray<TElement>& Data)
+	FRDGBufferSRVRef Upload(FRDGBuilder& GraphBuilder, const TCHAR* Name, const std::vector<TElement>& Data)
 	{
 		static const TElement Empty{};
-		const uint32 Count = static_cast<uint32>(Data.Num());
-		return GraphBuilder.CreateSRV(CreateStructuredBuffer(GraphBuilder, Name, sizeof(TElement), FMath::Max(Count, 1u), Count > 0 ? Data.GetData() : &Empty,
-			sizeof(TElement) * FMath::Max(Count, 1u)));
+		const uint32 Count = FMath::Max(static_cast<uint32>(Data.size()), 1u);
+		return GraphBuilder.CreateSRV(CreateStructuredBuffer(GraphBuilder, Name, sizeof(TElement), Count, Data.empty() ? &Empty : Data.data(), sizeof(TElement) * Count));
 	}
+
+	FRDGBufferRef Register(FRDGBuilder& GraphBuilder, TRefCountPtr<FRDGPooledBuffer>& Pooled, const TCHAR* Name, uint32 Stride, uint32 Count, const void* Data)
+	{
+		if (Pooled.IsValid())
+		{
+			return GraphBuilder.RegisterExternalBuffer(Pooled);
+		}
+		FRDGBufferRef Buffer = CreateStructuredBuffer(GraphBuilder, Name, Stride, FMath::Max(Count, 1u), Data, Stride * Count);
+		Pooled = GraphBuilder.ConvertToExternalBuffer(Buffer);
+		return Buffer;
+	}
+}
+
+FRDGBufferRef FFieldSceneMesh::CornerBuffer(FRDGBuilder& GraphBuilder) const
+{
+	return Register(GraphBuilder, PooledCorners, TEXT("FieldSceneCorners"), sizeof(Weltall::FFieldSceneCorner), Corners(), CornerList().data());
+}
+
+FRDGBufferRef FFieldSceneMesh::PolygonBuffer(FRDGBuilder& GraphBuilder) const
+{
+	return Register(GraphBuilder, PooledPolygons, TEXT("FieldScenePolygons"), sizeof(Weltall::FFieldScenePolygonState), Polygons(), States().data());
 }
 
 namespace
 {
+	/** A draw and the depth and stencil state made for it. */
+	struct FStatedDraw
+	{
+		Weltall::FSceneRunDraw Run;
+		FRHIDepthStencilState* DepthState = nullptr;
+	};
+
 	/** The buffers every pass of a frame's scene reads. */
 	struct FSceneBuffers
 	{
@@ -312,15 +141,15 @@ namespace
 		FRDGBufferSRVRef Colors = nullptr;
 	};
 
-	/** The frame's buffers for a target of Size: a scene staged before a picture stretched across its width (StretchFieldPictureScene). */
-	FSceneBuffers UploadSceneBuffers(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FFieldSceneDraw& Draw, FIntPoint Size)
+	/** The frame's buffers for a target of Size: a scene staged before a picture stretched across its width (Weltall::StretchFieldPictureScene). */
+	FSceneBuffers UploadSceneBuffers(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size)
 	{
 		FSceneBuffers Buffers;
 		Buffers.Corners = GraphBuilder.CreateSRV(Mesh.CornerBuffer(GraphBuilder));
 		Buffers.Polygons = GraphBuilder.CreateSRV(Mesh.PolygonBuffer(GraphBuilder));
-		TArray<FVector4f> StretchedObjects;
-		TArray<FFieldSceneCorner> StretchedCorners;
-		const bool bStretched = StretchFieldPictureScene(Draw, FieldPictureStretchFactor(Size), StretchedObjects, StretchedCorners);
+		std::vector<Weltall::FFloat4> StretchedObjects;
+		std::vector<Weltall::FFieldSceneCorner> StretchedCorners;
+		const bool bStretched = Weltall::StretchFieldPictureScene(Draw, Weltall::FieldPictureStretchFactor(Size.X, Size.Y), StretchedObjects, StretchedCorners);
 		Buffers.DynamicCorners = Upload(GraphBuilder, TEXT("FieldSceneDynamicCorners"), bStretched ? StretchedCorners : Draw.DynamicCorners);
 		Buffers.DynamicPolygons = Upload(GraphBuilder, TEXT("FieldSceneDynamicPolygons"), Draw.DynamicPolygons);
 		Buffers.Order = Upload(GraphBuilder, TEXT("FieldSceneOrder"), Draw.Order);
@@ -333,7 +162,7 @@ namespace
 	 * Draws Runs [First, End) of a frame's scene into Viewport of Color (resolved into Resolved when multisampled), cleared
 	 * first or over what it holds.
 	 */
-	void AddSceneRuns(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const FFieldSceneDraw& Draw, const FSceneBuffers& Buffers,
+	void AddSceneRuns(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const Weltall::FFieldSceneDraw& Draw, const FSceneBuffers& Buffers,
 		FRDGTextureRef Color, FRDGTextureRef Resolved, const FIntRect& Viewport, bool bClear, int32 First, int32 End, const FIntRect* Scissor)
 	{
 		const FIntPoint Size = Viewport.Size();
@@ -359,15 +188,17 @@ namespace
 		const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
 		TShaderMapRef<FFieldSceneVS> VertexShader(ShaderMap);
 		FFieldScenePS::FPermutationDomain Permutation;
-		Permutation.Set<FFieldScenePS::FPerSampleTexels>(Samples == MsaaSamples);
+		Permutation.Set<FFieldScenePS::FPerSampleTexels>(Samples == Weltall::ScenePasses::MsaaSamples);
 		TShaderMapRef<FFieldScenePS> PixelShader(ShaderMap, Permutation);
-		// H times the clip units of one pixel of the original screen: its height fills the target's.
-		const float Vertical = Draw.ProjectionDistance * 2.0f / ScreenHeight;
-		const FVector2f ProjectionScale(Vertical * static_cast<float>(Size.Y) / static_cast<float>(Size.X), Vertical);
+		const Weltall::FFloat2 Projection = Weltall::SceneProjectionScale(Draw, Size.X, Size.Y);
+		const FVector2f ProjectionScale(Projection.X, Projection.Y);
 		FRHITexture* VramUnits = Vram.Texture();
 		const FTextureReplacementResources Replacements = Vram.Replacements();
-		TArray<FFieldDrawRun, SceneRenderingAllocator>* Runs = GraphBuilder.AllocObject<TArray<FFieldDrawRun, SceneRenderingAllocator>>();
-		Runs->Append(Draw.Runs.GetData() + First, End - First);
+		TArray<FStatedDraw, SceneRenderingAllocator>* Draws = GraphBuilder.AllocObject<TArray<FStatedDraw, SceneRenderingAllocator>>();
+		for (const Weltall::FSceneRunDraw& Run : Weltall::SceneRunDraws(Draw, First, End))
+		{
+			Draws->Add({Run, SceneDepthStates.Get(Run.Depth)});
+		}
 		uint32 Filter = static_cast<uint32>(Draw.Filter);
 		uint32 SpriteFilter = static_cast<uint32>(Draw.SpriteFilter);
 		if (Draw.Filter == EFieldTextureFilter::Upscaled || Draw.SpriteFilter == EFieldTextureFilter::Upscaled)
@@ -387,13 +218,12 @@ namespace
 		const uint32 StaticPolygons = Mesh.Polygons();
 		const bool bScissor = Scissor != nullptr;
 		const FIntRect ScissorRect = bScissor ? *Scissor : FIntRect();
-		const bool bDepthTarget = Draw.bDepthBuffer;
-		const FVector3f FloorUp = Draw.FloorUp;
-		const bool bShadowsOnFloors = !FloorUp.IsZero();
+		const FVector3f FloorUp(Draw.FloorUp.X, Draw.FloorUp.Y, Draw.FloorUp.Z);
+		const FVector4f TickDepth = ToVector(Draw.TickDepth);
 
 		GraphBuilder.AddPass(RDG_EVENT_NAME("FieldScene"), PassParameters, ERDGPassFlags::Raster,
-			[PassParameters, Runs, VertexShader, PixelShader, Viewport, ProjectionScale, VramUnits, Filter, SpriteFilter, StaticCorners, StaticPolygons, bScissor,
-				ScissorRect, bDepthTarget, FloorUp, bShadowsOnFloors, Replacements](FRDGAsyncTask, FRHICommandList& RHICmdList)
+			[PassParameters, Draws, VertexShader, PixelShader, Viewport, ProjectionScale, VramUnits, Filter, SpriteFilter, StaticCorners, StaticPolygons, bScissor,
+				ScissorRect, FloorUp, TickDepth, Replacements](FRDGAsyncTask, FRHICommandList& RHICmdList)
 			{
 				RHICmdList.SetViewport(static_cast<float>(Viewport.Min.X), static_cast<float>(Viewport.Min.Y), 0.0f, static_cast<float>(Viewport.Max.X),
 					static_cast<float>(Viewport.Max.Y), 1.0f);
@@ -412,116 +242,85 @@ namespace
 				VertexParameters.StaticCorners = StaticCorners;
 				VertexParameters.StaticPolygons = StaticPolygons;
 				VertexParameters.ProjectionScale = ProjectionScale;
-				VertexParameters.NearPlane = NearPlane;
+				VertexParameters.NearPlane = Weltall::ScenePasses::NearPlane;
+				VertexParameters.TickDepth = TickDepth;
 				VertexParameters.FloorUp = FloorUp;
-				for (const FFieldDrawRun& Run : *Runs)
+				for (const auto& [Run, DepthState] : *Draws)
 				{
-					FRunDepthStates Depth;
-					if (bDepthTarget)
-					{
-						Depth = DepthStatesOf(Run, bShadowsOnFloors);
-					}
-					else
-					{
-						Depth.States[0] = TStaticDepthStencilState<false, CF_Always>::GetRHI();
-					}
-					for (int32 Draw = 0; Draw < Depth.Count; ++Draw)
-					{
-						FGraphicsPipelineStateInitializer State;
-						RHICmdList.ApplyCachedRenderTargets(State);
-						State.BlendState = BlendStateOf(Run);
-						State.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
-						State.DepthStencilState = Depth.States[Draw];
-						State.BoundShaderState.VertexDeclarationRHI = GEmptyVertexDeclaration.VertexDeclarationRHI;
-						State.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
-						State.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
-						State.PrimitiveType = PT_TriangleList;
-						SetGraphicsPipelineState(RHICmdList, State, Depth.References[Draw]);
-						VertexParameters.FirstVertex = Run.FirstVertex;
-						VertexParameters.EntryMargin = EntryMarginOf(Run);
-						VertexParameters.SlopeMargin = Run.Rule == EFieldDepthRule::Scenery ? 1u : 0u;
-						VertexParameters.ShadowHeights = Depth.ShadowHeights[Draw];
-						SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), VertexParameters);
-						FFieldScenePS::FParameters PixelParameters;
-						PixelParameters.Polygons = PassParameters->Polygons;
-						PixelParameters.DynamicPolygons = PassParameters->DynamicPolygons;
-						PixelParameters.Vram = VramUnits;
-						PixelParameters.Replacements = TextureReplacementParameters(Replacements);
-						PixelParameters.Upscaled4 = PassParameters->Upscaled4 != nullptr ? PassParameters->Upscaled4->GetRHI() : VramUnits;
-						PixelParameters.Upscaled8 = PassParameters->Upscaled8 != nullptr ? PassParameters->Upscaled8->GetRHI() : VramUnits;
-						PixelParameters.StaticPolygons = StaticPolygons;
-						PixelParameters.DrawPass = Run.Pass;
-						PixelParameters.Filter = Filter;
-						PixelParameters.SpriteFilter = SpriteFilter;
-						PixelParameters.ColorScale = IsBlended(Run) && Run.Blend == Weltall::EBlendMode::AddQuarter ? 0.25f : 1.0f;
-						PixelParameters.OutputAlpha = IsBlended(Run) && Run.Blend == Weltall::EBlendMode::Average ? 0.5f : 1.0f;
-						SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), PixelParameters);
-						RHICmdList.DrawPrimitive(0, Run.VertexCount / 3, 1);
-					}
+					FGraphicsPipelineStateInitializer State;
+					RHICmdList.ApplyCachedRenderTargets(State);
+					State.BlendState = BlendStateOf(Run.Blend);
+					State.RasterizerState = TStaticRasterizerState<FM_Solid, CM_None>::GetRHI();
+					State.DepthStencilState = DepthState;
+					State.BoundShaderState.VertexDeclarationRHI = GEmptyVertexDeclaration.VertexDeclarationRHI;
+					State.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
+					State.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
+					State.PrimitiveType = PT_TriangleList;
+					SetGraphicsPipelineState(RHICmdList, State, Run.StencilReference);
+					VertexParameters.FirstVertex = Run.FirstVertex;
+					VertexParameters.EntryMargin = Run.EntryMargin;
+					VertexParameters.SlopeMargin = Run.bSlopeMargin ? 1u : 0u;
+					VertexParameters.ShadowHeights = FVector2f(Run.ShadowHeights.X, Run.ShadowHeights.Y);
+					SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), VertexParameters);
+					FFieldScenePS::FParameters PixelParameters;
+					PixelParameters.Polygons = PassParameters->Polygons;
+					PixelParameters.DynamicPolygons = PassParameters->DynamicPolygons;
+					PixelParameters.Vram = VramUnits;
+					PixelParameters.Replacements = TextureReplacementParameters(Replacements);
+					PixelParameters.Upscaled4 = PassParameters->Upscaled4 != nullptr ? PassParameters->Upscaled4->GetRHI() : VramUnits;
+					PixelParameters.Upscaled8 = PassParameters->Upscaled8 != nullptr ? PassParameters->Upscaled8->GetRHI() : VramUnits;
+					PixelParameters.StaticPolygons = StaticPolygons;
+					PixelParameters.DrawPass = Run.Pass;
+					PixelParameters.Filter = Filter;
+					PixelParameters.SpriteFilter = SpriteFilter;
+					PixelParameters.ColorScale = Run.ColorScale;
+					PixelParameters.OutputAlpha = Run.OutputAlpha;
+					SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), PixelParameters);
+					RHICmdList.DrawPrimitive(0, Run.VertexCount / 3, 1);
 				}
 			});
 	}
 
-	FRDGTextureRef CreateSceneColor(FRDGBuilder& GraphBuilder, const FFieldSceneDraw& Draw, FIntPoint Size, uint8 Samples, const TCHAR* Name)
+	FRDGTextureRef CreateSceneColor(FRDGBuilder& GraphBuilder, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size, uint8 Samples, const TCHAR* Name)
 	{
-		return GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_B8G8R8A8, FClearValueBinding(Draw.Background),
+		return GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_B8G8R8A8, FClearValueBinding(FLinearColor(Draw.Background.X, Draw.Background.Y, Draw.Background.Z)),
 			TexCreate_RenderTargetable | TexCreate_ShaderResource, 1, Samples), Name);
 	}
 
-	FRDGTextureRef CreateResolved(FRDGBuilder& GraphBuilder, const FFieldSceneDraw& Draw, FIntPoint Size, const TCHAR* Name)
+	FRDGTextureRef CreateResolved(FRDGBuilder& GraphBuilder, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size, const TCHAR* Name)
 	{
-		return GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_B8G8R8A8, FClearValueBinding(Draw.Background),
+		return GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_B8G8R8A8, FClearValueBinding(FLinearColor(Draw.Background.X, Draw.Background.Y, Draw.Background.Z)),
 			TexCreate_ResolveTargetable | TexCreate_ShaderResource), Name);
 	}
 }
 
-FVector4f FieldScreenPlacement(FIntPoint Size)
-{
-	// The 320 x 224 screen fills the target's height and lies at the centre of its width.
-	const float Scale = static_cast<float>(Size.Y) / ScreenHeight;
-	return FVector4f(Scale, Scale, static_cast<float>(Size.X) * 0.5f - ScreenWidth * 0.5f * Scale, 0.0f);
-}
-
-uint8 FieldSceneSampleCount(EFieldAntiAliasing AntiAliasing, FStringView AndroidAdapterName)
-{
-	// Android Vulkan reports the adapter name with this suffix and does not set GRHIDeviceId.
-	const bool bAvoidMsaa = AndroidAdapterName.Equals(TEXT("Adreno (TM) 610 Vulkan"), ESearchCase::IgnoreCase)
-		|| AndroidAdapterName.Equals(TEXT("Adreno (TM) 650 Vulkan"), ESearchCase::IgnoreCase);
-	return AntiAliasing == EFieldAntiAliasing::Msaa && !bAvoidMsaa ? MsaaSamples : 1;
-}
-
-void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const FFieldSceneDraw& Draw,
+void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const Weltall::FFieldSceneDraw& Draw,
 	FRDGTextureRef Output, const FIntRect& Area)
 {
 	if (Area.Width() <= 0 || Area.Height() <= 0)
 	{
 		return;
 	}
-	const int32 Factor = Draw.AntiAliasing == EFieldAntiAliasing::Supersampling ? SupersamplingFactor : 1;
-	const uint8 Samples = FieldSceneSampleCount(Draw.AntiAliasing, PLATFORM_ANDROID ? FStringView(GRHIAdapterName) : FStringView());
+	const int32 Factor = Draw.AntiAliasing == EFieldAntiAliasing::Supersampling ? Weltall::ScenePasses::SupersamplingFactor : 1;
+#if PLATFORM_ANDROID
+	const FTCHARToUTF8 Adapter(*GRHIAdapterName);
+	const uint8 Samples = static_cast<uint8>(Weltall::SceneSamples(Draw.AntiAliasing, std::string_view(Adapter.Get(), Adapter.Length())));
+#else
+	const uint8 Samples = static_cast<uint8>(Weltall::SceneSamples(Draw.AntiAliasing));
+#endif
 	const FIntPoint Size = Area.Size() * Factor;
 	const FSceneBuffers Buffers = UploadSceneBuffers(GraphBuilder, Mesh, Draw, Size);
 	const FIntRect Target(FIntPoint::ZeroValue, Size);
 
-	// The scripts' drawing area, on the 320 x 224 screen, in the target's pixels; a scene before a picture within 21:9.
-	const FVector4f Placement = FieldScreenPlacement(Size);
-	const auto ToTarget = [&Placement, Size](FIntPoint Point)
-	{
-		return FIntPoint(FMath::Clamp(FMath::RoundToInt(Point.X * Placement.X + Placement.Z), 0, Size.X),
-			FMath::Clamp(FMath::RoundToInt(Point.Y * Placement.Y + Placement.W), 0, Size.Y));
-	};
-	FIntRect Scissor = Draw.bClipped ? FIntRect(ToTarget(Draw.Clip.Min), ToTarget(Draw.Clip.Max)) : Target;
-	if (Draw.PictureStretch.bStaged)
-	{
-		Scissor.Clip(FieldPictureArea(Size));
-	}
+	const Weltall::FDisplayRect Drawn = Weltall::SceneScissor(Draw, Size.X, Size.Y);
+	const FIntRect Scissor(Drawn.X, Drawn.Y, Drawn.X + Drawn.Width, Drawn.Y + Drawn.Height);
 	const FIntRect* Clip = Scissor != Target ? &Scissor : nullptr;
 
 	FRDGTextureRef Color = CreateSceneColor(GraphBuilder, Draw, Size, Samples, TEXT("FieldSceneColor"));
 	FRDGTextureRef Resolved = Samples > 1 ? CreateResolved(GraphBuilder, Draw, Size, TEXT("FieldSceneResolved")) : Color;
 	if (!Draw.bWave)
 	{
-		AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, Buffers, Color, Resolved, Target, true, 0, Draw.Runs.Num(), Clip);
+		AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, Buffers, Color, Resolved, Target, true, 0, static_cast<int32>(Draw.Runs.size()), Clip);
 	}
 	else
 	{
@@ -530,32 +329,17 @@ void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh,
 										   : CreateSceneColor(GraphBuilder, Draw, Size, 1, TEXT("FieldSceneWaved"));
 		FRDGTextureRef BeforeWave = Samples > 1 ? CreateSceneColor(GraphBuilder, Draw, Size, Samples, TEXT("FieldSceneBeforeWave")) : Waved;
 		AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, Buffers, BeforeWave, Waved, Target, true, 0, Draw.WaveRuns, Clip);
-		TArray<FVector4f, SceneRenderingAllocator>& Grid = *GraphBuilder.AllocObject<TArray<FVector4f, SceneRenderingAllocator>>();
-		const float Left = -Placement.Z / Placement.X;
-		const float Right = (static_cast<float>(Size.X) - Placement.Z) / Placement.X;
-		const FVector4f Whole[4] = {FVector4f(Left, 0.0f, Left, 0.0f), FVector4f(Right, 0.0f, Right, 0.0f), FVector4f(Left, ScreenHeight, Left, ScreenHeight),
-			FVector4f(Right, ScreenHeight, Right, ScreenHeight)};
-		for (const int32 Corner : {0, 1, 2, 1, 3, 2})
-		{
-			Grid.Add(Whole[Corner]);
-		}
-		// A view that shows more than the screen is waved across its whole width.
-		const bool bWide = Left < -0.5f / Placement.X && !Draw.WideWaveGrid.IsEmpty();
-		for (const FFieldWaveCorner& Corner : bWide ? Draw.WideWaveGrid : Draw.WaveGrid)
-		{
-			// Across a wide view the sway eases to nothing over the last two cells before each side edge, which stays put as the screen's do.
-			const float Eased = bWide ? FMath::Clamp(FMath::Min(Corner.Source.X - Left, Right - Corner.Source.X) / (2.0f * Weltall::FFieldScreenWave::CellSize), 0.0f, 1.0f) : 1.0f;
-			Grid.Emplace(FMath::Lerp(Corner.Source.X, Corner.Position.X, Eased), Corner.Position.Y, Corner.Source.X, Corner.Source.Y);
-		}
-		FFieldPictureDraw Wave;
-		Wave.Vertices = Grid;
+		const std::vector<Weltall::FFloat4> Vertices = Weltall::SceneWaveVertices(Draw, Size.X, Size.Y);
+		const Weltall::FFloat4 Placement = Weltall::FieldScreenPlacement(Size.X, Size.Y);
+		Weltall::FFieldPictureDraw Wave;
+		Wave.Vertices = Vertices;
 		Wave.Placement = Placement;
-		Wave.SourcePlacement = FVector4f(Placement.X / Size.X, Placement.Y / Size.Y, Placement.Z / Size.X, Placement.W / Size.Y);
+		Wave.SourcePlacement = Weltall::FFloat4(Placement.X / Size.X, Placement.Y / Size.Y, Placement.Z / Size.X, Placement.W / Size.Y);
 		Wave.bClearFirst = true;
 		Wave.bScissor = Clip != nullptr;
-		Wave.Scissor = Scissor;
+		Wave.Scissor = Drawn;
 		AddFieldPicturePass(GraphBuilder, Waved, Color, Wave);
-		AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, Buffers, Color, Resolved, Target, false, Draw.WaveRuns, Draw.Runs.Num(), Clip);
+		AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, Buffers, Color, Resolved, Target, false, Draw.WaveRuns, static_cast<int32>(Draw.Runs.size()), Clip);
 	}
 
 	const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
@@ -568,13 +352,13 @@ void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh,
 	FPixelShaderUtils::AddFullscreenPass(GraphBuilder, ShaderMap, RDG_EVENT_NAME("FieldSceneResolve"), ResolveShader, ResolveParameters, Area);
 }
 
-void AddFieldSceneOverlayPasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const FFieldSceneDraw& Draw,
+void AddFieldSceneOverlayPasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh, const FVramTexture& Vram, const Weltall::FFieldSceneDraw& Draw,
 	FRDGTextureRef Output, const FIntRect& Area)
 {
-	if (Area.Width() <= 0 || Area.Height() <= 0 || Draw.Runs.IsEmpty())
+	if (Area.Width() <= 0 || Area.Height() <= 0 || Draw.Runs.empty())
 	{
 		return;
 	}
 	check(!Draw.bDepthBuffer && !Draw.bWave);
-	AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, UploadSceneBuffers(GraphBuilder, Mesh, Draw, Area.Size()), Output, Output, Area, false, 0, Draw.Runs.Num(), nullptr);
+	AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, UploadSceneBuffers(GraphBuilder, Mesh, Draw, Area.Size()), Output, Output, Area, false, 0, static_cast<int32>(Draw.Runs.size()), nullptr);
 }

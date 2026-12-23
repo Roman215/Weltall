@@ -12,7 +12,7 @@ namespace Weltall::Testing
 		constexpr float EdgeHair = 1.0f / 64.0f;
 		/**
 		 * How far above its floor what lies under a shadow may stand for the shadow to be drawn over it where the drawing knows
-		 * the floor (the arena's): a gear's broad shadow's, and over a gear (FieldSceneRendering.cpp's).
+		 * the floor (the arena's): a gear's broad shadow's, and over a gear (ScenePasses.cpp's).
 		 */
 		constexpr float BroadShadowHeight = 256.0f;
 		constexpr float OverModelShadowHeight = 16.0f;

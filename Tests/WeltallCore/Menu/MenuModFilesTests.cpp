@@ -1,7 +1,7 @@
 #include "Menu/MenuModFiles.h"
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
-#include "Support/GameText.h"
+#include "Support/MenuWords.h"
 #include "Support/OptionsRows.h"
 
 #include <catch_amalgamated.hpp>
@@ -110,7 +110,7 @@ TEST_CASE("The Modding page's device rows add a mod from a zip or a folder, its 
 	CHECK(Shown[ModRow::Heading].Label == "This device");
 	CHECK(Shown[ModRow::AddZip].Label == "Add zip file");
 	CHECK(Shown[ModRow::AddFolder].Label == "Add folder");
-	CHECK(Shown[ModRow::AddFolder].Help == Lines("Adds a mod or texture pack", "from a folder. Unpack .7z and", ".rar files first."));
+	CHECK(Shown[ModRow::AddFolder].Help == Lines("Adds a mod or texture pack", "from a folder. Extract .7z and", ".rar files first."));
 	CHECK_FALSE(Rows.Activate(ModRow::Heading));
 
 	// A zip: picked, unpacked with its files uncounted, a texture pack added while External assets is off.
@@ -121,7 +121,7 @@ TEST_CASE("The Modding page's device rows add a mod from a zip or a folder, its 
 	Device.Set(ETransferState::Copying, "49b52d64-1a585016.png", 12, 0, 45, 100);
 	CHECK(Rows.Refresh());
 	CHECK_FALSE(Rows.Refresh());
-	CHECK(Rows.Rows()[ModRow::AddZip].Help == Lines("Extracting:", "49b52d64-1a585016.png", "45% done."));
+	CHECK(Rows.Rows()[ModRow::AddZip].Help == Lines("Extracting:", "49b52d64-1a585016.png", "45% done"));
 	CHECK_FALSE(Rows.Activate(ModRow::AddFolder));
 	Device.Add(EAddedContent::Textures, "Perfect ART Works 1.8", 549);
 	CHECK(Rows.Refresh());
@@ -141,14 +141,14 @@ TEST_CASE("The Modding page's device rows add a mod from a zip or a folder, its 
 	REQUIRE(Rows.Activate(ModRow::AddFolder));
 	Device.Set(ETransferState::Copying, "PerfectWorks", 0, 0);
 	CHECK(Rows.Refresh());
-	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Scanning folder:", "PerfectWorks", "0 files found."));
+	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Scanning folder:", "PerfectWorks", "0 files found"));
 	Device.Set(ETransferState::Copying, "PerfectWorks", 1250, 0);
 	CHECK(Rows.Refresh());
-	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Scanning folder:", "PerfectWorks", "1250 files found."));
+	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Scanning folder:", "PerfectWorks", "1250 files found"));
 	Device.Set(ETransferState::Copying, "3087", 2, 4428, 10, 1000);
 	CHECK(Rows.Refresh());
 	std::vector<FSettingsRow> Copying = Rows.Rows();
-	CHECK(Copying[ModRow::AddFolder].Help == Lines("Copying file 2 of 4428:", "3087", "1% done."));
+	CHECK(Copying[ModRow::AddFolder].Help == Lines("Copying file 2 of 4428:", "3087", "1% done"));
 	CHECK(Copying[ModRow::AddZip].Help == OptionsText::Fill(Text::AddZip.Help));
 	Device.Add(EAddedContent::PerfectWorks, "0.11.4", 4428);
 	CHECK(Rows.Refresh());
@@ -157,7 +157,7 @@ TEST_CASE("The Modding page's device rows add a mod from a zip or a folder, its 
 	REQUIRE(Rows.Activate(ModRow::AddFolder));
 	Device.Add(EAddedContent::PerfectWorks, "", 4428, true);
 	CHECK(Rows.Refresh());
-	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Added Perfect Works.", "It replaces the current one", "when you restart Weltall."));
+	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Added Perfect Works. Restart", "to replace the current", "version."));
 	REQUIRE(Rows.Activate(ModRow::AddZip));
 	Device.Add(EAddedContent::Folders, "Weltall", 128);
 	CHECK(Rows.Refresh());
@@ -171,11 +171,11 @@ TEST_CASE("The Modding page's device rows add a mod from a zip or a folder, its 
 	REQUIRE(Rows.Activate(ModRow::AddZip));
 	Device.Fail(ETransferFailure::NotAZip);
 	CHECK(Rows.Refresh());
-	CHECK(Rows.Rows()[ModRow::AddZip].Help == Lines("That's not a zip file. Unpack", ".7z and .rar files first, then", "use Add folder."));
+	CHECK(Rows.Rows()[ModRow::AddZip].Help == Lines("That's not a zip file. Extract", ".7z and .rar files first, then", "use Add folder."));
 	REQUIRE(Rows.Activate(ModRow::AddFolder));
 	Device.Fail(ETransferFailure::NotAMod);
 	CHECK(Rows.Refresh());
-	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("No mod or texture pack found", "that Weltall can use.", ""));
+	CHECK(Rows.Rows()[ModRow::AddFolder].Help == Lines("Couldn't find a mod or texture", "pack that Weltall can use.", ""));
 	REQUIRE(Rows.Activate(ModRow::AddFolder));
 	Device.Fail(ETransferFailure::NoRoom);
 	CHECK(Rows.Refresh());
@@ -228,7 +228,7 @@ TEST_CASE("Each mod on the device is listed with its size and removed on a secon
 	// Asked first; the cursor leaving forgets it.
 	REQUIRE(Rows.Activate(Pack));
 	CHECK(Device.Removed.empty());
-	CHECK(Rows.Rows()[Pack].Help == Lines("Perfect ART Works 1.8", "Press Confirm again to", "remove it from this device."));
+	CHECK(Rows.Rows()[Pack].Help == Lines("Perfect ART Works 1.8", "Press Confirm again to remove", "it from this device."));
 	Rows.CursorMoved();
 	CHECK(Rows.Rows()[Pack].Help[1] == "Texture pack, 105 MB.");
 	REQUIRE(Rows.Activate(Pack));
@@ -255,7 +255,7 @@ TEST_CASE("Each mod on the device is listed with its size and removed on a secon
 	REQUIRE(Rows.Activate(PerfectWorks));
 	Shown = Rows.Rows();
 	CHECK(Shown[PerfectWorks].Value == "Pending");
-	CHECK(Shown[PerfectWorks].Help == Lines("Perfect Works 0.11.4", "Will be removed when you", "restart Weltall."));
+	CHECK(Shown[PerfectWorks].Help == Lines("Perfect Works 0.11.4", "will be removed when you", "restart Weltall."));
 	CHECK_FALSE(Rows.Activate(PerfectWorks));
 
 	// One that could not be removed says so; nothing is removed while a transfer runs.
@@ -277,53 +277,55 @@ TEST_CASE("Each mod on the device is listed with its size and removed on a secon
 TEST_CASE("Everything the Modding page's device rows tell is in the game's font and fits", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Resident = Testing::LoadMesResident(*Disc);
-	FFakeDevice Device;
-	// Names as long as the rows show them, with the font's widest letters.
-	const std::string Long = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
-	for (const EModItemKind Kind : {EModItemKind::PerfectWorks, EModItemKind::Mod, EModItemKind::Textures, EModItemKind::Music, EModItemKind::Assets})
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		Device.Listed.push_back(Item(Kind, "Mods/" + std::to_string(Device.Listed.size()), Long, 888'888'888));
-	}
-	Device.Listed.push_back(Item(EModItemKind::Textures, "Assets/textures/x", "[your .cue or .m3u file name here]-texture-replacements", 9'999'999'999));
-	Device.Listed[0].bRemovedOnRestart = true;
-	FMenuModFiles Rows(Device);
-	std::vector<FSettingsRow> Told = Rows.Rows();
-	REQUIRE(Rows.Activate(ModRow::FirstItem + 1));
-	Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
-	Device.Removal = EModRemoval::Removed;
-	REQUIRE(Rows.Activate(ModRow::FirstItem + 1));
-	Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
-	Device.Listed[1].bReplacedOnRestart = true;
-	REQUIRE(Device.Start(EDeviceTransfer::ModFolder));
-	Device.Set(ETransferState::Cancelled);
-	CHECK(Rows.Refresh());
-	Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
+		FFakeDevice Device;
+		// Names as long as the rows show them, with the font's widest letters.
+		const std::string Long = "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW";
+		for (const EModItemKind Kind : {EModItemKind::PerfectWorks, EModItemKind::Mod, EModItemKind::Textures, EModItemKind::Music, EModItemKind::Assets})
+		{
+			Device.Listed.push_back(Item(Kind, "Mods/" + std::to_string(Device.Listed.size()), Long, 888'888'888));
+		}
+		Device.Listed.push_back(Item(EModItemKind::Textures, "Assets/textures/x", "[your .cue or .m3u file name here]-texture-replacements", 9'999'999'999));
+		Device.Listed[0].bRemovedOnRestart = true;
+		FMenuModFiles Rows(Device);
+		std::vector<FSettingsRow> Told = Rows.Rows();
+		REQUIRE(Rows.Activate(ModRow::FirstItem + 1));
+		Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
+		Device.Removal = EModRemoval::Removed;
+		REQUIRE(Rows.Activate(ModRow::FirstItem + 1));
+		Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
+		Device.Listed[1].bReplacedOnRestart = true;
+		REQUIRE(Device.Start(EDeviceTransfer::ModFolder));
+		Device.Set(ETransferState::Cancelled);
+		CHECK(Rows.Refresh());
+		Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
 
-	const auto Transfer = [&](EDeviceTransfer Kind, const auto& Finish)
-	{
-		Device.Shown.State = ETransferState::Idle;
-		REQUIRE(Rows.Activate(Kind == EDeviceTransfer::ModZip ? ModRow::AddZip : ModRow::AddFolder));
-		Finish();
-		REQUIRE(Rows.Refresh());
-		Told.push_back(Rows.Rows()[Kind == EDeviceTransfer::ModZip ? ModRow::AddZip : ModRow::AddFolder]);
-	};
-	Transfer(EDeviceTransfer::ModZip, [&] { Device.Set(ETransferState::Copying, Long, 1, 0, 99, 100); });
-	Transfer(EDeviceTransfer::ModFolder, [&] { Device.Set(ETransferState::Copying, Long, 4428, 4428, 99, 100); });
-	Transfer(EDeviceTransfer::ModFolder, [&] { Device.Set(ETransferState::Copying, Long, 44280, 0); });
-	Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Textures, Long); });
-	Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Music, Long); });
-	Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Folders, Long, 12345); });
-	Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::PerfectWorks, "0.11.10"); });
-	Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::PerfectWorks, "0.11.10", 1, true); });
-	for (const ETransferFailure Failure : {ETransferFailure::NoRoom, ETransferFailure::Unreadable, ETransferFailure::Unwritable, ETransferFailure::NoPicker,
-			 ETransferFailure::NotAMod, ETransferFailure::NotAZip})
-	{
-		Transfer(EDeviceTransfer::ModFolder, [&] { Device.Shown.Failure = Failure; Device.Set(ETransferState::Failed, Long); });
-	}
-	Told.push_back({std::string(Text::External.Label), "Off", OptionsText::Fill(Text::External.Help)});
-	Told.push_back({std::string(Text::PerfectWorks.Label), "Off", OptionsText::Fill(Text::PerfectWorksPicked, {"0.11.10"})});
-	Told.push_back({"", "", OptionsText::Fill(OptionsText::PerfectWorks::EnabledPicked)});
-	Told.push_back({"", "", OptionsText::Fill(OptionsText::Sound::NoSubtitlesPicked)});
-	CHECK(Testing::OptionsRowsFit(Told, Resident.Font));
+		const auto Transfer = [&](EDeviceTransfer Kind, const auto& Finish)
+		{
+			Device.Shown.State = ETransferState::Idle;
+			REQUIRE(Rows.Activate(Kind == EDeviceTransfer::ModZip ? ModRow::AddZip : ModRow::AddFolder));
+			Finish();
+			REQUIRE(Rows.Refresh());
+			Told.push_back(Rows.Rows()[Kind == EDeviceTransfer::ModZip ? ModRow::AddZip : ModRow::AddFolder]);
+		};
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Set(ETransferState::Copying, Long, 1, 0, 99, 100); });
+		Transfer(EDeviceTransfer::ModFolder, [&] { Device.Set(ETransferState::Copying, Long, 4428, 4428, 99, 100); });
+		Transfer(EDeviceTransfer::ModFolder, [&] { Device.Set(ETransferState::Copying, Long, 44280, 0); });
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Textures, Long); });
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Music, Long); });
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Folders, Long, 12345); });
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::PerfectWorks, "0.11.10"); });
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::PerfectWorks, "0.11.10", 1, true); });
+		for (const ETransferFailure Failure : {ETransferFailure::NoRoom, ETransferFailure::Unreadable, ETransferFailure::Unwritable, ETransferFailure::NoPicker,
+				 ETransferFailure::NotAMod, ETransferFailure::NotAZip})
+		{
+			Transfer(EDeviceTransfer::ModFolder, [&] { Device.Shown.Failure = Failure; Device.Set(ETransferState::Failed, Long); });
+		}
+		Told.push_back({std::string(Text::External.Label), "Off", OptionsText::Fill(Text::External.Help)});
+		Told.push_back({std::string(Text::PerfectWorks.Label), "Off", OptionsText::Fill(Text::PerfectWorksPicked, {"0.11.10"})});
+		Told.push_back({"", "", OptionsText::Fill(OptionsText::PerfectWorks::EnabledPicked)});
+		Told.push_back({"", "", OptionsText::Fill(OptionsText::Sound::NoSubtitlesPicked)});
+		Testing::CheckOptionsRowsFit(Told, Font);
+	});
 }

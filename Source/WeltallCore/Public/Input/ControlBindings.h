@@ -116,6 +116,9 @@ namespace Weltall
 	/** How many degrees the mouse turns or tilts the view for each count it moves, at a sensitivity level. */
 	WELTALLCORE_API float MouseDegreesPerCount(int32 Level);
 
+	/** How far a stick is pushed before it moves the view; from there on it moves it by 0 to 1 each way. */
+	inline constexpr float ViewStickDeadZone = 0.4f;
+
 	/** How much faster than its standard rates a stick held all the way turns and tilts the view, at a sensitivity level. */
 	WELTALLCORE_API float StickRateScale(int32 Level);
 
@@ -133,6 +136,12 @@ namespace Weltall
 
 	/** Whether a binding takes an axis's other direction ('-' before the key's name). */
 	WELTALLCORE_API bool IsNegatedBinding(std::string_view Binding);
+
+	/**
+	 * Which way of an axis is positive in the values a binding takes: 1 up, right and the wheel turned up, -1 for the right
+	 * stick's vertical axis alone, whose values the engine's viewport turns round.
+	 */
+	WELTALLCORE_API int32 AxisWay(std::string_view Binding);
 
 	/** The devices a key (by the engine's name) belongs to: a gamepad's keys are named Gamepad_. */
 	WELTALLCORE_API EInputFamily FamilyOfKey(std::string_view Binding);

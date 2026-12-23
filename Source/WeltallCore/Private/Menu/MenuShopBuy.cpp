@@ -263,7 +263,7 @@ namespace Weltall
 
 	void FMenuShop::RenderBuyRows(int32 Top, uint32 Left, std::array<uint8, 8>& Affordables)
 	{
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Row = 0; Row < PageRows; ++Row)
 		{
 			const std::size_t Index = static_cast<std::size_t>(Top + Row);
@@ -296,7 +296,7 @@ namespace Weltall
 		const std::span<const uint8> Record = GoodsRecord(Id, Kind);
 		const FMenuResources::EText Help = Kind == EShopKind::Accessory ? FMenuResources::EText::ShopAccessoryHelp
 			: (Kind == EShopKind::Item ? FMenuResources::EText::ShopItemHelp : FMenuResources::EText::ShopWeaponHelp);
-		std::fill(DetailImage.Units.begin(), DetailImage.Units.end(), uint16{0});
+		DetailImage.Blank();
 		Scene.Detail.Width = static_cast<uint8>(RenderString(DetailTyping, DetailImage, Resources.Text(Help).String(Id), 0));
 		const uint32 Price = Word(Record, Kind == EShopKind::Weapon ? 4 : 2);
 		const uint16 Users = Kind == EShopKind::Item ? uint16{0} : Word(Record, 0);
@@ -448,7 +448,7 @@ namespace Weltall
 		const std::array<uint16, 2> Glyphs = {static_cast<uint16>(StoredCount / 10 == 0 ? BlankGlyph : StoredCount / 10 + FirstDigitGlyph),
 			static_cast<uint16>(StoredCount % 10 + FirstDigitGlyph)};
 		GlyphText(Glyphs, GlyphScratch);
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		Scene.Stored.Width = static_cast<uint8>(RenderString(NameTyping, NameImage, GlyphScratch, 1));
 		NameImage.Rect = {StoredStripX, StoredStripY, StoredStripWidth, RowHeight};
 		Upload(NameImage);

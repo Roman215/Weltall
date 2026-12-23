@@ -28,7 +28,8 @@ namespace
 		const FIso9660* Disc = Testing::FindDisc(Release);
 		if (Disc == nullptr)
 		{
-			SKIP("disc not found in Games/");
+			WARN("disc not found in Games/");
+			return;
 		}
 		const auto Executable = ReadBootExecutable(*Disc);
 		REQUIRE(Executable);

@@ -174,7 +174,7 @@ namespace Weltall
 			DrawDigitsInto(StatusNumbers[Number], Values[Number], Firsts[Number], 9 - Firsts[Number], Tables.StatusNumbers[Number][0],
 				Tables.StatusNumbers[Number][1], Packed[Number]);
 		}
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		RenderString(NameTyping, NameImage, Services.Game->Block().subspan(static_cast<std::size_t>(FirstGearName + CurrentGear) * FGameState::NameBytes), 0);
 		NameImage.Rect = {NameStripX, NameStripY, NameStripWidth, NameRows};
 		Upload(NameImage);

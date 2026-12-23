@@ -17,7 +17,7 @@ namespace
 	TArray<FColor> RenderWaveFrame(FBattleScreenWaveBuffers& Buffers, float Position, bool bBlack = false)
 	{
 		const FIntPoint Size(2 * WaveScreenWidth, WaveScreenHeight);
-		FBattleScreenWaveDraw Draw;
+		Weltall::FBattleScreenWaveDraw Draw;
 		Draw.Position = Position;
 		Draw.bBlack = bBlack;
 		return RenderPassesOffscreen(Size, [&Buffers, &Draw, Size](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
@@ -50,21 +50,21 @@ bool FBattleScreenWavePlaceTest::RunTest(const FString&)
 	using Weltall::FBattleScreenWave;
 	FBattleScreenWave Wave;
 	Wave.Start();
-	TestEqual(TEXT("Its first blank shows the picture"), BattleScreenWaveDraw(Wave, 1.0f).Position, 0.0f);
+	TestEqual(TEXT("Its first blank shows the picture"), Weltall::BattleScreenWaveDraw(Wave, 1.0f).Position, 0.0f);
 	for (int32 Blank = 0; Blank < 21; ++Blank)
 	{
 		Wave.Blank();
 	}
 	// Frame 10 steps at blank 20 and is shown whole at the end of blank 21, half a frame on from frame 9.5 at its start.
-	TestEqual(TEXT("A blank after its step, a frame is shown whole"), BattleScreenWaveDraw(Wave, 1.0f).Position, 10.0f);
-	TestEqual(TEXT("Between two blanks, half a frame back"), BattleScreenWaveDraw(Wave, 0.0f).Position, 9.5f);
+	TestEqual(TEXT("A blank after its step, a frame is shown whole"), Weltall::BattleScreenWaveDraw(Wave, 1.0f).Position, 10.0f);
+	TestEqual(TEXT("Between two blanks, half a frame back"), Weltall::BattleScreenWaveDraw(Wave, 0.0f).Position, 9.5f);
 	while (Wave.BlanksPassed() < FBattleScreenWave::BlackFrom)
 	{
-		TestFalse(TEXT("Black only once the screen is cleared"), BattleScreenWaveDraw(Wave, 1.0f).bBlack);
+		TestFalse(TEXT("Black only once the screen is cleared"), Weltall::BattleScreenWaveDraw(Wave, 1.0f).bBlack);
 		Wave.Blank();
 	}
-	TestTrue(TEXT("Black once the screen is cleared"), BattleScreenWaveDraw(Wave, 0.0f).bBlack);
-	TestEqual(TEXT("Its last frame stays"), BattleScreenWaveDraw(Wave, 0.0f).Position, static_cast<float>(FBattleScreenWave::FrameCount));
+	TestTrue(TEXT("Black once the screen is cleared"), Weltall::BattleScreenWaveDraw(Wave, 0.0f).bBlack);
+	TestEqual(TEXT("Its last frame stays"), Weltall::BattleScreenWaveDraw(Wave, 0.0f).Position, static_cast<float>(FBattleScreenWave::FrameCount));
 	return true;
 }
 

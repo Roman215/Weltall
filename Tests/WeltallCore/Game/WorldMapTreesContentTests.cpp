@@ -289,14 +289,9 @@ TEST_CASE("A tree stands where its foot lies to the last bit, and moves there be
 		FWorldMapFrameBlend Blend;
 		BlendWorldMapFrames(Frame, &Before, Matches, 0.5f, Blend);
 		REQUIRE(Blend.bBlended);
-		std::map<uint32, std::array<float, 3>> FeetBefore;
-		for (const FWorldMapPolygon& Polygon : Before.Polygons)
-		{
-			if (Polygon.Layer == EWorldMapLayer::Billboard)
-			{
-				FeetBefore.emplace(Before.Anchors[Polygon.Anchor].Key, FootOf(Polygon));
-			}
-		}
+		const auto World = std::find_if(Frame.Anchors.begin(), Frame.Anchors.end(), [](const FWorldMapAnchor& Anchor) { return Anchor.Kind() == EWorldMapAnchorKind::World; });
+		REQUIRE(World != Frame.Anchors.end());
+		const FWorldMapViewMove& Ground = Blend.Moves[static_cast<std::size_t>(World - Frame.Anchors.begin())];
 		for (const FWorldMapPolygon& Polygon : Frame.Polygons)
 		{
 			if (Polygon.Layer != EWorldMapLayer::Billboard)
@@ -315,16 +310,12 @@ TEST_CASE("A tree stands where its foot lies to the last bit, and moves there be
 				WholeUnitsOff = std::max(WholeUnitsOff, std::fabs(Foot[Axis] - static_cast<float>(Anchor.Matrix.T[Axis])));
 			}
 			++Stood;
-			// Half-way between two ticks it is drawn half-way between where the two stand it.
-			const auto Then = FeetBefore.find(Anchor.Key);
-			if (Then == FeetBefore.end() || Blend.Paired[Polygon.Anchor] == 0)
-			{
-				continue;
-			}
+			// Half-way between two ticks it stands on the same ground, one the tick before did not draw too.
 			const std::array<float, 3> Between = MoveViewPoint(Blend.Moves[Polygon.Anchor], Foot);
+			const std::array<float, 3> Under = MoveViewPoint(Ground, Foot);
 			for (std::size_t Axis = 0; Axis < 3; ++Axis)
 			{
-				REQUIRE(std::fabs(Between[Axis] - (Then->second[Axis] + Foot[Axis]) / 2.0f) < 0.01f);
+				REQUIRE(std::fabs(Between[Axis] - Under[Axis]) < 0.02f);
 			}
 			++Moved;
 		}

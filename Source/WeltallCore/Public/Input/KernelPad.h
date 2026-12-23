@@ -68,9 +68,16 @@ namespace Weltall
 			return LogicalButtons(bJapaneseCommands ? SwapFaceButtons(Report) : Report);
 		}
 
-		/** Whether the kernel has the Japanese commands (FDiscIdentity::bJapaneseCommands); set at power-on. */
+		/**
+		 * Whether the kernel has the Japanese commands (FDiscIdentity::bJapaneseCommands); set at power-on. The Japanese
+		 * release's own gives them to both ports, a translation's to the first alone.
+		 */
 		bool HasJapaneseCommands() const { return bJapaneseCommands; }
-		void SetJapaneseCommands(bool bInJapaneseCommands) { bJapaneseCommands = bInJapaneseCommands; }
+		void SetJapaneseCommands(bool bInJapaneseCommands, bool bInBothPorts = false)
+		{
+			bJapaneseCommands = bInJapaneseCommands;
+			bBothPorts = bInBothPorts;
+		}
 
 		/** The first port's logical buttons for what its controller holds, as this kernel reads them. */
 		uint16 FirstPortButtons(FPadState Held) const { return FirstPortButtons(ReportWord(Held), bJapaneseCommands); }
@@ -135,6 +142,7 @@ namespace Weltall
 
 		std::array<FPort, Ports> State{};
 		bool bJapaneseCommands = false;
+		bool bBothPorts = false;
 		/** The repeat's delay and step at the pace set, in vertical blanks. */
 		int32 PacedDelay = RepeatDelay;
 		uint32 PacedEvery = RepeatEvery;

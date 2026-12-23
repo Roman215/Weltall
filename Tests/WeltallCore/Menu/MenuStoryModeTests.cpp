@@ -14,8 +14,7 @@
 #include "Story/StoryPacks.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameLoopSession.h"
-#include "Support/GameText.h"
-#include "Text/MesGlyphs.h"
+#include "Support/MenuWords.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -566,57 +565,50 @@ TEST_CASE("The Disc 2 row switches a game the original stands with where it is, 
 TEST_CASE("The second disc's question's words are in the game's font and fit its window", "[Menu][Story][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Text = Testing::LoadMesResident(*Disc);
-	// In pixels: a line from the window's margin to its other one, within a strip's typing; an answer and the pointer
-	// beside it (its gap and its width at half its size) before the next answer, and before the margin.
-	constexpr int32 WindowWidth = 0x110;
-	constexpr int32 Margin = 0x10;
-	constexpr int32 TypedWidth = 0x3D * 4;
-	constexpr int32 LeftAnswerX = 0x24;
-	constexpr int32 RightAnswerX = 0xAC;
-	constexpr int32 PointerRoom = 3 + 17;
-	const auto Width = [&Text](std::string_view Words)
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		int32 Units = 0;
-		for (const char Character : Words)
+		// In pixels: a line from the window's margin to its other one, within a strip's typing; an answer and the pointer
+		// beside it (its gap and its width at half its size) before the next answer, and before the margin.
+		constexpr int32 WindowWidth = 0x110;
+		constexpr int32 Margin = 0x10;
+		constexpr int32 TypedWidth = 0x3D * 4;
+		constexpr int32 LeftAnswerX = 0x24;
+		constexpr int32 RightAnswerX = 0xAC;
+		constexpr int32 PointerRoom = 3 + 17;	namespace Words = OptionsText::SecondDisc;
+		CHECK(Testing::WordsWidth(Font, Words::Offer.Question) <= WindowWidth - 2 * Margin);
+		for (const OptionsText::FHelp& Help : {Words::Offer.LeftHelp, Words::Offer.RightHelp})
 		{
-			const std::optional<FMesCode> Code = MesCodeOfCharacter(Character);
-			CHECK(Code.has_value());
-			Units += Code ? Text.Font.WidthUnits(*Code) : 0;
+			for (const std::string& Line : OptionsText::Fill(Help))
+			{
+				INFO(Line);
+				CHECK(Testing::WordsWidth(Font, Line) <= WindowWidth - 2 * Margin);
+				CHECK(Testing::WordsWidth(Font, Line) <= TypedWidth);
+			}
 		}
-		return Units * 4;
-	};
-	namespace Words = OptionsText::SecondDisc;
-	for (const std::string_view Line : {Words::Question, Words::OriginalHelp[0], Words::OriginalHelp[1], Words::OriginalHelp[2], Words::ExtendedHelp[0],
-			 Words::ExtendedHelp[1], Words::ExtendedHelp[2]})
-	{
-		INFO(Line);
-		CHECK(Width(Line) <= WindowWidth - 2 * Margin);
-		CHECK(Width(Line) <= TypedWidth);
-	}
-	CHECK(LeftAnswerX + Width(Words::Original) + PointerRoom <= RightAnswerX);
-	CHECK(RightAnswerX + Width(Words::Extended) + PointerRoom <= WindowWidth - Margin);
-	// A mod's expansion named under Extended, as long as the question shows a name, in the font's widest letters.
-	for (const std::string& Line : OptionsText::Fill(Words::ExtendedNamed, {std::string(20, 'W') + ".."}))
-	{
-		INFO(Line);
-		CHECK(Width(Line) <= WindowWidth - 2 * Margin);
-	}
-
-	// The Fixes page's row: its label and either value side by side in the list, each line of its help in its strip.
-	constexpr int32 LabelX = 0x28;
-	constexpr int32 LabelGap = 8;
-	constexpr int32 ValueEnd = 0x128;
-	for (const std::string_view Value : {Words::Extended, Words::Original})
-	{
-		CHECK(LabelX + Width(Words::Row.Label) + LabelGap <= ValueEnd - Width(Value));
-	}
-	for (const std::array<std::string_view, 3>& Help : {Words::Row.Help, Words::SwitchAsked, Words::Switched})
-	{
-		for (const std::string_view Line : Help)
+		CHECK(LeftAnswerX + Testing::WordsWidth(Font, Words::Original) + PointerRoom <= RightAnswerX);
+		CHECK(RightAnswerX + Testing::WordsWidth(Font, Words::Extended) + PointerRoom <= WindowWidth - Margin);
+		// A mod's expansion named under Extended, as long as the question shows a name, in the font's widest letters.
+		for (const std::string& Line : OptionsText::Fill(Words::ExtendedNamed, {std::string(20, 'W') + ".."}))
 		{
 			INFO(Line);
-			CHECK(Width(Line) <= TypedWidth);
+			CHECK(Testing::WordsWidth(Font, Line) <= WindowWidth - 2 * Margin);
 		}
-	}
+
+		// The Fixes page's row: its label and either value side by side in the list, each line of its help in its strip.
+		constexpr int32 LabelX = 0x28;
+		constexpr int32 LabelGap = 8;
+		constexpr int32 ValueEnd = 0x128;
+		for (const std::string_view Value : {Words::Extended, Words::Original})
+		{
+			CHECK(LabelX + Testing::WordsWidth(Font, Words::Row.Label) + LabelGap <= ValueEnd - Testing::WordsWidth(Font, Value));
+		}
+		for (const OptionsText::FHelp& Help : {Words::Row.Help, Words::SwitchAsked, Words::Switched})
+		{
+			for (const std::string& Line : OptionsText::Fill(Help))
+			{
+				INFO(Line);
+				CHECK(Testing::WordsWidth(Font, Line) <= TypedWidth);
+			}
+		}
+	});
 }

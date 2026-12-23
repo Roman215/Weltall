@@ -2,8 +2,11 @@
 
 #include "Foundation/Crc32.h"
 #include "Foundation/LittleEndian.h"
+#include "Text/MesAccents.h"
+#include "Text/MesGlyphs.h"
 
 #include <algorithm>
+#include <utility>
 
 namespace Weltall
 {
@@ -17,13 +20,13 @@ namespace Weltall
 
 		struct FFaceButtonGlyph
 		{
-			uint8 Code = 0;
-			/** The CRC-32 of the glyph's bytes in the USA release's font. */
+			/** The CRC-32 of the glyph's bytes in the USA release's font, which the Japanese one's shapes are too. */
 			uint32 PictureCrc = 0;
 			EPadButton Button = EPadButton::Cross;
 		};
-		constexpr std::array<FFaceButtonGlyph, 4> FaceButtonGlyphs{{{0x6E, 0x7B1ABF8Fu, EPadButton::Circle},
-			{0x6F, 0x0DDA394Bu, EPadButton::Square}, {0x70, 0x27FB8567u, EPadButton::Triangle}, {0x7F, 0xC7E4980Bu, EPadButton::Cross}}};
+		/** In the order of FMesEncoding's buttons. */
+		constexpr std::array<FFaceButtonGlyph, 4> FaceButtonGlyphs{{{0x7B1ABF8Fu, EPadButton::Circle}, {0x0DDA394Bu, EPadButton::Square},
+			{0x27FB8567u, EPadButton::Triangle}, {0xC7E4980Bu, EPadButton::Cross}}};
 		/** The CRC-32 of the star's glyph (☆, 6Dh) in the USA release's font. */
 		constexpr uint32 StarPictureCrc = 0xE7C3C101u;
 
@@ -61,7 +64,7 @@ namespace Weltall
 		std::copy_n(BoxGlyph.begin(), GlyphBytes, Result.Box.begin());
 		for (std::size_t Index = 0; Index < FaceButtonGlyphs.size(); ++Index)
 		{
-			const std::optional<std::span<const uint8>> Glyph = Result.GlyphOf({0, FaceButtonGlyphs[Index].Code});
+			const std::optional<std::span<const uint8>> Glyph = Result.GlyphOf(Result.Encoding().Buttons[Index]);
 			if (Glyph && Crc32(*Glyph) == FaceButtonGlyphs[Index].PictureCrc)
 			{
 				Result.DrawnFaceButtons = static_cast<uint8>(Result.DrawnFaceButtons | 1u << Index);
@@ -78,14 +81,136 @@ namespace Weltall
 				Result.StarCode = Candidate;
 			}
 		}
+		if (Result.Encoding().IsJapanese())
+		{
+			Result.AddLackingCharacters();
+		}
+		Result.DrawAccentedLetters();
 		return Result;
+	}
+
+	const FMesEncoding& FMesFont::Encoding() const
+	{
+		return SecondPageLead == FMesEncoding::Japanese().LeadByte ? FMesEncoding::Japanese() : FMesEncoding::Usa();
+	}
+
+	std::optional<FMesCode> FMesFont::CodeOf(char Character) const
+	{
+		return MesCodeOfCharacter(Character, Encoding());
+	}
+
+	std::optional<FMesCode> FMesFont::AccentedCodeOf(std::string_view Character)
+	{
+		for (std::size_t Index = 0; Index < MesAccents::Letters.size(); ++Index)
+		{
+			if (MesAccents::Letters[Index].Character == Character)
+			{
+				return FMesCode{MesAccents::Lead, static_cast<uint8>(MesAccents::FirstCode + Index)};
+			}
+		}
+		return std::nullopt;
+	}
+
+	void FMesFont::DrawAccentedLetters()
+	{
+		Accented.assign(MesAccents::Letters.size() * GlyphBytes, 0);
+		for (std::size_t Index = 0; Index < MesAccents::Letters.size(); ++Index)
+		{
+			const MesAccents::FAccented& Letter = MesAccents::Letters[Index];
+			const FMesCode Plain = *CodeOf(Letter.Letter);
+			const FMesCode Code{MesAccents::Lead, static_cast<uint8>(MesAccents::FirstCode + Index)};
+			SetRows(Code, MesAccents::Compose(Rows(Plain).value_or(FGlyphRows{}), Letter));
+			SetWidthUnits(Code, WidthUnits(Plain));
+		}
+	}
+
+	void FMesFont::AddLackingCharacters()
+	{
+		constexpr int32 LetterColumns = 6;
+		const auto RowsOf = [this](char Character) { return Rows(*CodeOf(Character)).value_or(FGlyphRows{}); };
+		const auto Add = [this](char Character, const FGlyphRows& Drawn) {
+			const FMesCode Code = *CodeOf(Character);
+			const std::size_t End = SecondPageOffset + static_cast<std::size_t>(Code.Lead - SecondPageLead) * 0x1600 + (Code.Code + std::size_t{1}) * GlyphBytes;
+			Glyphs.resize(std::max(Glyphs.size(), End));
+			SetRows(Code, Drawn);
+			SetWidthUnits(Code, 2);
+		};
+		// Q: the O with a stroke through its lower right corner.
+		FGlyphRows Letter = RowsOf('O');
+		std::size_t Foot = Letter.size() - 1;
+		while (Foot > 0 && Letter[Foot] == 0)
+		{
+			--Foot;
+		}
+		int32 Right = 0;
+		for (const uint16 Row : Letter)
+		{
+			for (int32 Column = Right; Column < LetterColumns + 1; ++Column)
+			{
+				Right = (Row & 0x8000 >> Column) != 0 ? Column : Right;
+			}
+		}
+		for (int32 Step = 0; Step < 3 && Foot >= 2; ++Step)
+		{
+			uint16& Row = Letter[Foot - 2 + static_cast<std::size_t>(Step)];
+			Row = static_cast<uint16>(Row | 0x8000 >> std::max(Right - 2 + Step, 0));
+		}
+		Add('Q', Letter);
+		// q: the p turned over, its columns the other way round between its first and its last.
+		const FGlyphRows Turned = RowsOf('p');
+		uint16 Inked = 0;
+		for (const uint16 Row : Turned)
+		{
+			Inked = static_cast<uint16>(Inked | Row);
+		}
+		int32 First = 0;
+		int32 Last = GlyphColumns - 1;
+		while (First < Last && (Inked & 0x8000 >> First) == 0)
+		{
+			++First;
+		}
+		while (Last > First && (Inked & 0x8000 >> Last) == 0)
+		{
+			--Last;
+		}
+		Letter = {};
+		for (std::size_t Row = 0; Row < Turned.size(); ++Row)
+		{
+			for (int32 Column = First; Column <= Last; ++Column)
+			{
+				if ((Turned[Row] & 0x8000 >> Column) != 0)
+				{
+					Letter[Row] = static_cast<uint16>(Letter[Row] | 0x8000 >> (First + Last - Column));
+				}
+			}
+		}
+		Add('q', Letter);
+		// The apostrophe: the quotation mark's first stroke, a column further in.
+		Letter = RowsOf('"');
+		for (uint16& Row : Letter)
+		{
+			const auto Bit = [Row](int32 Column) { return (Row & 0x8000 >> Column) != 0; };
+			int32 Column = 0;
+			while (Column < LetterColumns / 2 && !Bit(Column))
+			{
+				++Column;
+			}
+			uint16 Stroke = 0;
+			while (Column < LetterColumns / 2 && Bit(Column))
+			{
+				Stroke = static_cast<uint16>(Stroke | 0x8000 >> (Column + 1));
+				++Column;
+			}
+			Row = Stroke;
+		}
+		Add('\'', Letter);
 	}
 
 	std::optional<EPadButton> FMesFont::FaceButton(FMesCode Code) const
 	{
 		for (std::size_t Index = 0; Index < FaceButtonGlyphs.size(); ++Index)
 		{
-			if (Code.Lead == 0 && Code.Code == FaceButtonGlyphs[Index].Code && (DrawnFaceButtons >> Index & 1) != 0)
+			if (Code == Encoding().Buttons[Index] && (DrawnFaceButtons >> Index & 1) != 0)
 			{
 				return FaceButtonGlyphs[Index].Button;
 			}
@@ -108,6 +233,13 @@ namespace Weltall
 		VariableWidths = Pixels;
 		VariableDrawWidths = DrawnPixels;
 		bVariableWidth = true;
+		// The accented letters' widths follow their plain ones', in pixels from here.
+		DrawAccentedLetters();
+	}
+
+	int32 FMesFont::VariableDrawWidth(FMesCode Code) const
+	{
+		return MesAccents::IsLetter(Code) ? WidthUnits(Code) : VariableDrawWidths[Code.Code];
 	}
 
 	int32 FMesFont::WidthUnits(FMesCode Code) const
@@ -142,6 +274,11 @@ namespace Weltall
 		{
 			return std::span<const uint8>(Box);
 		}
+		if (MesAccents::IsLetter(Code))
+		{
+			const std::size_t Start = static_cast<std::size_t>(Code.Code - MesAccents::FirstCode) * GlyphBytes;
+			return Start < Accented.size() ? std::optional(std::span<const uint8>(Accented).subspan(Start, GlyphBytes)) : std::nullopt;
+		}
 		// Codes before the first glyph, or past the font, have no glyph (the kernel would draw
 		// whatever memory lies there; no text uses them).
 		if (Code.Lead == 0 ? Code.Code < FirstCode : Code.Lead < SecondPageLead)
@@ -173,14 +310,15 @@ namespace Weltall
 		return Rows;
 	}
 
-	FMesFont::FGlyphRows FMesFont::VariableWidthRows(uint8 Code) const
+	FMesFont::FGlyphRows FMesFont::VariableWidthRows(FMesCode Code) const
 	{
-		if (Code >= FirstCode)
+		const bool bAccented = MesAccents::IsLetter(Code);
+		if (bAccented || Code.Code >= FirstCode)
 		{
-			return Rows({0, Code}).value_or(FGlyphRows{});
+			return Rows(bAccented ? Code : FMesCode{0, Code.Code}).value_or(FGlyphRows{});
 		}
 		// Counted from the file's start: the glyph's first byte lies this far before the glyphs.
-		const std::ptrdiff_t Start = static_cast<std::ptrdiff_t>(Header.size()) - static_cast<std::ptrdiff_t>((FirstCode - Code) * GlyphBytes);
+		const std::ptrdiff_t Start = static_cast<std::ptrdiff_t>(Header.size()) - static_cast<std::ptrdiff_t>((FirstCode - Code.Code) * GlyphBytes);
 		const auto Byte = [&](std::ptrdiff_t At) -> uint32 {
 			At += Start;
 			if (At < 0)
@@ -211,13 +349,27 @@ namespace Weltall
 			return false;
 		}
 		const bool bBox = Glyph->data() == Box.data();
-		uint8* const Bytes = bBox ? Box.data() : Glyphs.data() + (Glyph->data() - Glyphs.data());
+		const bool bAccented = !bBox && MesAccents::IsLetter(Code);
+		std::vector<uint8>& Held = bAccented ? Accented : Glyphs;
+		uint8* const Bytes = bBox ? Box.data() : Held.data() + (Glyph->data() - Held.data());
 		for (std::size_t Row = 0; Row < Rows.size(); ++Row)
 		{
 			Bytes[Row * 2] = static_cast<uint8>(Rows[Row] >> 8);
 			Bytes[Row * 2 + 1] = static_cast<uint8>(Rows[Row] & 0xF0);
 		}
 		return true;
+	}
+
+	void FMesFont::SetFineGlyphs(std::shared_ptr<const FFineGlyphs> Sheet, std::unordered_map<uint16, int32> Cells)
+	{
+		Fine = std::move(Sheet);
+		FineCells = std::move(Cells);
+	}
+
+	int32 FMesFont::FineCell(FMesCode Code) const
+	{
+		const auto Found = FineCells.find(static_cast<uint16>(Code.Lead << 8 | Code.Code));
+		return Found != FineCells.end() ? Found->second : -1;
 	}
 
 	FMesFont::FCell FMesFont::Cell(FMesCode Code) const

@@ -65,7 +65,7 @@ namespace Weltall
 		}
 		if (Progress.State == EAssetExportState::Failed)
 		{
-			Rows[AssetRow::Status].Help = {"Couldn't finish the export.", "Check space and permissions.", "Details are in the game log."};
+			Rows[AssetRow::Status].Help = OptionsText::Fill(Text::Failed);
 		}
 		return Rows;
 	}

@@ -1,0 +1,53 @@
+// The colour of a pixel of a screen's 2D layer, shared by every frontend's draw-list shader: a primitive's texel, the
+// replacement picture that stands for it (TextureReplacements.ush) or the letter of a finer font (FineGlyphs.ush), by the
+// pass's rules (ScreenDrawListRules.ush). The shader includes PsxVram.ush and those before it and declares Vram, DrawPass,
+// ColorScale (a blend mode's share of the new pixel, 0.25 for B + F / 4), OutputAlpha (the alpha that averaging uses) and
+// AddsColor (whether the colour is added to what is there or taken from it: a pixel covered in part gives less of it, where
+// otherwise its alpha says so).
+
+#pragma once
+
+// Screen is the pixel in game-screen pixels; Texture is whether the primitive has one (DRAW_LIST_NO_TEXTURE when not), its
+// flags, its page and CLUT packed, and its texels' bounds. The pixel may be discarded.
+float4 ShadeDrawListPixel(float2 Screen, float2 TexCoord, float4 Color, float4 Clip, uint4 Texture)
+{
+	if (DrawListClipped(Screen, Clip))
+	{
+		discard;
+	}
+
+	const float2 Footprint = abs(ddx(TexCoord)) + abs(ddy(TexCoord));
+	float3 Rgb = Color.rgb / 255.0;
+	float Coverage = 1.0;
+	if (Texture.x != DRAW_LIST_NO_TEXTURE)
+	{
+		const int2 Texel = DrawListTexel(TexCoord, Texture.w);
+		FPsxTexel Fetched;
+		const uint PassKinds = DrawListPassKinds(DrawPass);
+		const float2 Part = frac(DrawListBoundedCoord(TexCoord, Texture.w));
+		bool bGlyph = false;
+		if (!SampleReplacement(Vram, Texture.z, Texel, Part, true, PassKinds, Fetched))
+		{
+			Fetched.Kind = TEXEL_TRANSPARENT;
+			bGlyph = SampleGlyphs(Vram, Texture.z, Texel, Part, Footprint, PassKinds, Fetched.Rgb, Coverage);
+			if (!bGlyph)
+			{
+				Fetched = PsxFetchTexel(Vram, Texture.z, Texel);
+				Coverage = 1.0;
+			}
+			else if (Coverage <= 0.0)
+			{
+				discard;
+			}
+		}
+		const bool bTransparent = !bGlyph && Fetched.Kind == TEXEL_TRANSPARENT;
+		// A glyph's colours are those of the pass's kinds already.
+		const bool bSemiTransparentTexel = bGlyph ? DrawPass == PASS_SEMI_TRANSPARENT_TEXELS : Fetched.Kind == TEXEL_SEMI_TRANSPARENT;
+		if (!DrawListKeepsTexel(DrawPass, bTransparent, bSemiTransparentTexel))
+		{
+			discard;
+		}
+		Rgb = DrawListTexelColor(Fetched.Rgb, Color.rgb, Texture.y);
+	}
+	return float4(Rgb * ColorScale * (AddsColor != 0 ? Coverage : 1.0), OutputAlpha * Coverage);
+}

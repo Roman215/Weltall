@@ -97,6 +97,23 @@ namespace Weltall
 		return WholeScale > 0 ? FScreenLayout::Whole(Rect.Width, Rect.Height, Screen, WholeScale) : FScreenLayout::Fit(Rect.Width, Rect.Height, Screen);
 	}
 
+	FDisplayRect FPictureArea::ScreenRect(FScreenSize Screen) const
+	{
+		FDisplayRect Covered = Layout(Screen).ToDisplay({0, 0, static_cast<int16>(Screen.Width), static_cast<int16>(Screen.Height)});
+		Covered.X += Rect.X;
+		Covered.Y += Rect.Y;
+		return Covered;
+	}
+
+	FPictureArea FPictureArea::Rows(FScreenSize Screen) const
+	{
+		FPictureArea Across = *this;
+		Across.Rect = Layout(Screen).Rows(Rect.Width, Screen);
+		Across.Rect.X += Rect.X;
+		Across.Rect.Y += Rect.Y;
+		return Across;
+	}
+
 	FPictureArea PictureArea(int32 DisplayWidth, int32 DisplayHeight, const FDisplayOptions& Options, FScreenSize Screen)
 	{
 		const FDisplayRect Fitted = FitAspect(DisplayWidth, DisplayHeight, Options.Aspect);
@@ -119,5 +136,16 @@ namespace Weltall
 		const int32 Width = SmallerSide(Fitted.Width, Held.Width * Scale, Kept, Side);
 		const int32 Height = SmallerSide(Fitted.Height, Held.Height * Scale, Kept, Side);
 		return {{Fitted.X + (Fitted.Width - Width) / 2, Fitted.Y + (Fitted.Height - Height) / 2, Width, Height}, Scale};
+	}
+
+	FPictureArea ComposedArea(const FPictureArea& Shown, const FDisplayOptions& Options, FScreenSize Screen)
+	{
+		FPictureArea Composed{{0, 0, Shown.Rect.Width, Shown.Rect.Height}, Shown.WholeScale};
+		if (Options.Aspect == EDisplayAspect::Standard && !Options.bIntegerScaling && Shown.Rect.Height > 0 && Screen.Width > 0 && Screen.Height > 0)
+		{
+			const int32 Rows = static_cast<int32>(static_cast<int64>(Shown.Rect.Width) * Screen.Height / Screen.Width);
+			Composed.Rect.Height = std::clamp(Rows, 1, Shown.Rect.Height);
+		}
+		return Composed;
 	}
 }

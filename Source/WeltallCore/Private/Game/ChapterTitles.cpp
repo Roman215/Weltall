@@ -2,11 +2,13 @@
 
 #include "Media/CdImage.h"
 #include "Media/GameFileIndex.h"
-#include "Text/MesGlyphs.h"
 #include "Text/MessageOverrides.h"
 #include "Text/MessageTableIds.h"
+#include "Text/ShiftJisText.h"
 
 #include <algorithm>
+#include <array>
+#include <optional>
 
 namespace Weltall
 {
@@ -14,18 +16,7 @@ namespace Weltall
 	{
 		constexpr int32 TitlesDirectory = 17;
 		constexpr int32 TitlesFile = 1;
-
-		/** A line's title as plain text, the spaces that fill it out to the line's width cut. */
-		std::string LineTitle(std::span<const uint8> Line)
-		{
-			std::string Title;
-			for (std::size_t At = 0; At + 1 < Line.size() && Line[At] > 0x7F; At += 2)
-			{
-				Title.push_back(PlainOfFullWidth(Line[At], Line[At + 1]).value_or(' '));
-			}
-			Title.erase(Title.find_last_not_of(' ') + 1);
-			return Title;
-		}
+		constexpr std::array<uint8, 2> FullWidthSpace = {0x81, 0x40};
 
 		/** Visit(At, End) for each line of the file: a line ends at its line feed, a two-byte character passed whole. */
 		template <typename FVisit>
@@ -53,21 +44,16 @@ namespace Weltall
 			{
 				Width += 2;
 			}
-			if (Title.size() * 2 > Width)
+			const std::optional<std::vector<uint8>> Written = ShiftJisOfText(Title);
+			if (!Written || Written->size() > Width)
 			{
 				return false;
 			}
-			std::vector<uint8> Written;
-			for (std::size_t Place = 0; Place < Width / 2; ++Place)
+			std::copy(Written->begin(), Written->end(), Line.begin());
+			for (std::size_t At = Written->size(); At < Width; At += FullWidthSpace.size())
 			{
-				const std::optional<std::array<uint8, 2>> Character = FullWidthOfPlain(Place < Title.size() ? Title[Place] : ' ');
-				if (!Character)
-				{
-					return false;
-				}
-				Written.insert(Written.end(), Character->begin(), Character->end());
+				std::copy(FullWidthSpace.begin(), FullWidthSpace.end(), Line.begin() + static_cast<std::ptrdiff_t>(At));
 			}
-			std::copy(Written.begin(), Written.end(), Line.begin());
 			return true;
 		}
 	}
@@ -92,7 +78,7 @@ namespace Weltall
 		FChapterTitles Titles;
 		ForEachLine(Lines, [&Titles, Lines](std::size_t At, std::size_t End)
 		{
-			std::string Title = LineTitle(Lines.subspan(At, End - At));
+			std::string Title = TextOfShiftJis(Lines.subspan(At, End - At));
 			if (!Title.empty())
 			{
 				if (Titles.List.empty() || Titles.List.back().Title != Title)
@@ -123,7 +109,7 @@ namespace Weltall
 		std::string Previous;
 		ForEachLine(Lines, [&](std::size_t At, std::size_t End)
 		{
-			std::string Title = LineTitle(Lines.subspan(At, End - At));
+			std::string Title = TextOfShiftJis(Lines.subspan(At, End - At));
 			if (Title.empty())
 			{
 				return;

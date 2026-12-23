@@ -121,6 +121,11 @@ namespace Weltall
 		WELTALLCORE_API TResult<std::optional<FMovieSubtitles>> MovieSubtitles(int32 Number) const;
 		/** The voices and subtitles the session was given, which the Sound page offers. */
 		WELTALLCORE_API FSoundSources SoundSources() const;
+		/**
+		 * The languages the player's discs give (FGameLibrary::Languages), for the Sound page's choice and the port's own
+		 * words, which follow the game's language; without them, the game's by its release.
+		 */
+		WELTALLCORE_API void SetLanguages(FGameLanguages InLanguages);
 		/** Whether the session has disc Number (0 or 1), the host's drive asked for it first when it has not. */
 		WELTALLCORE_API bool HasDisc(int32 Number);
 		void SetDiscDrive(IGameDiscDrive* InDrive) { DiscDrive = InDrive; }
@@ -161,8 +166,8 @@ namespace Weltall
 		WELTALLCORE_API const FStoryPacks* Story() const;
 		/** A story every game plays (a tool's, a test's), in place of a library. It must outlive the session. */
 		void SetStory(const FStoryPacks* InStory) { StoryPacks = InStory; Library = nullptr; }
-		/** The library each game takes its story from by the expansion it plays. It must outlive the session. */
-		void SetStoryLibrary(const FStoryLibrary* InLibrary) { Library = InLibrary; StoryPacks = nullptr; }
+		/** The library each game takes its story from by the expansion it plays; none for the Japanese release, since its files are the USA release's. It must outlive the session. */
+		void SetStoryLibrary(const FStoryLibrary* InLibrary) { Library = IsJapaneseRelease(Release()) ? nullptr : InLibrary; StoryPacks = nullptr; }
 		const FStoryLibrary* StoryLibrary() const { return Library; }
 		/** The Disc 2 expansion the second disc's question offers with the player's settings; none without a library. */
 		WELTALLCORE_API const FExpansionMod* OfferedExpansion() const;
@@ -257,6 +262,8 @@ namespace Weltall
 		FGameDisc VoiceDisc(int32 Number) const;
 		EVoiceLanguage SelectedVoiceLanguage() const;
 		void FollowVoiceLanguage();
+		/** The port's own words shown in the language the settings choose for the game's. */
+		void FollowMenuLanguage();
 		FGameSession(const FCdImage& Image, const FGameFileIndex& Index, EDiscRelease Release, FGameSoundSession& Sound, FGteArctangents Arctangents,
 			FMesResident Text, FFieldDrawingTables Tables, FFieldMovieCues Cues, std::unique_ptr<FBattleGameFiles> Battle);
 
@@ -268,6 +275,7 @@ namespace Weltall
 		std::array<std::array<FGameDisc, 2>, 2> VoiceDiscs{};
 		std::array<const FPerfectWorksSubtitles*, 2> PerfectWorksSubtitles{};
 		bool bPerfectWorksInUse = false;
+		FGameLanguages Languages;
 		FGameSoundSession& GameSound;
 		FGteArctangents GteArctangents;
 		FMesResident TextResources;

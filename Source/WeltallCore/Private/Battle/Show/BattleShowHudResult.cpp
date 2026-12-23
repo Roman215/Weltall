@@ -181,7 +181,7 @@ namespace Weltall
 			Portrait.Count = 0;
 			if (Battle->Slots[static_cast<std::size_t>(Slot)].Occupant != NoMember)
 			{
-				Portrait.Count += DrawSheet(FBattleHudResources::ResultPortraitFrame + Slot, Portrait.Parts, Portrait.Count, 0x20, 0x24 + PanelStep * Slot, FullScale);
+				Portrait.Count += DrawSheet(FBattleHudResources::ResultPortraitFrame + Slot, Portrait.Parts, Portrait.Count, Resources.ResultPlaces.PortraitX, 0x24 + PanelStep * Slot, FullScale);
 			}
 			Portrait.Buffer = Buffer;
 		}
@@ -381,7 +381,7 @@ namespace Weltall
 			return;
 		}
 		FBattleHudResult& Work = *Result;
-		Work.Portrait.Count = DrawSheet(FBattleHudResources::ResultPortraitFrame + Slot, Work.Portrait.Parts, 0, 0x3E, 0xA4, FullScale);
+		Work.Portrait.Count = DrawSheet(FBattleHudResources::ResultPortraitFrame + Slot, Work.Portrait.Parts, 0, Resources.ResultPlaces.LevelUpPortraitX, 0xA4, FullScale);
 		Work.Portrait.Buffer = Buffer;
 		Work.Labels.Count = 0;
 		for (const FBattleHudLevelLabel& Label : Resources.Tables.ResultLevelLabels)
@@ -497,7 +497,7 @@ namespace Weltall
 			return;
 		}
 		FBattleHudResult& Work = *Result;
-		Work.Portrait.Count = DrawSheet(FBattleHudResources::ResultPortraitFrame + Slot, Work.Portrait.Parts, 0, 0x40, 0xA4, FullScale);
+		Work.Portrait.Count = DrawSheet(FBattleHudResources::ResultPortraitFrame + Slot, Work.Portrait.Parts, 0, Resources.ResultPlaces.LearnedPortraitX, 0xA4, FullScale);
 		Work.Portrait.Buffer = Buffer;
 		Work.LearnedImage = BlankImage(NarrowUnits);
 		InitTextQuads(Work.LearnedLabel, 1, 2);

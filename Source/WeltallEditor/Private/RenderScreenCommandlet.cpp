@@ -3,18 +3,18 @@
 #include "Audio.h"
 #include "Game/CharacterLooks.h"
 #include "Game/GameSession.h"
+#include "Game/GameStaging.h"
 #include "Game/PlayerSettings.h"
 #include "GlobalShader.h"
+#include "Host/TextModFiles.h"
 #include "IImageWrapper.h"
 #include "IImageWrapperModule.h"
-#include "Media/DiscAssets.h"
-#include "Media/GameFileIndex.h"
+#include "Input/TouchPad.h"
 #include "Media/GameLibrary.h"
 #include "Media/MoviePlayer.h"
-#include "Media/PsxExecutable.h"
 #include "Misc/FileHelper.h"
 #include "FrameProfile.h"
-#include "Rendering/TextureModLibrary.h"
+#include "Rendering/TextureMods.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "Mods/ExpansionMods.h"
@@ -22,6 +22,7 @@
 #include "OffscreenRender.h"
 #include "MenuIconSheet.h"
 #include "Menu/MenuButtonIcons.h"
+#include "Menu/MenuGameMenus.h"
 #include "RenderRoute.h"
 #include "RenderStaging.h"
 #include "RenderingThread.h"
@@ -29,11 +30,11 @@
 #include "Screens/GameLoopScreen.h"
 #include "Screens/MovieScreen.h"
 #include "Screens/WorldMapScreen.h"
-#include "Shell/TextModFiles.h"
 #include "ShaderCompiler.h"
 #include "Sound/GameSoundSession.h"
 #include "Sound/UnheardGameSound.h"
 #include "Story/StoryPacks.h"
+#include "WeltallLog.h"
 #include "WorldMap/WorldMapPlayerCamera.h"
 
 #include <vector>
@@ -150,14 +151,14 @@ namespace
 				Waited = 0.0;
 				return false;
 			}
-			const TOptional<int32> Glyphs = Game.WaitingMessageGlyphs();
-			if (!Glyphs.IsSet())
+			const std::optional<int32> Glyphs = Weltall::WaitingMessageGlyphs(Game.Run().Loop());
+			if (!Glyphs)
 			{
 				Waited = 0.0;
 				return false;
 			}
 			Waited += Seconds;
-			if (Waited < Base + PerGlyph * Glyphs.GetValue())
+			if (Waited < Base + PerGlyph * *Glyphs)
 			{
 				return false;
 			}
@@ -450,7 +451,7 @@ namespace
 	}
 
 	/** The world map's presentation options: -Sort=Painter|Depth|Scenery -Filter=Nearest|Crisp|Bilinear|Upscaled -SpriteFilter=Nearest|Crisp|Bilinear|Upscaled -AA=None|MSAA|SSAA -Cull=Original|InRange|Extended. */
-	bool ParseWorldMapOptions(const FString& Params, FWorldMapRenderOptions& Options)
+	bool ParseWorldMapOptions(const FString& Params, Weltall::FWorldMapRenderOptions& Options)
 	{
 		return ParseChoice(Params, TEXT("Sort="), {TEXT("Painter"), TEXT("Depth"), TEXT("Scenery")}, Options.Sorting)
 			&& ParseChoice(Params, TEXT("Filter="), {TEXT("Nearest"), TEXT("Crisp"), TEXT("Bilinear"), TEXT("Upscaled")}, Options.Filter)
@@ -462,14 +463,14 @@ namespace
 	/**
 	 * The world map entered as the field leaves for it: -Story=N (event variable 0, which picks the era)
 	 * -Location=N -Entrance=N -Yaw=N -Scene=N -Party=a,b,c -Order=a,b,... (the order the player keeps it in) -Looks=a,b,... (the characters
-	 * drawn in their other look) -Gears (the party in its gears) and the
+	 * drawn in their other look) -Gears (the party in its gears, those of -PartyGears=g,h,i or of its characters' numbers) and the
 	 * Yggdrasil's -Vehicle=x,y,z,heading -VehicleFlags=N; -Fixes=Original for the world map without its
 	 * fixes; -ViewZoom=Z -ViewTilt=D -ViewTurn=D the player's framing it starts under; and the presentation's
 	 * options.
 	 */
 	TSharedPtr<IGameScreen> OpenWorldMap(const FString& Params, const Weltall::FIso9660& Disc, FRenderSound& Sound)
 	{
-		FWorldMapRenderOptions Options;
+		Weltall::FWorldMapRenderOptions Options;
 		if (!ParseWorldMapOptions(Params, Options))
 		{
 			return nullptr;
@@ -528,6 +529,10 @@ namespace
 		for (int32 Slot = 0; Slot < Party.Num(); ++Slot)
 		{
 			Start.Party[static_cast<std::size_t>(Slot)] = static_cast<uint8>(Party[Slot]);
+		}
+		if (const TArray<int32> Gears = ParseNumbers(Params, TEXT("PartyGears=")); Gears.Num() == 3)
+		{
+			Start.Gears = std::array<uint8, 3>{static_cast<uint8>(Gears[0]), static_cast<uint8>(Gears[1]), static_cast<uint8>(Gears[2])};
 		}
 		std::vector<uint8> Shown;
 		for (const int32 Character : ParseNumbers(Params, TEXT("Order=")))
@@ -686,10 +691,58 @@ namespace
 		return nullptr;
 	}
 
-	/** Renders the screen's frame as it stands and writes it as a PNG. */
-	bool SaveFrame(IGameScreen& Screen, FIntPoint Size, const Weltall::FDisplayOptions& Display, const FString& Out)
+	/** The screen's frame with every replacement texture it shows: they are read in the background, and arrive at a later frame than the first that asks. */
+	TSharedRef<const IScreenFrame> CaptureWholeFrame(IGameScreen& Screen)
 	{
-		TArray<FColor> Pixels = RenderScreenFrameOffscreen(*Screen.CaptureFrame(), Size, Display);
+		constexpr int32 MostTries = 40;
+		// Longer than a field's scenery waits between two makings while its pictures arrive.
+		constexpr float TrySeconds = 0.3f;
+		TSharedRef<const IScreenFrame> Frame = Screen.CaptureFrame();
+		uint64 Asked = 0;
+		for (int32 Try = 0; TextureMods().IsReplacing() && Asked != TextureMods().DecodesStarted() && Try < MostTries; ++Try)
+		{
+			Asked = TextureMods().DecodesStarted();
+			TextureMods().FinishDecodes();
+			FPlatformProcess::Sleep(TrySeconds);
+			Frame = Screen.CaptureFrame();
+		}
+		return Frame;
+	}
+
+	/** -Touch=x,y;x,y: the touch controls over the picture, a finger held at each place in its width and height; -Touch=None holds none. */
+	bool ParseTouch(const FString& Params, FIntPoint Size, const Weltall::FControlBindings& Controls, Weltall::FTouchControlsDraw& Touch)
+	{
+		FString Text;
+		if (!FParse::Value(*Params, TEXT("Touch="), Text, false))
+		{
+			return true;
+		}
+		const float Aspect = static_cast<float>(Size.X) / static_cast<float>(Size.Y);
+		Weltall::FTouchPad Pad = Weltall::FTouchPad::Standard(Aspect, Controls.TouchMovement);
+		TArray<FString> Fingers;
+		if (Text != TEXT("None"))
+		{
+			Text.ParseIntoArray(Fingers, TEXT(";"));
+		}
+		for (int32 Finger = 0; Finger < Fingers.Num(); ++Finger)
+		{
+			FString X;
+			FString Y;
+			if (!Fingers[Finger].Split(TEXT(","), &X, &Y))
+			{
+				UE_LOG(LogRenderScreen, Error, TEXT("-Touch= is None or x,y;x,y"));
+				return false;
+			}
+			Pad.Press(static_cast<uint64>(Finger), FCString::Atof(*X) * Aspect, FCString::Atof(*Y));
+		}
+		Touch = Weltall::DrawTouchPad(Pad, Size.Y, Controls.TouchOpacity);
+		return true;
+	}
+
+	/** Renders the screen's frame as it stands and writes it as a PNG. */
+	bool SaveFrame(IGameScreen& Screen, FIntPoint Size, const Weltall::FDisplayOptions& Display, const Weltall::FTouchControlsDraw& Touch, const FString& Out)
+	{
+		TArray<FColor> Pixels = RenderScreenFrameOffscreen(*CaptureWholeFrame(Screen), Size, Display, Touch);
 		FlushRenderingCommands();
 		if (Pixels.Num() != Size.X * Size.Y)
 		{
@@ -734,10 +787,10 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 	{
 		UE_LOG(LogRenderScreen, Error, TEXT("Usage: -run=RenderScreen -Screen=Game|Movie|Field|WorldMap|MenuIcons [-Movie=N] [-EndFrame=N] [-Map=N [-Entrance=k|-Target=x,z|x,y,z -Layer=L -Yaw=0..7 ")
 			TEXT("-Eye=x,y,z -Pitch=D -Projection=H -Zoom=Z -Background=r,g,b -CullMargins=x,y] -Sort=Painter|Depth|Scenery -Filter=Nearest|Crisp|Bilinear|Upscaled -SpriteFilter=Nearest|Crisp|Bilinear|Upscaled -MovieFilter=Smooth|Upscaled ")
-			TEXT("-AA=None|MSAA|SSAA -Cull=Original|InRange -ViewZoom=Z -ViewTilt=D -ViewTurn=D] [-Story=N -Location=N -Entrance=N -Yaw=N -Scene=N -Party=a,b,c -Gears ")
-			TEXT("-Vehicle=x,y,z,h -VehicleFlags=N -Cull=Original|InRange|Extended] [-State=Full|Weak|Strong|Rising] [-PartyAp=N] [-Menu=Mode,Parameter -MenuAt=S] [-Battle=Formation,Kind -BattleAt=S -BattleEvery=S -Party=a,b,c -Ride=a,b,c -GearOf=c:g -Looks=a,b] [-Arena=From,Kind,Gear1,Gear2,Wins,Level -ArenaAt=S] ")
+			TEXT("-AA=None|MSAA|SSAA -Cull=Original|InRange -ViewZoom=Z -ViewTilt=D -ViewTurn=D] [-Story=N -Location=N -Entrance=N -Yaw=N -Scene=N -Party=a,b,c -Gears [-PartyGears=g,h,i] ")
+			TEXT("-Vehicle=x,y,z,h -VehicleFlags=N -Cull=Original|InRange|Extended] [-State=Full|Weak|Strong|Rising] [-PartyAp=N] [-Menu=Mode,Parameter -MenuAt=S] [-Battle=Formation,Kind -BattleAt=S -BattleEvery=S -Party=a,b,c -Ride=a,b,c -GearOf=c:g -Looks=a,b] [-Arena=From,Kind,Gear1,Gear2,Wins,Level -ArenaAt=S] [-WorldMap=Place,Entrance,Yaw,Scene -WorldMapAt=S] ")
 			TEXT("[-FieldStory=N -FieldEntrance=K -FieldParty=a,b,c -FieldGears=g,h,... -FieldLooks=a,b -FieldCards=Folder -StoryFolder=Folder -StoryMode=Original|Expanded] [-Disc=1|2 [-Undub]] [-Card=Chapter[,Subtitle] -CardAt=S] [-MenuArea=Screen|Wide] [-Icons=Set] [-Saves=Folder] [-Keys=a,b] [-MenuAssets] [-Setting=key=value;...] ")
-			TEXT("[-Pad=a,b+c,... -PadStep=S] [-Route=x,z;!x,z;... [-RouteBattles]] [-Reader=Base,PerGlyph] [-SoundOut=path.wav] [-BattleSpeed=Normal|2x|4x] [-TextSpeed=Normal|2x|4x|Instant] [-Textures=Folder] [-Mods=Folder] [-Assets=Folder] [-Games=Folder] -Seconds=S [-Every=S] [-Profile=Hz [-ProfileGpuAt=S]] [-From=S] -Size=WxH [-Aspect=Window|16:9|4:3] [-Crt=Off|Monitor|TV|Custom] -Out=path.png"));
+			TEXT("[-Pad=a,b+c,... -PadStep=S] [-Route=x,z;!x,z;... [-RouteBattles]] [-Reader=Base,PerGlyph] [-SoundOut=path.wav] [-BattleSpeed=Normal|2x|4x] [-TextSpeed=Normal|2x|4x|Instant] [-Touch=None|x,y;x,y] [-Textures=Folder] [-Mods=Folder] [-Assets=Folder] [-Games=Folder] -Seconds=S [-Every=S] [-Profile=Hz [-ProfileGpuAt=S]] [-From=S] -Size=WxH [-Aspect=Window|16:9|4:3] [-Crt=Off|Monitor|TV|Custom] -Out=path.png"));
 		return 1;
 	}
 	const FIntPoint Size(FCString::Atoi(*WidthText), FCString::Atoi(*HeightText));
@@ -748,6 +801,11 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 		return 1;
 	}
 	Weltall::FDisplayOptions Display = Presentation.Display;
+	Weltall::FTouchControlsDraw Touch;
+	if (!ParseTouch(Params, Size, Presentation.Controls, Touch))
+	{
+		return 1;
+	}
 	// A commandlet starts without the global shaders the screens draw with.
 	CompileGlobalShaderMap(false);
 	if (GShaderCompilingManager != nullptr)
@@ -758,22 +816,29 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 	FString TexturesFolder;
 	if (FParse::Value(*Params, TEXT("Textures="), TexturesFolder))
 	{
-		FTextureModLibrary::Configure(FPaths::ConvertRelativePathToFull(TexturesFolder), true, false);
+		TextureMods().Configure({std::filesystem::path(*FPaths::ConvertRelativePathToFull(TexturesFolder)), true, false});
 	}
 
 	// -Games=Folder: the discs of another folder than the checkout's Games, as the game's -Games= takes them.
 	FString GamesFolder = FPaths::ProjectDir() / TEXT("Games");
 	FParse::Value(*Params, TEXT("Games="), GamesFolder);
-	const Weltall::FGameLibrary Library = Weltall::FGameLibrary::Scan(std::filesystem::path(*FPaths::ConvertRelativePathToFull(GamesFolder)));
+	Weltall::FGameLibrary Library = Weltall::FGameLibrary::Scan(std::filesystem::path(*FPaths::ConvertRelativePathToFull(GamesFolder)));
 	int32 DiscNumber = 1;
 	FParse::Value(*Params, TEXT("Disc="), DiscNumber);
 	// -Undub plays the supported undub's disc in place of the USA's: its movies with its sound and subtitles.
 	const bool bUndub = FParse::Param(*Params, TEXT("Undub"));
-	const Weltall::FIso9660* Disc = Library.Find(DiscNumber == 2 ? (bUndub ? Weltall::EDiscRelease::UndubDisc2 : Weltall::EDiscRelease::UsaDisc2)
-																   : (bUndub ? Weltall::EDiscRelease::UndubDisc1 : Weltall::EDiscRelease::UsaDisc1));
+	// -Japanese plays the original Japanese release.
+	const bool bJapanese = FParse::Param(*Params, TEXT("Japanese"));
+	if (bJapanese)
+	{
+		Library.SetLanguage(Weltall::EDiscLanguage::Japanese);
+	}
+	const Weltall::FIso9660* Disc = bJapanese ? Library.Find(DiscNumber == 2 ? Weltall::EDiscRelease::JapanDisc2 : Weltall::EDiscRelease::JapanDisc1)
+		: Library.Find(DiscNumber == 2 ? (bUndub ? Weltall::EDiscRelease::UndubDisc2 : Weltall::EDiscRelease::UsaDisc2)
+									   : (bUndub ? Weltall::EDiscRelease::UndubDisc1 : Weltall::EDiscRelease::UsaDisc1));
 	if (Disc == nullptr)
 	{
-		UE_LOG(LogRenderScreen, Error, TEXT("Disc %d%s is not in the Games folder"), DiscNumber == 2 ? 2 : 1, bUndub ? TEXT(" (undub)") : TEXT(""));
+		UE_LOG(LogRenderScreen, Error, TEXT("Disc %d%s is not in the Games folder"), DiscNumber == 2 ? 2 : 1, bUndub ? TEXT(" (undub)") : bJapanese ? TEXT(" (Japan)") : TEXT(""));
 		return 1;
 	}
 	// -Mods=Folder: the mods in a folder laid out as the game's Mods, their files given to the discs as the settings choose.
@@ -802,26 +867,10 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 	FString AssetsFolder;
 	if (FParse::Value(*Params, TEXT("Assets="), AssetsFolder))
 	{
-		AssetsFolder = FPaths::ConvertRelativePathToFull(AssetsFolder);
-		const std::shared_ptr<const Weltall::FMesFontSheet> Sheet = FindFontSheet(FPaths::Combine(AssetsFolder, TEXT("font")));
-		const std::shared_ptr<const Weltall::FMessageOverrides> Messages = FindMessageOverrides(std::filesystem::path(*FPaths::Combine(AssetsFolder, TEXT("text"))),
-			Sheet.get());
-		for (const Weltall::EDiscRelease Release : Library.Releases())
+		if (const std::optional<Weltall::FError> Error = Weltall::GiveTextMods(Library, std::filesystem::path(*FPaths::ConvertRelativePathToFull(AssetsFolder)), LogReport))
 		{
-			const Weltall::FIso9660& Each = *Library.Find(Release);
-			const auto Executable = Weltall::ReadBootExecutable(Each);
-			const auto Index = Executable ? Weltall::FGameFileIndex::Read(*Executable) : Weltall::TResult<Weltall::FGameFileIndex>(Executable.Error());
-			auto Store = Index ? Weltall::FDiscAssetStore::Open(std::filesystem::path(*AssetsFolder), std::string(Weltall::DiscReleaseId(Release)), Each.Image(), *Index)
-							   : Weltall::TResult<std::shared_ptr<Weltall::FDiscAssetStore>>(Index.Error());
-			if (!Store)
-			{
-				UE_LOG(LogRenderScreen, Error, TEXT("The assets of %hs cannot be used: %hs"), std::string(Weltall::DiscReleaseId(Release)).c_str(), Store.Error().Message.c_str());
-				return 1;
-			}
-			(*Store)->SetMessages(Messages);
-			(*Store)->SetFontSheet(Sheet);
-			(*Store)->SetEnabled(true);
-			Each.Image().SetAssetStore(*Store);
+			UE_LOG(LogRenderScreen, Error, TEXT("%hs"), Error->Message.c_str());
+			return 1;
 		}
 	}
 	FRenderSound Sound;
@@ -852,21 +901,21 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 	if (Game.IsValid())
 	{
 		// The options screen's settings last the render: the player's own are not written.
-		Game->SetSettingsKept([Shown = Game.Get()](const Weltall::FPlayerSettings& Kept) { Shown->ApplySettings(Kept); });
+		Game->Run().Menus().SetSettingsKept([Shown = Game.Get()](const Weltall::FPlayerSettings& Kept) { Shown->Run().ApplySettings(Kept); });
 		// The title's Exit is shown as the player has it, and logged rather than closing the render.
-		Game->SetQuit([]() { UE_LOG(LogRenderScreen, Display, TEXT("The title's Exit closes the game.")); });
+		Game->Run().Menus().SetQuit([]() { UE_LOG(LogRenderScreen, Display, TEXT("The title's Exit closes the game.")); });
 		// The disc the game asks for is found where the player keeps the discs, as in play.
-		Game->SetDiscSought([&Library](Weltall::EDiscRelease Wanted) { return Library.Find(Wanted); });
-		Game->SetMenuMods([Mods]() { return Mods; });
+		Game->Run().SetDiscSought([&Library](Weltall::EDiscRelease Wanted) { return Library.Find(Wanted); });
+		Game->Run().Menus().SetMods([Mods]() { return Mods; });
 		if (Found.PerfectWorks)
 		{
-			Game->SetPerfectWorksSubtitles({Found.PerfectWorks->MovieSubtitles(1), Found.PerfectWorks->MovieSubtitles(2)}, Presentation.PerfectWorks.bEnabled);
+			Game->Run().SetPerfectWorksSubtitles({Found.PerfectWorks->MovieSubtitles(1), Found.PerfectWorks->MovieSubtitles(2)}, Presentation.PerfectWorks.bEnabled);
 		}
 	}
 	if (Game.IsValid())
 	{
 		// The render's glyphs follow the bindings the Controls page changes.
-		Game->SetSettingsFollowed([&Staging, &Display](const Weltall::FPlayerSettings& Changed)
+		Game->Run().Menus().SetSettingsFollowed([&Staging, &Display](const Weltall::FPlayerSettings& Changed)
 		{
 			Staging.Glyphs.Follow(Changed.Controls);
 			Display = Changed.Display;
@@ -904,7 +953,7 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 			Step.Held.Buttons |= Route.Step(*Game).Buttons;
 			if (Reader.bReads && Reader.Holds(*Game, DisplaySeconds))
 			{
-				Step.Held.Buttons |= Weltall::FPadState::Bit(Weltall::MenuRoleButton(0x20, Game->HasJapaneseCommands()));
+				Step.Held.Buttons |= Weltall::FPadState::Bit(Weltall::MenuRoleButton(0x20, Game->Run().Identity().bJapaneseCommands));
 				if (Reader.Held == 0.0)
 				{
 					// Where each page stood whole: the moment before is the shot of it.
@@ -927,7 +976,7 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 		if (Every > 0.0 && Elapsed + DisplaySeconds >= NextShot)
 		{
 			const FString Shot = FString::Printf(TEXT("%s-%06.2f.png"), *FPaths::GetBaseFilename(Out, false), NextShot);
-			if (!SaveFrame(*Screen, Size, Display, Shot))
+			if (!SaveFrame(*Screen, Size, Display, Touch, Shot))
 			{
 				return 1;
 			}
@@ -938,7 +987,7 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 	{
 		Profile->Log(ProfileRate);
 	}
-	if (!SaveFrame(*Screen, Size, Display, Out))
+	if (!SaveFrame(*Screen, Size, Display, Touch, Out))
 	{
 		return 1;
 	}

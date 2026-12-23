@@ -15,6 +15,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -201,9 +202,11 @@ namespace
 
 namespace
 {
-	/** Every case set up and digested, by the original's rules or Perfect Works Build's rebalance's. */
-	std::string SetupDigest(const FIso9660& Disc, bool bRebalance)
+	/** Every case set up by the balance and handed to Look, the original's records or, for its rebalance, Perfect Works Build's. */
+	void SetUpEveryCase(const FIso9660& Disc, const FGameBalance& Balance,
+		const std::function<void(const FBattleContext&, const FGameState&, const FPsxRandom&)>& Look)
 	{
+		const bool bRebalance = Balance.BattleRules == EBattleRules::Rebalanced;
 		const auto Executable = ReadBootExecutable(Disc);
 		REQUIRE(Executable);
 		const auto Index = FGameFileIndex::Read(*Executable);
@@ -228,7 +231,6 @@ namespace
 		}
 
 		FXorShift32 G(Seed);
-		FOracleDigest Digest;
 		auto Context = std::make_unique<FBattleContext>();
 		for (int32 Case = 0; Case < Cases; ++Case)
 		{
@@ -237,15 +239,25 @@ namespace
 			Context->GameState = &Drawn.State;
 			Context->Random = &Random;
 			Context->Program = &*Program;
-			Context->Balance.BattleRules = bRebalance ? EBattleRules::Rebalanced : EBattleRules::Original;
+			Context->Balance = Balance;
 			// The oracle's rebalanced Battle (0.11.4's) gives Weltall's records 21, its new game's own.
 			Context->NewGameWeltallMultipliers = bRebalance ? std::array<uint8, 2>{21, 21} : std::array<uint8, 2>{10, 10};
 			const FBattleFormation Formation = FBattleFormation::FromRecord(Drawn.Formation);
 			SetUpBattle(*Context, Formation, *Tables, Scenes[Formation.Scene], Stages[Formation.Stage]);
 			FinishBattlePartySetup(*Context);
 			REQUIRE(Context->Fault == EBattleFault::None);
-			DigestSetup(Digest, *Context, Drawn.State, Random);
+			Look(*Context, Drawn.State, Random);
 		}
+	}
+
+	/** Every case set up and digested, by the original's rules or Perfect Works Build's rebalance's. */
+	std::string SetupDigest(const FIso9660& Disc, bool bRebalance)
+	{
+		FGameBalance Balance;
+		Balance.BattleRules = bRebalance ? EBattleRules::Rebalanced : EBattleRules::Original;
+		FOracleDigest Digest;
+		SetUpEveryCase(Disc, Balance, [&Digest](const FBattleContext& Context, const FGameState& State, const FPsxRandom& Random)
+			{ DigestSetup(Digest, Context, State, Random); });
 		return Digest.Hex();
 	}
 }
@@ -260,4 +272,37 @@ TEST_CASE("Battles are set up as Perfect Works Build's rebalanced party's Battle
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	CHECK(SetupDigest(*Disc, true) == RebalanceDigest);
+}
+
+TEST_CASE("In story mode every enemy waits longer than the party, but for those that always act first, and has no Ether", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	constexpr uint16 ActsFirst = 0x0200;
+	FGameBalance Balance;
+	Balance.bStoryMode = true;
+	int32 First = 0;
+	int32 Later = 0;
+	SetUpEveryCase(*Disc, Balance, [&](const FBattleContext& Context, const FGameState&, const FPsxRandom&)
+		{
+			for (std::size_t Enemy = FBattleContext::PartySlotCount; Enemy < FBattleContext::SlotCount; ++Enemy)
+			{
+				CHECK(Context.Combatants[Enemy].Agility == 0);
+				CHECK(Context.Combatants[Enemy].Ether == 0);
+			}
+			for (std::size_t Member = 0; Member < FBattleContext::PartySlotCount; ++Member)
+			{
+				for (std::size_t Enemy = FBattleContext::PartySlotCount; Context.InBattle[Member] && Enemy < FBattleContext::SlotCount; ++Enemy)
+				{
+					if (!Context.InBattle[Enemy])
+					{
+						continue;
+					}
+					const bool bFirst = (Context.Combatants[Enemy].Traits & ActsFirst) != 0;
+					CHECK((Context.Waits[Enemy] < Context.Waits[Member]) == bFirst);
+					++(bFirst ? First : Later);
+				}
+			}
+		});
+	CHECK(First > 0);
+	CHECK(Later > 0);
 }

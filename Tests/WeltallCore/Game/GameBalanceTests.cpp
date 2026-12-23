@@ -88,6 +88,19 @@ TEST_CASE("An encounter period lengthens for fewer battles and shortens for more
 	CHECK(EncounterPeriodAt(1, EEncounterRate::Double) == 1);
 }
 
+TEST_CASE("Story mode has no random battles, whatever rate the player chose, which it leaves as it was", "[Game][Balance]")
+{
+	for (const EEncounterRate Rate : EncounterRates)
+	{
+		FGameBalance Balance;
+		Balance.Encounters = Rate;
+		CHECK(Balance.EncounterRate() == Rate);
+		Balance.bStoryMode = true;
+		CHECK(Balance.EncounterRate() == EEncounterRate::None);
+		CHECK(Balance.Encounters == Rate);
+	}
+}
+
 TEST_CASE("The field's schedule spans the period as the rate makes it, within what the schedule can hold", "[Field][Balance]")
 {
 	const auto Scheduled = [](int32 Period, int32 PerPeriod, EEncounterRate Rate)

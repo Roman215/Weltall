@@ -2,7 +2,7 @@
 
 #include "Formats/Tim.h"
 #include "Media/GameFileIndex.h"
-#include "Text/MesGlyphs.h"
+#include "Text/MesText.h"
 
 #include <algorithm>
 #include <array>
@@ -10,7 +10,6 @@
 #include <limits>
 #include <memory>
 #include <numbers>
-#include <string_view>
 
 namespace Weltall::IdsPictures
 {
@@ -234,23 +233,10 @@ namespace Weltall::IdsPictures
 		return MakePicture(Face, SmallFaceSize, Head, true);
 	}
 
-	std::span<const uint8> Name()
+	std::span<const uint8> Name(const FMesEncoding& Encoding)
 	{
-		static const std::vector<uint8> Text = []
-		{
-			std::vector<uint8> Bytes;
-			for (const char Letter : std::string_view("Id"))
-			{
-				const FMesCode Code = MesCodeOfCharacter(Letter).value_or(FMesCode{});
-				if (Code.Lead != 0)
-				{
-					Bytes.push_back(Code.Lead);
-				}
-				Bytes.push_back(Code.Code);
-			}
-			Bytes.push_back(0);
-			return Bytes;
-		}();
-		return Text;
+		static const std::vector<uint8> English = MesCodesOfText("Id").value_or(std::vector<uint8>{0});
+		static const std::vector<uint8> Japanese = MesCodesOfText("イド", FMesCharacters::Japanese()).value_or(std::vector<uint8>{0});
+		return Encoding.IsJapanese() ? Japanese : English;
 	}
 }

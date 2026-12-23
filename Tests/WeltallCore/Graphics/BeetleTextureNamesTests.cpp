@@ -65,3 +65,50 @@ TEST_CASE("A region's Beetle parts are the uploads under its picture, through it
 	REQUIRE(Direct.size() == 1);
 	CHECK((Direct[0].Palette == 0 && Direct[0].ReducedPalette == 0));
 }
+
+TEST_CASE("A piece of a 4-bit page is named by the units drawn for it, as if they were an upload", "[Graphics]")
+{
+	FVram Vram;
+	FVramImage Sheet{{64, 256, 32, 40}, {}};
+	for (uint16 Unit = 0; Unit < 32 * 40; ++Unit)
+	{
+		Sheet.Units.push_back(static_cast<uint16>(Unit * 2654u));
+	}
+	Vram.Upload(Sheet);
+	FVramImage Clut{{16, 481, 16, 1}, std::vector<uint16>(16, 0x1234)};
+	Vram.Upload(Clut);
+	FTexturePage Page;
+	Page.X = 64;
+	Page.Y = 256;
+	Page.Depth = ETextureDepth::Indexed4;
+	const uint32 View = PackTextureView(Page, {16, 481});
+	const auto Named = [&Vram](int32 X, int32 Y, int32 Wide, int32 High)
+	{
+		std::vector<uint16> Units;
+		for (int32 Row = 0; Row < High; ++Row)
+		{
+			for (int32 Unit = 0; Unit < Wide; ++Unit)
+			{
+				Units.push_back(Vram.At(X + Unit, Y + Row));
+			}
+		}
+		return Crc32OfUnits(Units);
+	};
+	// 24 x 16 texels from (8, 5): the units from the third on, six of them, and fifteen rows.
+	const auto Whole = BeetleDrawnPart(Vram, {View, 8, 5, 24, 16});
+	REQUIRE(Whole);
+	CHECK(Whole->Upload == Named(66, 261, 6, 15));
+	CHECK(Whole->Palette == Crc32OfUnits(Clut.Units));
+	CHECK((Whole->UploadUnitsWide == 6 && Whole->UploadUnitsHigh == 15 && Whole->FromU == 0 && Whole->FromV == 0));
+	CHECK((Whole->U == 0 && Whole->V == 0 && Whole->Width == 24 && Whole->Height == 15));
+	// From inside a unit, and ending two texels into one: that one is not in it; ending three in, it is.
+	const auto Inner = BeetleDrawnPart(Vram, {View, 10, 5, 24, 16});
+	REQUIRE(Inner);
+	CHECK((Inner->UploadUnitsWide == 6 && Inner->FromU == 2 && Inner->Width == 22));
+	CHECK(Inner->Upload == Whole->Upload);
+	CHECK(BeetleDrawnPart(Vram, {View, 10, 5, 25, 16})->UploadUnitsWide == 7);
+
+	Page.Depth = ETextureDepth::Indexed8;
+	CHECK_FALSE(BeetleDrawnPart(Vram, {PackTextureView(Page, {16, 481}), 8, 5, 24, 16}));
+	CHECK_FALSE(BeetleDrawnPart(Vram, {View, 8, 5, 24, 1}));
+}

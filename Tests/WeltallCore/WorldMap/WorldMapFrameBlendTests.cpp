@@ -118,6 +118,34 @@ TEST_CASE("The world map's terrain is drawn between ticks as the camera turns an
 	CHECK(Between[0] < std::max(Then[0], Now[0]));
 }
 
+TEST_CASE("What stands on the world map keeps to the ground drawn between ticks, as the camera turns and its target moves", "[worldmap][blend]")
+{
+	FWorldMapFrame Previous = MakeFrame(7, 0x20, 1000, 2000);
+	FWorldMapFrame Latest = MakeFrame(8, 0x120, 1040, 1960);
+	const uint32 Key = FWorldMapAnchor::MakeKey(EWorldMapAnchorKind::Sprite, 1);
+	const auto Stand = [](FWorldMapFrame& Frame)
+	{
+		const FPoint Seen = Through(Frame.Camera, AboutTarget(Frame, 2400, 0, 3100));
+		FWorldMapAnchor& Anchor = Frame.Anchors.emplace_back(FWorldMapAnchor{Key, SpriteAt(0, 0, 0)});
+		Anchor.bFine = true;
+		Anchor.Fine = FAffine::Identity();
+		Anchor.Fine.T = Seen;
+	};
+	Stand(Previous);
+	Stand(Latest);
+	const FPoint Foot = Latest.Anchors[1].Fine.T;
+	for (const float Alpha : {0.25f, 0.5f, 0.75f})
+	{
+		const FWorldMapFrameBlend Result = Blend(Latest, Previous, Alpha);
+		CheckNear(Moved(Result.Moves[1], Foot), Moved(Result.Moves[0], Foot));
+	}
+	// A new one does too.
+	Previous.Anchors.pop_back();
+	const FWorldMapFrameBlend Result = Blend(Latest, Previous, 0.5f);
+	CHECK(Result.Paired[1] == 0);
+	CheckNear(Moved(Result.Moves[1], Foot), Moved(Result.Moves[0], Foot));
+}
+
 TEST_CASE("The world map's terrain blends across the world's wrap", "[worldmap][blend]")
 {
 	const FWorldMapFrame Previous = MakeFrame(7, 0x20, WorldUnits - 8, 2000);

@@ -1,8 +1,7 @@
 #include "Field/FieldMovieCues.h"
 
-#include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
-#include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <array>
 
@@ -14,15 +13,13 @@ namespace Weltall
 		struct FMovieCuesLayout
 		{
 			EDiscRelease Release;
-			int32 ProgramFile;
 			std::size_t Table;
 			int32 Sets;
 		};
 
-		constexpr int32 ProgramDirectory = 1;
 		constexpr std::array<FMovieCuesLayout, 2> Layouts{{
-			{EDiscRelease::UsaDisc1, 14, 0x3E570, 10},
-			{EDiscRelease::UsaDisc2, 14, 0x3E570, 10},
+			{EDiscRelease::UsaDisc1, 0x3E570, 10},
+			{EDiscRelease::UsaDisc2, 0x3E570, 10},
 		}};
 		/** A cue is a frame and an effect word; a frame of FFFFh ends a set, and one heads the table. */
 		constexpr std::size_t CueBytes = 4;
@@ -46,17 +43,7 @@ namespace Weltall
 		{
 			return MakeError("no movie cues are known for this release");
 		}
-		const FIndexRecord* Record = Index.Find(ProgramDirectory, Layout->ProgramFile);
-		if (Record == nullptr)
-		{
-			return MakeError("the disc lacks the Field program");
-		}
-		const TResult<std::vector<uint8>> Sectors = ReadFileSectors(Image, *Record);
-		if (!Sectors)
-		{
-			return Sectors.Error();
-		}
-		const TResult<std::vector<uint8>> Unpacked = UnpackLzss(*Sectors);
+		const TResult<std::vector<uint8>> Unpacked = ReadProgramFile(Image, Index, EProgramFile::Field);
 		if (!Unpacked)
 		{
 			return Unpacked.Error();

@@ -20,6 +20,13 @@ namespace Weltall
 	struct FWorldMapContext;
 	struct FWorldMapDrawingTables;
 
+	/** The terrain's 8-bit texture pages, by the numbers its vertex words hold. */
+	inline constexpr std::array<uint16, 8> WorldMapTerrainPages{0x88, 0x8A, 0x8C, 0x8E, 0x96, 0x98, 0x9A, 0x88};
+	constexpr std::size_t WorldMapTerrainPageOf(uint32 VertexWord) { return VertexWord >> 8 & 7; }
+	/** The terrain's palettes as its load leaves them, a row of VRAM each from this one: the first's fog levels, then the second's. */
+	inline constexpr int32 WorldMapFogRow = 0x1B0;
+	inline constexpr int32 WorldMapFogLevels = 32;
+
 	/** The state a world map frame is drawn from, as the frame task leaves it. */
 	struct FWorldMapDrawState
 	{
@@ -77,6 +84,9 @@ namespace Weltall
 		/** A polygon linked into ordering-table entry Bucket after those before it. */
 		WELTALLCORE_API FWorldMapPolygon& Add(uint16 Bucket);
 
+		/** The polygon that draws a sprite's part, linked at the part's entry. */
+		WELTALLCORE_API FWorldMapPolygon& AddSpritePart(const FSpriteQuad& Part);
+
 		/** How many polygons are linked so far. */
 		std::size_t LinkedCount() const { return Linked.size(); }
 
@@ -94,6 +104,7 @@ namespace Weltall
 		FWorldMapFrame* Frame = nullptr;
 		std::vector<FWorldMapPolygon> Linked;
 		std::vector<FWorldMapAnchor> Anchors;
+		std::vector<FSpriteQuad> SpriteParts;
 		std::vector<uint32> Starts;
 	};
 

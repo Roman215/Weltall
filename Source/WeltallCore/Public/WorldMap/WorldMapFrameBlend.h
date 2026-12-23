@@ -17,10 +17,12 @@ namespace Weltall
 	/** How a display draws the latest world map frame Alpha of the way from the tick before it. */
 	struct FWorldMapFrameBlend
 	{
-		/** For each anchor of the latest frame, where its polygons are drawn: the identity where it does not blend. */
+		/** For each anchor of the latest frame, where its polygons are drawn. */
 		std::vector<FWorldMapViewMove> Moves;
-		/** For each anchor of the latest frame, whether it was drawn from the tick before (else as the latest tick has it). */
+		/** For each anchor of the latest frame, whether it moves from its place in the tick before (else it stands where the latest has it, under the drawn view). */
 		std::vector<uint8> Paired;
+		/** For what stands in the world where the latest frame has it. */
+		FWorldMapViewMove View = UnmovedView;
 		float ProjectionDistance = 0.0f;
 		float ScreenCenterY = 0.0f;
 		/** Texels the horizon's band is moved across by, as it scrolls with the camera's yaw. */
@@ -37,10 +39,11 @@ namespace Weltall
 		std::vector<std::pair<uint32, int32>>& Scratch);
 
 	/**
-	 * Latest drawn Alpha of the way from Previous (the tick before, its anchors paired by Matches): each anchor's
-	 * matrix blended column by column (direction and length) and in its translation, the world's about the target
-	 * the latest frame draws it about, as is the projection. Nothing blends across a cut (frames not consecutive, the
-	 * camera's target jumping or its view turning sharply), and an anchor does not where it jumped or flipped.
+	 * Latest drawn Alpha of the way from Previous (the tick before, its anchors paired by Matches): the camera between
+	 * the two ticks', and each anchor under it (FViewBlend), its matrix blended column by column (direction and length)
+	 * and in its translation, the world's about the target the latest frame draws it about; so is the projection.
+	 * Nothing blends across a cut (frames not consecutive, the camera's target jumping or its view turning sharply), and
+	 * an anchor that is new, jumped or flipped stands under that camera where the latest tick has it.
 	 */
 	WELTALLCORE_API void BlendWorldMapFrames(const FWorldMapFrame& Latest, const FWorldMapFrame* Previous, std::span<const int32> Matches, float Alpha,
 		FWorldMapFrameBlend& Blend);

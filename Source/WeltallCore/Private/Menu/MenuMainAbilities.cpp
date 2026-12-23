@@ -235,7 +235,7 @@ namespace Weltall
 		const uint16 EtherMask = Resources.Main().EtherMasks[std::min<std::size_t>(Character, Resources.Main().EtherMasks.size() - 1)];
 		int32 Points = ReadU16(Record, Character::Ep);
 		bool bGearPoints = false;
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		for (int32 Entry = 0; Entry <= MaxPointsEntry; ++Entry)
 		{
 			const std::size_t At = static_cast<std::size_t>(Entry);
@@ -366,7 +366,7 @@ namespace Weltall
 		using EText = FMenuResources::EText;
 		const int32 Text = Kind == 2 ? Gear * 8 + (Index & 0xFE) : (Kind == 1 ? Gear : Character) * 32 + Index * 2;
 		const FMessageTable& Lines = Resources.Text(Kind == 0 ? EText::AbilityHelp : (Kind == 1 ? EText::GearAbilityHelp : EText::GearOptionHelp));
-		std::fill(HelpImage.Units.begin(), HelpImage.Units.end(), uint16{0});
+		HelpImage.Blank();
 		for (int32 Line = 0; Line < 2; ++Line)
 		{
 			AbilityList.HelpLines[static_cast<std::size_t>(Line)].Width = static_cast<uint8>(RenderString(HelpTyping, HelpImage, Lines.String(Text + Line), Line));

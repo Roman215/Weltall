@@ -1,6 +1,8 @@
 #include "Algo/Count.h"
 #include "Field/FieldFrame.h"
 #include "Field/FieldSceneFrame.h"
+#include "Graphics/GteVectors.h"
+#include "Graphics/SpriteDrawing.h"
 #include "Graphics/TexelKinds.h"
 #include "Graphics/Vram.h"
 #include "Misc/AutomationTest.h"
@@ -157,12 +159,12 @@ namespace
 			FFieldRenderOptions Options;
 			Options.AntiAliasing = EFieldAntiAliasing::None;
 			Options.Sorting = Sorting;
-			FFieldSceneDraw Draw;
+			Weltall::FFieldSceneDraw Draw;
 			if (Previous != nullptr)
 			{
 				Frame.Tick = Previous->Frame.Tick + 1;
 			}
-			BuildFieldFrameDraw(Scene, Frame, Previous != nullptr ? &Previous->Frame : nullptr, Alpha, Mesh, Options, Draw);
+			Weltall::BuildFieldFrameDraw(Scene, Frame, Previous != nullptr ? &Previous->Frame : nullptr, Alpha, Mesh, Options, Draw);
 			return RenderFieldSceneOffscreen(Mesh, Vram, Draw, FIntPoint(ScreenWidth, ScreenHeight));
 		}
 
@@ -252,9 +254,9 @@ bool FFieldTexelKindsRenderingTest::RunTest(const FString&)
 	Test.Frame.Particles.back().Clut = PlainClut;
 	Test.Evaluate();
 	const FFieldSceneMesh Mesh(Test.Scene);
-	const auto Passes = [](const FFieldSceneDraw& Draw, uint8 Pass)
+	const auto Passes = [](const Weltall::FFieldSceneDraw& Draw, uint8 Pass)
 	{
-		return Algo::CountIf(Draw.Runs, [Pass](const FFieldDrawRun& Run) { return Run.Pass == Pass; });
+		return Algo::CountIf(Draw.Runs, [Pass](const Weltall::FFieldDrawRun& Run) { return Run.Pass == Pass; });
 	};
 	for (const EFieldSorting Sorting : {EFieldSorting::PaintersOrder, EFieldSorting::DepthBufferWithScenery})
 	{
@@ -264,12 +266,12 @@ bool FFieldTexelKindsRenderingTest::RunTest(const FString&)
 			FFieldRenderOptions Options;
 			Options.Sorting = Sorting;
 			Options.AntiAliasing = AntiAliasing;
-			FFieldSceneDraw Both;
-			BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Both);
+			Weltall::FFieldSceneDraw Both;
+			Weltall::BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Both);
 			Weltall::FTexelKindCache Kinds;
 			Kinds.Follow(Vram);
-			FFieldSceneDraw Needed;
-			BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Needed, &Kinds);
+			Weltall::FFieldSceneDraw Needed;
+			Weltall::BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Needed, &Kinds);
 			// Every particle drawn twice; then the mixed one alone, the blended pair as one run, the plain one opaque.
 			TestEqual(Case + TEXT(": plain passes without kinds"), Passes(Both, 1), 4);
 			TestEqual(Case + TEXT(": plain passes"), Passes(Needed, 1), 1);
@@ -595,7 +597,7 @@ bool FFieldPictureRenderingTest::RunTest(const FString&)
 	// A picture whose left half is red and right half black, drawn over a green target: added, opaque
 	// (its black letting the green through), at half brightness, and scaled twice about the centre.
 	const FIntPoint Size(64, 32);
-	const auto Draw = [Size](EFieldPictureBlend Blend, float ColorScale, float Scale)
+	const auto Draw = [Size](Weltall::EFieldPictureBlend Blend, float ColorScale, float Scale)
 	{
 		return RenderPassesOffscreen(Size, [Size, Blend, ColorScale, Scale](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
 		{
@@ -604,25 +606,20 @@ bool FFieldPictureRenderingTest::RunTest(const FString&)
 			AddClearRenderTargetPass(GraphBuilder, Picture, FLinearColor::Black, FIntRect(FIntPoint::ZeroValue, Size));
 			AddClearRenderTargetPass(GraphBuilder, Picture, FLinearColor::Red, FIntRect(0, 0, Size.X / 2, Size.Y));
 			AddClearRenderTargetPass(GraphBuilder, Output, FLinearColor(0.0f, 0.25f, 0.0f), FIntRect(FIntPoint::ZeroValue, Size));
-			TArray<FVector4f, TInlineAllocator<6>> Quad;
-			const FVector4f Corners[4] = {FVector4f(-1.0f, -1.0f, 0.0f, 0.0f), FVector4f(1.0f, -1.0f, 1.0f, 0.0f), FVector4f(-1.0f, 1.0f, 0.0f, 1.0f),
-				FVector4f(1.0f, 1.0f, 1.0f, 1.0f)};
-			for (const int32 Corner : {0, 1, 2, 1, 3, 2})
-			{
-				Quad.Add(Corners[Corner]);
-			}
-			FFieldPictureDraw Drawn;
+			static constexpr Weltall::FFloat4 Quad[] = {{-1.0f, -1.0f, 0.0f, 0.0f}, {1.0f, -1.0f, 1.0f, 0.0f}, {-1.0f, 1.0f, 0.0f, 1.0f},
+				{1.0f, -1.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}, {-1.0f, 1.0f, 0.0f, 1.0f}};
+			Weltall::FFieldPictureDraw Drawn;
 			Drawn.Vertices = Quad;
-			Drawn.Placement = FVector4f(Size.X * 0.5f * Scale, Size.Y * 0.5f * Scale, Size.X * 0.5f, Size.Y * 0.5f);
+			Drawn.Placement = {Size.X * 0.5f * Scale, Size.Y * 0.5f * Scale, Size.X * 0.5f, Size.Y * 0.5f};
 			Drawn.ColorScale = ColorScale;
 			Drawn.Blend = Blend;
 			AddFieldPicturePass(GraphBuilder, Picture, Output, Drawn);
 		});
 	};
-	const TArray<FColor> Added = Draw(EFieldPictureBlend::Add, 1.0f, 1.0f);
-	const TArray<FColor> Opaque = Draw(EFieldPictureBlend::OpaqueBlackTransparent, 1.0f, 1.0f);
-	const TArray<FColor> Dimmed = Draw(EFieldPictureBlend::Opaque, 0.5f, 1.0f);
-	const TArray<FColor> Zoomed = Draw(EFieldPictureBlend::Opaque, 1.0f, 2.0f);
+	const TArray<FColor> Added = Draw(Weltall::EFieldPictureBlend::Add, 1.0f, 1.0f);
+	const TArray<FColor> Opaque = Draw(Weltall::EFieldPictureBlend::OpaqueBlackTransparent, 1.0f, 1.0f);
+	const TArray<FColor> Dimmed = Draw(Weltall::EFieldPictureBlend::Opaque, 0.5f, 1.0f);
+	const TArray<FColor> Zoomed = Draw(Weltall::EFieldPictureBlend::Opaque, 1.0f, 2.0f);
 	FlushRenderingCommands();
 	if (!TestEqual(TEXT("The frames were read back"), Added.Num(), Size.X * Size.Y))
 	{
@@ -666,15 +663,13 @@ bool FFieldViewMoveTest::RunTest(const FString&)
 	};
 	const FVector3f World(100.0f, 50.0f, -30.0f);
 	const FVector3f InFrom = Through(From, World);
-	FFieldSceneDraw Draw;
-	Draw.Objects.Emplace(1.0f, 0.0f, 0.0f, 0.0f);
-	Draw.Objects.Emplace(0.0f, 1.0f, 0.0f, 0.0f);
-	Draw.Objects.Emplace(0.0f, 0.0f, 1.0f, 0.0f);
-	MoveFieldSceneView(Draw, Weltall::FAffine::From(From), Weltall::FAffine::From(To));
+	Weltall::FFieldSceneDraw Draw;
+	Draw.Objects = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}};
+	Weltall::MoveFieldSceneView(Draw, Weltall::FAffine::From(From), Weltall::FAffine::From(To));
 	const FVector3f Expected = Through(To, World);
 	for (int32 Row = 0; Row < 3; ++Row)
 	{
-		const FVector4f& Rows = Draw.Objects[Row];
+		const Weltall::FFloat4& Rows = Draw.Objects[Row];
 		const float Drawn = Rows.X * InFrom.X + Rows.Y * InFrom.Y + Rows.Z * InFrom.Z + Rows.W;
 		TestTrue(FString::Printf(TEXT("axis %d at %f, not %f"), Row, Drawn, Expected[Row]), FMath::IsNearlyEqual(Drawn, Expected[Row], 0.01f));
 	}
@@ -686,15 +681,15 @@ bool FFieldViewMoveTest::RunTest(const FString&)
 	Field.Frame.Characters.front().Origin = {-40.0f, 16.0f, 1000.0f};
 	Field.Evaluate();
 	const FFieldSceneMesh Mesh(Field.Scene);
-	BuildFieldFrameDraw(Field.Scene, Field.Frame, nullptr, 1.0f, Mesh, {}, Draw);
+	Weltall::BuildFieldFrameDraw(Field.Scene, Field.Frame, nullptr, 1.0f, Mesh, {}, Draw);
 	const auto CornerPosition = [&Draw](int32 Index)
 	{
-		const FFieldSceneCorner& Corner = Draw.DynamicCorners[Index];
+		const Weltall::FFieldSceneCorner& Corner = Draw.DynamicCorners[Index];
 		FVector3f Position;
 		for (int32 Axis = 0; Axis < 3; ++Axis)
 		{
-			const FVector4f& Row = Draw.Objects[3 * Corner.Object + Axis];
-			Position[Axis] = FVector3f::DotProduct(FVector3f(Row), Corner.Position) + Row.W;
+			const Weltall::FFloat4& Row = Draw.Objects[3 * Corner.Object + Axis];
+			Position[Axis] = Weltall::Dot({Row.X, Row.Y, Row.Z}, Corner.Position) + Row.W;
 		}
 		return Position;
 	};
@@ -702,10 +697,161 @@ bool FFieldViewMoveTest::RunTest(const FString&)
 	const FVector3f FarCorner = CornerPosition(11);
 	const FVector3f ShadowCorner = CornerPosition(17);
 	const Weltall::FGteMatrix Identity = Weltall::FGteMatrix::Identity();
-	MoveFieldSceneView(Draw, Weltall::FAffine::From(Identity), Weltall::FAffine::From(From));
+	Weltall::MoveFieldSceneView(Draw, Weltall::FAffine::From(Identity), Weltall::FAffine::From(From));
 	TestTrue(TEXT("The sprite follows its base into the new view"), CornerPosition(0).Equals(Through(From, Origin)));
 	TestTrue(TEXT("Both sprite parts keep their screen orientation"), (CornerPosition(11) - CornerPosition(0)).Equals(FarCorner - Origin));
 	TestTrue(TEXT("The shadow turns with the floor"), CornerPosition(17).Equals(Through(From, ShadowCorner)));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFieldSpritesAsTheViewMovesTest, "Weltall.Rendering.FieldSpritesKeepTheirPlaceAsTheViewMoves",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFieldSpritesAsTheViewMovesTest::RunTest(const FString&)
+{
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeVram());
+
+	// Behind the sprites a wall 100 units away, before their lower halves one 300 away; two sprites and a second part of the
+	// second's in one entry, in the middle and at either side of a wide view, a particle with them. Linked far to near, so
+	// that the painter's order is right from anywhere: sorted by depth the picture must be the same, as well when the view
+	// has moved on by more than the sprites' margin since the tick their entries are of.
+	FTestFrame Test;
+	for (const int32 X : {-220, 152, 520})
+	{
+		for (const int32 Across : {0, 6})
+		{
+			Test.Sprite(X + Across, 96 + Across, 1000);
+			Test.Frame.Characters.back().Origin = {static_cast<float>(FTestFrame::Model(X + Across, 160)), static_cast<float>(FTestFrame::Model(96 + Across, 112)), 1000.0f};
+		}
+		Test.Part(X + 11, 98, 1000, 1000 / 16 - 2);
+		Test.Particle(X + 4, 104, static_cast<uint32>(X + 1000), 5, {128, 128, 128}, 1, 1000 / 16 - 2);
+	}
+	Test.Quad(-300, 40, 620, 190, FlatQuad, {0, 0, 255});
+	Test.Quad(-300, 116, 620, 170, FlatQuad, {255, 0, 255});
+	std::vector<Weltall::FGteVector>& Vertices = Test.Scene.Models.front().Parts.front().Vertices;
+	constexpr int32 Depths[] = {100, -300};
+	for (std::size_t Vertex = 0; Vertex < Vertices.size(); ++Vertex)
+	{
+		const int32 Depth = Depths[Vertex / 4];
+		Vertices[Vertex] = {static_cast<int16>(Vertices[Vertex][0] * (1000 + Depth) / 1000), static_cast<int16>(Vertices[Vertex][1] * (1000 + Depth) / 1000),
+			static_cast<int16>(Depth)};
+	}
+	std::vector<Weltall::FFieldDrawItem> Order = {{0, Weltall::EFieldDrawKind::Scenery}};
+	Order.insert(Order.end(), Test.Frame.Order.begin(), Test.Frame.Order.end());
+	Order.push_back({1, Weltall::EFieldDrawKind::Scenery});
+	Test.Evaluate();
+	Test.Frame.Order = Order;
+
+	const FFieldSceneMesh Mesh(Test.Scene);
+	const auto Render = [&](EFieldSorting Sorting, const Weltall::FAffine& To)
+	{
+		FFieldRenderOptions Options;
+		Options.AntiAliasing = EFieldAntiAliasing::None;
+		Options.Sorting = Sorting;
+		Weltall::FFieldSceneDraw Draw;
+		Weltall::BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, Options, Draw);
+		Weltall::MoveFieldSceneView(Draw, Weltall::FAffine::From(Test.View.View), To);
+		return RenderFieldSceneOffscreen(Mesh, Units, Draw, FIntPoint(3 * ScreenWidth, ScreenHeight));
+	};
+	const auto ViewOf = [](int16 Tilt, int16 Yaw, float Distance)
+	{
+		Weltall::FAffine View = Weltall::FAffine::From(Weltall::RotationYxz({Tilt, Yaw, 0}));
+		View.T = {0.0f, 0.0f, Distance};
+		return View;
+	};
+	const std::pair<const TCHAR*, Weltall::FAffine> Views[] = {{TEXT("the tick's own"), ViewOf(0, 0, 1000.0f)}, {TEXT("zoomed in"), ViewOf(0, 0, 700.0f)},
+		{TEXT("zoomed out"), ViewOf(0, 0, 1300.0f)}, {TEXT("turned one way"), ViewOf(0, 170, 1000.0f)}, {TEXT("turned the other way"), ViewOf(0, -170, 1000.0f)},
+		{TEXT("turned, tilted and zoomed"), ViewOf(60, 120, 820.0f)}};
+	for (const auto& [Name, View] : Views)
+	{
+		const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder, View);
+		// Every sprite shows its red texels over the one wall.
+		TestTrue(FString::Printf(TEXT("%s: the sprites show"), Name),
+			Algo::CountIf(Painted, [](const FColor& Pixel) { return IsNear(Pixel, 255, 0, 0); }) > 100);
+		for (const auto& [Sorting, How] : {std::pair(EFieldSorting::DepthBuffer, TEXT("per pixel")), std::pair(EFieldSorting::DepthBufferWithScenery, TEXT("scenery too"))})
+		{
+			const TArray<FColor> Sorted = Render(Sorting, View);
+			if (!TestEqual(TEXT("The frames were read back"), Sorted.Num(), 3 * ScreenWidth * ScreenHeight) || !TestEqual(TEXT("both"), Painted.Num(), Sorted.Num()))
+			{
+				continue;
+			}
+			int32 Others = 0;
+			for (int32 Pixel = 0; Pixel < Sorted.Num(); ++Pixel)
+			{
+				Others += Sorted[Pixel] != Painted[Pixel] ? 1 : 0;
+			}
+			TestEqual(FString::Printf(TEXT("%s, %s: pixels unlike the order's"), Name, How), Others, 0);
+		}
+	}
+	BeginReleaseResource(&Units);
+	FlushRenderingCommands();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFieldStandsOnItsGroundTest, "Weltall.Rendering.FieldStandsOnItsGroundAsTheViewTurns",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FFieldStandsOnItsGroundTest::RunTest(const FString&)
+{
+	// Far from the world's middle, the view turned by some 14 degrees in a tick about what it looks at: a sprite, its shadow
+	// and a particle that stand still are drawn between the two ticks where the ground under them is.
+	constexpr std::array<int32, 3> Focus{4200, -100, -3600};
+	const Weltall::FGteVector Place{4800, -100, -3900};
+	const auto Make = [&Focus, &Place](FTestFrame& Test, int16 Yaw)
+	{
+		Weltall::FGteMatrix& View = Test.View.View;
+		View = Weltall::RotationYxz({0x100, Yaw, 0});
+		const std::array<float, 3> Turned = Weltall::FAffine::From(View).Turn({static_cast<float>(Focus[0]), static_cast<float>(Focus[1]), static_cast<float>(Focus[2])});
+		View.T = {-FMath::RoundToInt(Turned[0]), -FMath::RoundToInt(Turned[1]), 1400 - FMath::RoundToInt(Turned[2])};
+		Test.View.Scene = View;
+		Test.Frame.View = Test.View;
+		Test.Frame.Target = Focus;
+		const std::array<float, 3> Seen = Weltall::ViewPoint(View, Place);
+		const std::array<int32, 3> Whole{FMath::RoundToInt(Seen[0]), FMath::RoundToInt(Seen[1]), FMath::RoundToInt(Seen[2])};
+		Test.Sprite(0, 0, 1000);
+		Test.Sprite(0, 0, 1000, true);
+		Test.Particle(0, 0, 9, Yaw == 0 ? 6 : 5, {128, 128, 128}, 1, 10);
+		for (std::size_t Character = 0; Character < 2; ++Character)
+		{
+			Test.Frame.Characters[Character].Origin = Seen;
+			Test.Frame.Quads[Character].Quad.Matrix.T = Whole;
+		}
+		Test.Frame.Particles[0].Matrix.T = Whole;
+		Test.Frame.Particles[0].Corners = {{{-16, -4, 0}, {16, -4, 0}, {-16, 4, 0}, {16, 4, 0}}};
+		Test.Quad(0, 0, 16, 16, FlatQuad);
+		Test.Evaluate();
+	};
+	FTestFrame Before;
+	FTestFrame Latest;
+	Make(Before, 0);
+	Make(Latest, 160);
+	Latest.Frame.Tick = Before.Frame.Tick + 1;
+	const FFieldSceneMesh Mesh(Latest.Scene);
+	Weltall::FFieldSceneDraw Draw;
+	const auto Through = [&Draw](uint32 Object, const Weltall::FFloat3& Point)
+	{
+		FVector3f Position;
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			const Weltall::FFloat4& Row = Draw.Objects[3 * Object + Axis];
+			Position[Axis] = Weltall::Dot({Row.X, Row.Y, Row.Z}, Point) + Row.W;
+		}
+		return Position;
+	};
+	const auto Corner = [&Draw, &Through](uint32 Index) { return Through(Draw.DynamicCorners[Index].Object, Draw.DynamicCorners[Index].Position); };
+	for (const float Alpha : {0.25f, 0.5f, 0.75f, 1.0f})
+	{
+		TestTrue(TEXT("The two ticks blend"), Weltall::BuildFieldFrameDraw(Latest.Scene, Latest.Frame, &Before.Frame, Alpha, Mesh, {}, Draw));
+		const FVector3f Ground = Through(0, {static_cast<float>(Place[0]), static_cast<float>(Place[1]), static_cast<float>(Place[2])});
+		const FVector3f Middle = (Corner(Draw.ParticleCorners) + Corner(Draw.ParticleCorners + 1) + Corner(Draw.ParticleCorners + 2) + Corner(Draw.ParticleCorners + 4)) / 4.0f;
+		TestTrue(FString::Printf(TEXT("At %.2f the sprite is %.2f from its ground"), Alpha, FVector3f::Distance(Corner(0), Ground)), FVector3f::Distance(Corner(0), Ground) < 1.5f);
+		TestTrue(FString::Printf(TEXT("At %.2f its shadow is %.2f from it"), Alpha, FVector3f::Distance(Corner(6), Ground)), FVector3f::Distance(Corner(6), Ground) < 1.5f);
+		TestTrue(FString::Printf(TEXT("At %.2f the particle is %.2f from it"), Alpha, FVector3f::Distance(Middle, Ground)), FVector3f::Distance(Middle, Ground) < 1.5f);
+		const FVector3f Looked = Through(0, {static_cast<float>(Focus[0]), static_cast<float>(Focus[1]), static_cast<float>(Focus[2])});
+		TestTrue(FString::Printf(TEXT("At %.2f what the view looks at is at (%.1f, %.1f, %.1f)"), Alpha, Looked.X, Looked.Y, Looked.Z), Looked.Equals(FVector3f(0.0f, 0.0f, 1400.0f), 2.0f));
+	}
 	return true;
 }
 

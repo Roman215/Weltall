@@ -1,220 +1,157 @@
 # Weltall
 
-Weltall is a native port of *Xenogears* (PlayStation, 1998), rebuilt in Unreal Engine 5. The goal is to
-make the game feel like a modern PC release while keeping the original gameplay intact.
+Weltall is a native port of *Xenogears* (PlayStation, 1998), rebuilt in Unreal Engine 5. It aims to feel like a
+modern PC release while keeping the original gameplay intact.
 
-You'll need your own copy of the USA release or a supported English undub. Weltall doesn't include
-any game data. Put your disc images in the `Games` folder and the game will find them automatically.
-Raw images (BIN/CUE, raw IMG and CHD made from them) preserve movie audio. Images containing only 2048-byte data
-sectors, such as ISO, also work, but their movies are silent. Convert PBP,
-ECM or other formats to BIN/CUE first. You can add Disc 2 while the game is running when it asks for
-it. You can also start with only Disc 2, as on the PlayStation, to load your Disc 2 saves.
+You need your own copy of the game: the USA version, the original Japanese version or a supported English undub.
+Weltall doesn't include any game data.
 
-The undub plays with English text and Japanese voices, and its subtitles appear in the movies. If you
-have both versions, choose which voices you hear under **Options → Sound → Voices**. **Options → Sound →
-Subtitles** can also show the subtitles with the English voices, or turn them off. If you have Perfect
-Works Build too, **Subtitles from** picks the undub's subtitles or the mod's. The Sound page shows what it
-found, and says what you need for anything that's missing. Japanese retail discs aren't playable, but
-you can dump their files (see [the modding guide](Docs/Modding.md)).
+**Status:** The game is playable from start to finish on both discs, including the Battling arena, the movies and the
+ending. Its behavior has been checked against the original game's code, automated tests cover every map and story
+battle, and I've played it through to the end myself. I fix problems as people report them. See
+[Reporting a problem](#reporting-a-problem).
 
-Fan translations that only change the game's text, pictures and movies also play, such as the Spanish
-translation by Romhack Hispano. So do the French translation by Atelier Traduction (version 1.1), with
-English or Japanese voices, and the Italian translation by SadNES cITy (version 1.2.1), with its subtitled
-movies. Patch your USA discs and put the patched images in `Games`. If the originals
-are there too, the patched ones play. Weltall's own screens, such as Options, stay in English.
+Weltall is not affiliated with or endorsed by the owners of *Xenogears*. All game content and trademarks belong to
+their respective owners.
 
-**Status:** Both discs are playable, including field exploration, character and Gear battles, the
-world map, menus, the Battling arena and movies. Gameplay behavior has been checked against the
-original game's code. I've finished my own playthrough, including the ending and a clear save.
-Automated tests have run every map and story battle, along with long stretches of the story
-from save to save. You can play from start to finish, and I'm fixing reported issues as
-they come in. See [Reporting a problem](#reporting-a-problem) for where to find logs and crash reports.
+- [What Weltall adds](#what-weltall-adds)
+- [Getting started](#getting-started)
+- [Supported versions and languages](#supported-versions-and-languages)
+- [Playing](#playing)
+- [Android](#android)
+- [Saves and settings](#saves-and-settings)
+- [Reporting a problem](#reporting-a-problem)
+- [Development](#development)
 
 ## What Weltall adds
 
-- **Higher resolutions and widescreen** up to 32:9, with scenery extending beyond the original 4:3 view.
-  On a 4:3 display, choose **Options → Display → Aspect ratio → 4:3** and turn off **Integer scaling**
-  to fill the screen.
-- **Field compass placement** under Options → Display. Choose 4:3, 16:9, 21:9, Screen or Off.
-  The default is 16:9. A choice wider than the game picture uses its edge. With touch controls visible,
-  the compass uses its original placement.
-- **Smooth motion at any refresh rate**, including 120 Hz and above, without changing the game's pace.
-- **A free camera** on the field and world map, with rotation, tilt and zoom using a mouse or right stick.
-  Turn on **Options → Camera → Original field camera** to use the game's own field views throughout play and cutscenes.
-- **Per-pixel depth sorting** to fix characters, Gears and scenery clipping or flickering over each other.
-- **Graphics options** for sharper or smoother scenery and sprites, anti-aliasing, upscaled movies, a CRT filter and
-  integer scaling.
-- **Softer battle flashes**, or none at all, for the bright screen flashes from attacks and Ether.
-- **Separate volumes** for the music, sound effects, battle voices and movies, plus a master volume.
-- **3D Gears** on the field and world map, using their battle models, plus full-size party sprites in Gear areas.
-- **Battle speeds of 2x and 4x**, and faster text up to instant. Story battles start at normal speed. Press R1
-  (Camera right) to speed them up. Timed dialogue still leaves you time to read it.
-- **Optional field fast-forward** under **Options → Modding → Balance → Field fast-forward**. Use R1 and L1 to
-  step through 1x, 2x and 4x on the field and world map, including in-game scenes. While enabled,
-  use the right stick or mouse to move the camera. Menus and prerecorded movies play at normal speed.
-- **Balance options** to earn anywhere from no experience and gold (for a low-level game) up to four times as much,
-  to have fewer random battles, more of them, or none at all, and to learn Deathblows by practice alone, without
-  their level requirements. **Battle rules** and **Arena rules** play by rebalanced rules for battles, items and
-  Gear parts, and for the Battling arena, made for rebalanced game data.
-- **Optional party changes during free play**: enable **Options → Modding → Party changes**, then hold L2 and
-  press Square (the bound Gear L and Menu controls). Story member locks still apply.
-- **Chapter titles** displayed when each chapter begins.
-- **Custom party order**, so any character can lead the party, and a choice of looks for Citan and Emeralda later
-  in the story (see below).
-- **Always run**, **analog movement** that walks in any direction and slowly with a light push of the stick, and
-  doors that open when you walk into them.
-- **Keyboard, mouse and controller support**: Xbox, PlayStation and Switch Pro controllers and most other
-  gamepads, with rebinding and controller hot-plugging. Button prompts match your current bindings.
-- **An Android version** for phones and tablets, with a PlayStation controller drawn on the screen (see
-  [Android](#android)).
-- **Save options** to load from the menu anywhere, import PlayStation memory-card or emulator saves, and export
-  memory-card images, plus save states on the field and world map.
-  **Options → Display → Save/load animation** shows the original memory-card bar and sounds when saving or loading
-  from File: **Original** takes as long as a real memory card, or pick 1, 2 or 3 seconds. It's Off by default.
-- **A clear save and New Game+**, with a choice of what to carry over and additional character and party options
-  for repeat playthroughs (see below).
-- **Fixes for bugs in the original game**.
-- **Modding options** to export the game's textures as PNG, its music as WAV and its text and font to edit, dump
-  the disc's files, and load your replacements from the `Assets` folder, including texture packs made for
-  RetroArch's Beetle PSX HW core. You can also use parts of the fan mod Perfect Works Build from your own copy. See
-  [the modding guide](Docs/Modding.md) for the details.
+Almost everything here can be changed or turned off in Options, on the title screen or in the game's menu.
 
-You can adjust these in Options from the title screen or in-game menu, including switching back to the
-original behavior.
+**Graphics**
 
-Disc 2's narrated sections can be turned into playable sequences, as expansions shared as mods. The
-downloads include two example scenes, which Options → Modding → Extract example scenes copies into the
-`Mods` folder; [Writing an expansion](Docs/Story/writing-an-expansion.md) explains how to write your own.
+- High resolutions and widescreen up to 32:9, with scenery drawn all the way to the edges.
+- Smooth motion at any refresh rate, including 120 Hz and above, at the game's original speed.
+- Depth sorting that keeps characters, Gears and scenery from flickering or showing through each other.
+- Anti-aliasing, sharper or smoother scenery and sprites, upscaled movies, integer scaling and a CRT filter.
+- Gears shown as their 3D battle models on the field and the world map.
+- Dimmer battle flashes, or none at all.
 
-Weltall is not affiliated with or endorsed by the owners of *Xenogears*. All game content and
-trademarks belong to their respective owners.
+**Controls and camera**
+
+- Keyboard, mouse and controller support, with rebinding. Button prompts match your controller and your bindings.
+- A free camera on the field and the world map: turn, tilt and zoom it with the mouse or the right stick. You can also
+  keep the original camera.
+- Movement in any direction with an analog stick, always run, and doors that open when you walk into them.
+
+**Playing**
+
+- 2x and 4x battle speed, faster text and auto-advancing text.
+- A message log for rereading recent dialogue.
+- Your own party order, so any character can lead.
+- Loading from the menu anywhere, save states, and memory card import and export.
+- Sorting on the Items, Equip and Gear parts screens with □.
+- A clear save after the ending, and New Game+.
+- Balance options for experience, gold, random battles and learning Deathblows, plus a story mode where you win
+  battles in one hit.
+- Separate volumes for music, sound effects, battle voices and movies.
+- Fixes for many of the original game's bugs. You can pick which ones to use.
+- Menus in English, French, Italian, Spanish and Portuguese, and in Japanese with the Japanese version.
+
+**Mods**
+
+- Texture packs, including those made for RetroArch's Beetle PSX HW core, and music packs.
+- Export of textures, music, text and the font, so you can edit them and load your own versions.
+- Expansions that turn Disc 2's narrated parts into scenes you can play.
+- Support for parts of the fan mod Perfect Works Build, from your own copy.
+
+[The modding guide](Docs/Modding.md) covers all of this.
+
+## Getting started
+
+1. Download the build for your system from the [releases page](https://github.com/Roman215/Weltall/releases):
+   `Windows-x64`, `Linux-x64` or `macOS-SDL`. For phones and tablets, see [Android](#android).
+2. Unzip it wherever you like.
+3. Put your disc images in the `Games` folder. Subfolders work too.
+4. Run `Weltall.exe` on Windows or `Weltall.sh` on Linux. For macOS, see [below](#macos).
+
+**Windows** needs 64-bit Windows 10 or 11 and a DirectX 12 or 11 graphics card. **Linux** needs a 64-bit system with a
+Vulkan driver. People have played the Linux build on a Steam Deck and on CachyOS with an AMD graphics card.
+
+### macOS
+
+The macOS version needs macOS 13.3 or later and runs on both Apple silicon and Intel Macs. It's new, and I don't have a Mac
+to test it on, so please [report](#reporting-a-problem) anything that doesn't work.
+
+The app isn't notarized by Apple, so macOS blocks it the first time. Try to open `WeltallSdl`, then go to
+**System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only have to do this once. Keep the app
+in its folder, next to `Games`.
+
+### SDL version
+
+The files with `SDL` in their name are a second version of Weltall that doesn't use Unreal Engine. It's a much smaller
+download and plays the same game with the same options, saves and mods. The macOS version is only available this way.
+
+On Windows and Linux, use the normal version unless it doesn't run well on your computer. The SDL version needs a graphics
+card with Vulkan support. Start it with `WeltallSdl.exe` on Windows or `WeltallSdl` on Linux.
+
+### Disc images
+
+Weltall reads BIN/CUE, CHD, IMG and ISO files. Use BIN/CUE, or a CHD made from one, if you can. Images that only hold
+the data, such as most ISO files, also work, but their movies have no sound. Convert PBP and ECM files to BIN/CUE first.
+
+If your discs are already in another folder, press **Choose folder** on the screen that says no discs were found, or
+set **Options → Saves → Disc folder**. Weltall reads them from there without copying them. If no folder window can
+open, as in Steam's gaming mode, write the folder on the `discs.folder` line of `Settings.txt` instead.
+
+If you only have one disc in place, you can still start. The game asks for the other one when it needs it, and you can
+add it without closing the game.
+
+[RecompLauncher](https://recomplauncher.com) can install Weltall for you too. Pick your disc images there and it sets
+the disc folder.
+
+### Updating
+
+Weltall checks GitHub for a new version when it starts, and tells you on the title screen when there is one. The first
+row of **Options** then opens the download page. Nothing is downloaded or installed by itself. To turn the check off,
+use **Check at startup** at the end of the Display page.
+
+To update, close Weltall, unzip the new version into the same folder and replace the files. Your discs, mods, settings
+and saves stay as they are.
+
+### If the screen stays black
+
+Some Windows graphics drivers freeze as a DirectX 12 game starts. Start Weltall again, and it switches to DirectX 11 by
+itself. You can also choose either one under **Options → Display → Graphics API**.
+
+## Supported versions and languages
+
+**USA version.** Plays with its English text and voices.
+
+**English undub.** Plays with English text and Japanese voices, with subtitles in the movies. If you have both the USA
+discs and the undub, choose the voices under **Options → Sound & Language → Voices**. **Subtitles** shows the movies'
+subtitles always, never, or only with Japanese voices.
+
+**Japanese version** (SLPS-01160 and SLPS-01161). Plays with its own text, voices and movies. ○ confirms and × cancels,
+as in the original. It has its own saves, in the `Japan` folder inside `Saves`. Disc 2 expansions need the USA version.
+
+**Fan translations.** Patch your USA discs and put the patched images in `Games`. These have been tested:
+
+- French, by Atelier Traduction (version 1.1), with English or Japanese voices
+- Italian, by SadNES cITy (version 1.2.1)
+- Spanish, by Romhack Hispano
+- Brazilian Portuguese, by TransXeno
+
+Others should work too if they only change text, pictures and movies.
+
+**Choosing a language.** Weltall plays a translation if it finds one, then the USA version, then the Japanese version.
+If you have discs in more than one language, pick one with **Options → Sound & Language → Game language** and restart.
+Weltall's own menus follow the game's language. To choose another, use **Options → Sound & Language → Menu language**.
 
 ## Playing
 
-Download the build for your system (`Windows-x64` or `Linux-x64` in the file name) and unzip it wherever you want.
-Put the USA or undub disc images in the `Games` folder (subfolders work too), then run `Weltall.exe` on Windows or
-`Weltall.sh` on Linux. Windows requires 64-bit Windows 10 or 11 and a DirectX 12 graphics card. Linux requires a
-64-bit system with a Vulkan graphics driver. If neither disc is there, the game shows where it looked and what
-it found, then starts once you add one. If you start with only Disc 2, the game asks for Disc 1 when you
-choose New Game or load a Disc 1 save, as the original does. For phones and tablets, see
-[Android](#android) below.
-
-If your disc images are in another folder, choose it with **Choose folder** on the screen that says no discs
-were found, or with **Options → Saves → Disc folder**. Weltall uses them where they are, without copying them.
-Where no folder window can open (such as Steam's gaming mode), write the folder on the `discs.folder` line of
-`Settings.txt` instead. [RecompLauncher](https://recomplauncher.com) can also install Weltall: pick your disc
-images there and it fills in that line for you.
-
-Players have run the Linux build on a Steam Deck and on CachyOS with an AMD graphics card.
-
-Options covers display, sound, camera, text speed, auto-advancing text, bug fixes, controls, and a Modding
-page with the balance options and the Assets page. **Auto-advance text** (Off by default) turns pages of
-dialogue by itself after a pause to read them; choices always wait for you. During battles, R1 increases the speed from 1x to 2x to 4x, and
-L1 decreases it. Press **L** (or a controller's L3, pressing the left stick) to read the dialogue so far in the
-**message log**: Up and Down scroll it, L1 and R1 turn a page, and Cancel closes it. The game waits while it is open.
-In the Equip screen's lists of weapons, accessories and Gear parts, L1 and R1 also move a page at a time.
-
-If your controller's button labels differ from the prompts, choose **Options → Controls → Controller icons**.
-**Automatic** follows the detected controller; **Xbox**, **PlayStation**, **Nintendo** and **Steam Deck** use
-those symbols with your existing bindings. Nintendo uses B at the bottom, A at the right, Y at the left and X at the top.
-
-To keep the original PlayStation button symbols in prompts and menus, turn on **Original PSX icons**
-under **Options → Controls**. Your bindings still apply, and the rebinding rows show your actual keys.
-**Button layout** moves the controller's buttons. With **Circle confirms**, ○ confirms and is the
-3-point attack, and × cancels. **Japan** also swaps □ and △ as the Japanese release does: □ jumps and △ opens the
-menu. Buttons you rebound yourself stay where you put them, and with Original PSX icons on, prompts show the
-layout's symbols. In battle, the attack buttons are laid out as they sit on your controller.
-
-To rearrange the party, open the menu and press Right from the command list. Select a character with
-×, then select another to swap them. Press △ to restore the story's order. The first character leads
-on the field and world map, and your order also applies in menus and ordinary battles.
-
-Your order is saved for that group of characters. If someone joins or leaves during the story, the
-party returns to the story's order; when the same group is together again, your order returns. In
-Member Change, a replacement takes the outgoing character's position. Cutscenes, scripted battles,
-and field scenes where party members are speaking or placed around the map use the story's order.
-
-Later in the story, Citan and Emeralda each gain a second look. While rearranging the party, press □ on one of
-them to switch between the two. Only the look changes: their sprites, attack animations and Deathblow names,
-and Citan's Heimdal. Their stats, levels and damage stay the same. Like your party order, the choice is saved
-with your game, and cutscenes and scripted battles show them as the story has them.
-
-### After the ending
-
-On the ending's last picture, wait a few seconds and press Confirm to make a **clear save**. It puts you
-back before the final dungeon with your endgame progress and unlocks additional character options.
-
-With a clear save available, **New Game** on the title screen offers **New Game+**. Pick the clear save
-to start from, then choose whether to keep your money, equipment, items, Deathblows and levels. Story
-items stay behind. **Limiter → Removed** keeps the ability to reach 7 AP. The other unlocked options
-are explained in the game, or in the spoiler section below.
-
-<details>
-<summary>Postgame character and party options (story spoilers)</summary>
-
-The clear save puts you aboard the Yggdrasil, with Elly available in Regurus. While arranging the party,
-press □ on Fei to play as Id, with his own attacks and red Gears, or on Elly to give her purple hair.
-These looks are available in New Game+ too.
-
-New Game+'s **Elly → Returns** makes her available again at the member change in Merkava's core,
-in Regurus. Her departure and the story's scenes still play as written; she is temporarily away with
-Fei at Bethlehem.
-
-</details>
-
-### Android
-
-The Android version runs on 64-bit phones and tablets with Android 10 or later and Vulkan graphics.
-It isn't on Google Play and isn't registered with Google: it's only available as an APK from this
-page, which you install yourself. Download it and open it on your device. If asked, allow your browser
-or file manager to install apps. On Samsung devices, if Auto Blocker prevents installation, turn it off
-under Settings → Security and privacy.
-
-On Adreno 610 devices, MSAA falls back to single-sample rendering for Vulkan compatibility. You can
-choose **Supersampling** under **Options → Display → Anti-aliasing** to smooth edges on those devices.
-
-If Android blocks the APK because the developer is unverified, follow
-[Android's setup instructions](https://developer.android.com/developer-verification/guides/faq).
-You may need to enable apps from unverified developers in Developer options and wait 24 hours once.
-You can also install it from a computer with `adb install`.
-
-To give Weltall your discs, first put the disc images on the device in a folder inside Download, such
-as `Download/Xenogears`: connect it to a computer by USB and copy them there. Then start Weltall, tap
-**Add folder** and pick that folder: every disc image in it and in its subfolders is added. Android
-doesn't let apps pick the Download folder itself, which is why they go in a folder of their own. You
-can also tap **Add disc images** and pick the files: for a BIN/CUE disc, pick its `.cue` file together
-with its `.bin` files. Weltall copies them into its own folder and starts once both discs are there. If you add only one, add
-the other the same way, or tap **Continue anyway** to play with that one for now. You can delete the
-copies in Download afterwards. To add more later, such as Disc 2 or the undub, use **Add disc images**
-or **Add disc folder** under **Options → Saves**. Picking the same folder again only adds the disc
-images that are new. If the game asks for a disc it doesn't have yet, such as Disc 2 at the end of
-Disc 1, confirm and pick it right there.
-
-While you play by touch, a PlayStation controller is drawn at the sides of the screen. A Bluetooth or
-USB controller and a keyboard also work: the on-screen controller hides while you use one and comes
-back when you touch the screen. Under **Options → Controls → Touch screen** you can swap its d-pad for
-an analog stick, make it more see-through, and turn off its vibration.
-
-Choose **Exit** at the bottom of the title menu to close Weltall and remove it from Android's recent
-apps. You can also tap **Exit** on the disc setup or error screen. Press Home to leave the game in
-recent apps and come back to it later.
-
-Android keeps Weltall's own folder out of reach of computers and other apps, so **Options → Saves** has
-a **This device** section. **Back up saves** writes all your saves into one zip file wherever you
-choose, and **Restore saves** puts them back from one. A zip of a computer's `Saves` folder restores
-the same way, so you can move a game from a computer to the phone. **Import saves** and **Export
-card** pick and save their files with the same file picker. To update, install the new APK over the
-old one. Your discs, saves, mods and settings stay where they are.
-
-**Options → Modding** has a **This device** section as well. **Add zip file** and **Add folder** add
-a texture pack, such as Perfect ART Works, or Perfect Works Build. Unpack a `.7z` or `.rar` file first,
-then copy the folder to the device and pick it. Adding a texture pack turns on **External assets**, and
-Perfect Works is turned on and used from the next time you start Weltall. Each mod and pack is listed
-there with its size, and you can remove it. See [Docs/Modding.md](Docs/Modding.md#on-android).
-
 ### Default controls
 
-| PlayStation | Keyboard | Gamepad |
+| PlayStation | Keyboard | Controller |
 |---|---|---|
 | Directions | W A S D, arrow keys | D-pad, left stick |
 | × | E, Enter | A |
@@ -224,64 +161,164 @@ there with its size, and you can remove it. See [Docs/Modding.md](Docs/Modding.m
 | L1, R1 | Tab, R | LB, RB |
 | L2, R2 | 1, 4 | LT, RT |
 | Start, Select | P, Backspace | Menu, View |
-| Turn the view | Mouse | Right stick |
+| Message log | L | Left stick click |
+| Turn the camera | Mouse | Right stick |
 | Zoom | Mouse wheel | Right stick up and down |
-| Reset the view | Middle mouse button | Right stick click |
+| Reset the camera | Middle mouse button | Right stick click |
 
-On a PlayStation controller, A is ×, B is ○, X is □ and Y is △. On a Switch Pro Controller the buttons go by where
-they sit, so B is ×, A is ○, Y is □ and X is △. You can rebind every control on the Controls page. Wherever the
-game mentions a PlayStation button, it shows the key or controller button you've assigned to it.
+These are Xbox button names. On a PlayStation controller, A is ×, B is ○, X is □ and Y is △. On a Switch Pro Controller,
+the buttons go by position: B is ×, A is ○, Y is □ and X is △.
 
-Steam only gives a Steam Controller (or any controller Steam Input manages) its game layout in programs that Steam
-starts. If you start Weltall another way, such as from RecompLauncher or a desktop shortcut, Steam keeps the
-controller on its desktop layout, which makes it act as a mouse and keyboard, so Weltall doesn't see a controller. To
-fix this, add `Weltall.exe` (`Weltall.sh` on Linux) to Steam with **Games → Add a Non-Steam Game to My Library** and
-start it from there. It keeps the same settings and saves. Alternatively, change the controller's **Desktop Layout**
-in Steam's controller settings to a gamepad layout, though that also changes how it works on your desktop.
+You can change all of this under **Options → Controls**. A few settings there are worth knowing:
 
-### Saves and settings
+- **Controller icons** picks which controller's buttons the prompts show, if the automatic choice is wrong.
+- **Original PSX icons** always shows the PlayStation buttons.
+- **Button layout** can swap Confirm and Cancel, so that ○ confirms. **Japan** also swaps □ and △, as in the Japanese
+  version.
+- To bind something to two buttons at once, hold one and press the other while setting it. This is handy for save states.
 
-On Windows, settings and saves are in `%LOCALAPPDATA%\Weltall`. On Linux, settings are in
-`~/.config/Weltall`. Saves and quick save states are in `Saves` and `States` under `~/.local/share/Weltall`.
+#### Steam Controller
 
-To keep a self-contained Windows or Linux installation, create a `Portable` folder beside `Games`
-while Weltall is closed. On the next launch, the game copies your existing settings, saves, and quick
-save states into `Portable`, keeping any files already there. It uses that copy from then on. You can
-archive the installation and extract it elsewhere with the same settings and saves.
+Steam only gives a Steam Controller its game layout in programs started from Steam. If you start Weltall another way, the
+controller acts as a mouse and keyboard and Weltall can't see it. To fix this, add `Weltall.exe` (`Weltall.sh` on Linux)
+to Steam with **Games → Add a Non-Steam Game to My Library** and start it from there. The same goes for any other
+controller that Steam Input manages.
 
-Use the Saves page in Options to import a PlayStation memory-card image or an individual save file,
-including emulator saves. You can also export a card as an `.mcr` image to `Saves\Cards`.
+### Speed
 
-For a quick save while exploring on foot or in Gears, press **F5** to save a state and **F9** to load it.
-**F6** and **F7** select the previous and next slot. There are ten slots; you can rebind these keys under
-**Options → Controls → Save states**. States can be saved on the field or world map while you have
-control, outside dialogue and cutscenes. In a vehicle, go inside the ship first. These states work only
-in Weltall, and may not load in a different version. Keep ordinary saves too.
+In battle, R1 speeds the game up to 2x and 4x, and L1 slows it down again. **Battle speed** sets the speed battles start
+at. Story battles always start at normal speed, and timed dialogue stays up long enough to read.
 
-To assign a controller shortcut, select a binding slot and tap one button, or hold one and press
-another on the same controller. Use a combo by pressing the buttons in that order. The first button
-keeps its normal action. The second button runs the shortcut while the first is held.
-The same two-button combos can be assigned and used with the on-screen controls. For example, hold
-the on-screen Select button (−) and tap R1 to assign **Save state**, or tap L1 to assign **Load state**.
+For the rest of the game, turn on **Options → Modding → Field fast-forward**. R1 and L1 then change the speed on the
+field and the world map too, cutscenes included. The camera stays on the mouse and the right stick.
 
-### Reporting a problem
+### Party order
 
-If the game stops with an error on screen, attach the log file it names to a bug report and describe
-what you were doing. If it crashes, zip and attach the newest crash folder:
+Open the menu and press Right from the list of commands. Pick a character with ×, then another to swap them. The first
+one leads on the field and the world map. △ brings back the story's order.
 
-- Windows: `%LOCALAPPDATA%\Weltall\Saved\Crashes`
-- Linux: `~/.config/Epic/Weltall/Saved/Crashes`
+Your order is saved with the game. When someone joins or leaves, the party goes back to the story's order, and yours
+returns once the same group is together again. Cutscenes and story battles use the story's order.
 
-That folder includes the log and crash dump. A save from just before the problem is helpful too. On
-Android, tap **Save the log** on the error screen, or use **Save the log** under **Options → Saves**
-after a crash, and attach the zip file it saves. It holds the logs of your last few sessions.
-If Android returns directly to the launcher, reopen Weltall to export the logs. If you have ADB set up,
-run `adb logcat -b crash -d` right after the crash to capture any native crash details.
+Later in the story, Citan and Emeralda each get a second look. Press □ on them on the same screen to switch. It
+changes their sprites, attack animations and Deathblow names, but not their strength.
+
+To change who is in your party while exploring, turn on **Options → Modding → Party changes**, then hold L2 and press
+□. Characters the story needs, or has taken away, stay as they are.
+
+### Save states
+
+On the field or the world map, press **F5** to save a state and **F9** to load it. **F6** and **F7** pick one of ten
+slots. You can't save a state in dialogue, in a cutscene or while driving a vehicle; go inside the ship first.
+
+A save state may stop working after an update, so keep normal saves too.
+
+### After the ending
+
+When the ending's last picture appears, wait a few seconds and press Confirm to make a **clear save**. It takes you back
+to before the final dungeon with everything you had, and unlocks more options for some characters.
+
+With a clear save, **New Game** also offers **New Game+**. Choose the clear save to use, then choose whether to keep your
+money, equipment, items, Deathblows and levels.
+
+To start a New Game+ without a clear save, turn on **Options → Modding → New Game+ anytime**. Nothing carries over, but
+its other options are available.
+
+<details>
+<summary>What the clear save unlocks (story spoilers)</summary>
+
+The clear save starts aboard the Yggdrasil, with Elly and Regurus available. On the party order screen, press □ on Fei
+to play as Id, with his own attacks and red Gears, or on Elly to give her purple hair. Both looks work in New Game+
+too.
+
+In New Game+, set **Elly** to **Returns** and she can rejoin you in Merkava, with Regurus. The story's scenes stay as
+they were written.
+
+</details>
+
+## Android
+
+The Android version needs a 64-bit phone or tablet with Android 10 or later and Vulkan. It isn't on Google Play. Download
+the APK from the [releases page](https://github.com/Roman215/Weltall/releases) and open it on your device.
+
+### If Android won't install it
+
+- Allow your browser or file manager to install apps when Android asks.
+- On Samsung devices, turn off Auto Blocker under Settings → Security and privacy.
+- If Android blocks it because the developer isn't verified, follow
+  [Android's instructions](https://developer.android.com/developer-verification/guides/faq). You may have to allow apps
+  from unverified developers in Developer options and wait 24 hours, once.
+- You can also install it from a computer with `adb install`.
+
+### Adding your discs
+
+1. Copy your disc images to a folder inside Download, such as `Download/Xenogears`. Android doesn't let apps open the
+   Download folder itself.
+2. Start Weltall, tap **Add folder** and pick that folder. You can also tap **Add disc images** and pick the files. For a
+   BIN/CUE disc, pick the `.cue` file together with its `.bin` files.
+3. Weltall copies the discs to its own folder and starts once both are there. To play with just one for now, tap
+   **Continue anyway**.
+
+You can then delete the copies in Download. To add more discs later, use **Options → Saves**, or pick the disc when the
+game asks for it.
+
+### Touch controls
+
+A PlayStation controller is drawn at the sides of the screen while you play by touch. It hides when you use a controller
+or a keyboard. Under **Options → Controls → Touch screen** you can switch to an analog stick, make the buttons more
+transparent and turn off vibration.
+
+**Exit** at the bottom of the title menu closes Weltall. Press Home to leave it open and come back later.
+
+### Saves, mods and updates
+
+Android keeps Weltall's folder hidden from computers and other apps, so the menus copy files in and out:
+
+- **Options → Saves → Back up saves** puts all your saves in one zip file, and **Restore saves** brings them back. A zip
+  of the `Saves` folder from a computer works too.
+- **Options → Modding → Add zip file** and **Add folder** add texture packs and mods. Extract `.7z` and `.rar` files
+  first, then add the folder. See [the modding guide](Docs/Modding.md#on-android).
+
+To update, install the new APK over the old one. Your discs, saves, mods and settings stay.
+
+On devices with an Adreno 610, MSAA isn't available. Use **Supersampling** under **Options → Display → Anti-aliasing**
+instead.
+
+## Saves and settings
+
+| | Windows | Linux | macOS |
+|---|---|---|---|
+| Settings | `%LOCALAPPDATA%\Weltall` | `~/.config/Weltall` | `~/Library/Application Support/Weltall` |
+| Saves | `%LOCALAPPDATA%\Weltall\Saves` | `~/.local/share/Weltall/Saves` | `Saves` in the same folder |
+| Save states | `%LOCALAPPDATA%\Weltall\States` | `~/.local/share/Weltall/States` | `States` in the same folder |
+
+The SDL version uses the same folders, so you can switch between the two.
+
+**Portable installation.** To keep everything in the game's folder, close Weltall and create a folder named `Portable`
+next to `Games`. The next time it starts, Weltall copies your settings, saves and save states there and uses that copy
+from then on.
+
+**Other saves.** **Options → Saves → Import saves** reads PlayStation memory card images and single save files, including
+those from emulators. **Export card** writes a card as an `.mcr` file for use in an emulator, in the `Cards` folder inside
+`Saves`.
+
+## Reporting a problem
+
+Open an [issue](https://github.com/Roman215/Weltall/issues) and describe what you were doing. A save from just before the
+problem helps a lot.
+
+- **The game stopped with an error message:** attach the log file it names.
+- **The game crashed:** zip the newest folder in `%LOCALAPPDATA%\Weltall\Saved\Crashes` (Windows) or
+  `~/.config/Epic/Weltall/Saved/Crashes` (Linux) and attach it.
+- **In the SDL version:** attach the newest file in the `Logs` folder, next to your settings. On Windows, also attach
+  `Weltall-crash.dmp` from the same place if there is one.
+- **On Android:** use **Save the log** on the error screen, or **Options → Saves → Save the log** after a crash, and
+  attach the zip file. If you use ADB, the output of `adb logcat -b crash -d` right after a crash helps as well.
 
 ## Development
 
-The core (`Source/WeltallCore`) has no Unreal dependencies, so you can build and run its tests
-separately. You'll need CMake 3.25+ and a C++20 compiler:
+The core, `Source/WeltallCore`, doesn't depend on Unreal, so you can build and test it on its own. You need CMake 3.25 or
+later and a C++20 compiler:
 
 ```sh
 cd Tests
@@ -290,84 +327,78 @@ cmake --build --preset windows
 ctest --preset windows
 ```
 
-Tests that need game data look for disc images in `Games/` and report a skip if a disc is missing.
-Oracle tests compare the port's results with stored digests from the original code, run in an
-emulated CPU with inputs from the same generator used by the tests.
+Tests that need game data look for your disc images in `Games/` and are skipped without them. Some compare the port's
+results with digests of the original code's, which were recorded in an emulated CPU from the same inputs.
 
-Story additions are plain text files in `Content/Story`, loaded at startup. Each folder is a pack
-and each `.txt` file is a document. They can patch field scripts and messages, create maps from
-existing map assets, change battle narration, add world map locations and define subchapter titles.
-Scripts use the original game's instruction names and message markup. Each document references
-the original content it needs and contains only the additions.
+### Story additions
 
-A Disc 2 expansion is a mod: a folder in `Mods` with its documents in a `disc2` folder and a
-`mod.txt` naming it. The game ships two example scenes in `Content/Examples`: a battle lead-in and
-a short dungeon. Both rejoin the original story
-afterward. **Options → Modding → Extract example scenes** copies them into `Mods`, and from the next
-start they play when you choose Extended as Disc 2 begins. **Export Disc 2** beside it writes
-the second disc's maps and battle text into a new expansion folder. It changes nothing until you edit
-one of its documents ([Docs/Modding.md](Docs/Modding.md#starting-from-export-disc-2)).
-[Docs/Story](Docs/Story/README.md) explains how to write these documents using the examples.
+Scenes that Weltall adds are plain text files in `Content/Story`. They can patch field scripts and messages, make new
+maps from existing ones, change the narration in battles, add places to the world map and name chapters. They use the
+original game's instruction names and contain only what's new.
 
-`WeltallMapText` is built alongside the tests and prints a disc map in this text format, for example
-`WeltallMapText 613`. Use it to inspect the scripts you're patching. Its output contains original game
-scripts and text, so don't commit it. The tests check each document against its map or battle.
+A Disc 2 expansion is a folder in `Mods` with a `mod.txt` and a `disc2` folder of these files. Two examples come with the
+game, in `Content/Examples`: a scene before a battle and a short dungeon. **Options → Modding → Extract example scenes**
+copies them to `Mods`. **Export Disc 2** writes all of the second disc's scenes as an expansion to start from.
+[Docs/Story](Docs/Story/README.md) explains how to write one.
+
+`WeltallMapText` is built with the tests and prints a map from your disc as text, for example `WeltallMapText 613`. Its
+output contains the game's own scripts and text, so don't commit it.
 
 ### Packaging
 
-`Scripts/package.py` builds standalone packages from a commit. It needs an Unreal Engine 5.8 source
-build, with `UE_ROOT` set in the environment or in a `local.env` file at the repository root:
+`Scripts/package.py` builds packages from a commit. It needs a source build of Unreal Engine 5.8. Set `UE_ROOT` to it in
+the environment or in a `local.env` file at the root of the repository.
 
 ```sh
 python Scripts/package.py                     # Development
 python Scripts/package.py DebugGame Shipping  # any of DebugGame, Development, Shipping
-python Scripts/package.py --platform Linux    # for Linux, with the engine's toolchain in LINUX_MULTIARCH_ROOT
-python Scripts/package.py --platform Android  # for Android
+python Scripts/package.py --platform Linux    # needs the engine's toolchain in LINUX_MULTIARCH_ROOT
+python Scripts/package.py --platform Android  # see below
+python Scripts/package.py --archive Shipping  # also writes a release zip and its debug symbols
 ```
 
-Packages are written to `out/builds/<Configuration>/<Platform>`. Run `Weltall.exe` or `Weltall.sh`
-from there. The script links your checkout's disc images into the package's `Games` folder. Desktop
-packages use the settings and saves described under [Saves and settings](#saves-and-settings).
+Packages go to `out/builds/<Configuration>/<Platform>`, and archives to `out/releases`. Your disc images are linked into
+the package's `Games` folder, but never put in an archive. Windows and Linux packages include a `recomplauncher.json` for
+RecompLauncher.
 
-For Android auxiliary controller buttons, apply [the input patch](Scripts/UnrealAuxiliaryButtons.patch)
-to the Unreal Engine 5.8.2 source tree with `git apply` before building.
-An Android package needs the Android SDK in `ANDROID_HOME`, its NDK r27c in `NDKROOT` and a JDK 21
-in `ANDROID_JAVA_HOME`. It holds two APKs: `Weltall-arm64.apk` for devices and `Weltall-x64.apk`,
-which the script runs on the SDK's emulator as its check (the one running, or the virtual device
-named in `ANDROID_AVD`), with the disc image in `ANDROID_CHECK_DISC` copied into the app's `Games`
-folder. Both are signed with the key in the keystore `ANDROID_KEYSTORE` (its key named `weltall`,
-the password in `ANDROID_KEYSTORE_PASSWORD`). Every later version has to be signed with the same
-key, or Android won't install it as an update. A Shipping package needs the key; without one, the
-other configurations use the SDK's debug key.
+**Android** also needs:
 
-`python Scripts/package.py --archive Shipping` also creates a release zip in `out/releases`, without
-disc images, and a separate debug symbols archive. For Android, the release file is the arm64 APK. Windows and
-Linux packages carry a `recomplauncher.json` beside the program, which tells RecompLauncher how to set up and
-start the game and where its saves and logs are.
+- the Android SDK in `ANDROID_HOME`, NDK r27c in `NDKROOT` and JDK 21 in `ANDROID_JAVA_HOME`
+- [the input patch](Scripts/UnrealAuxiliaryButtons.patch), applied to Unreal Engine 5.8.2 with `git apply`, for extra
+  controller buttons
+- a keystore in `ANDROID_KEYSTORE`, with a key named `weltall` and its password in `ANDROID_KEYSTORE_PASSWORD`. Shipping
+  packages can't be built without it. Later versions have to be signed with the same key to install as updates.
 
-`python Scripts/release.py 1.0.5` builds the Windows, Linux and Android Shipping packages from a
-pushed commit whose `ProjectVersion` matches that version. It creates the archives and a GitHub draft
-release with the player downloads and release notes, using the GitHub CLI. Publish the draft from
-the release page.
+The build makes an APK for devices and one for the emulator. The script tests the second one on the emulator that's
+running, or on the virtual device named in `ANDROID_AVD`, with the disc image in `ANDROID_CHECK_DISC`.
+
+**The SDL version** is a CMake project in `Source/WeltallSdl`. It needs CMake and the Vulkan SDK, and downloads SDL itself.
+`python Scripts/package_sdl.py` builds its Windows and Linux packages. The macOS app is built on GitHub by
+`.github/workflows/apple.yml`.
+
+`python Scripts/release.py 1.1.0` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
+macOS app GitHub built from the same commit, and creates a draft release on GitHub with the downloads and the release notes.
+It uses the GitHub CLI.
 
 ## Credits
 
-Four of Weltall's bug fixes follow fixes first made in the fan mod
-[Perfect Works Build](https://github.com/PWBuild-Team/Perfect_Works_Build). When you use your own copy of the mod,
-Weltall also recreates the mod's changes to the game's code: the battle dialogue windows, the rebalanced party and
-items, and the Battling arena modes.
+Several of Weltall's bug fixes follow fixes first made in the fan mod
+[Perfect Works Build](https://github.com/PWBuild-Team/Perfect_Works_Build). If you add your own copy of the mod, Weltall
+also recreates its changes to the game's code: the battle dialogue windows, the rebalanced party and items, and the
+Battling arena modes.
 
-Weltall is not affiliated with or endorsed by the Perfect Works Build team. Like a texture pack, the mod is something
-you add from your own copy, so please report problems you have with it in Weltall on Weltall's issues page, not to
-the mod's team.
+Weltall is not affiliated with or endorsed by the Perfect Works Build team. If something from the mod doesn't work in
+Weltall, please report it here and not to them.
+
+Support for the [Xenogears HD](https://github.com/Vermili0n/xenogears-hd) texture pack follows how its own program, by
+Vermili0n, finds and draws the pack's pictures.
 
 ## License
 
-Weltall's code is under the MIT License; see `LICENSE`. Third-party code keeps its own license, listed
-in `ThirdPartyNotices.md`. This license applies only to Weltall, not to *Xenogears* or its game content
-and trademarks.
+Weltall's code is under the MIT License; see `LICENSE`. Third-party code keeps its own licenses, listed in
+`ThirdPartyNotices.md`. This license covers only Weltall, not *Xenogears*, its game content or its trademarks.
 
 ## Support
 
-If you'd like to help support Weltall or my future ports, you can do so through
+If you'd like to support Weltall or my future ports, you can do so through
 [GitHub Sponsors](https://github.com/sponsors/Roman215) or [Ko-fi](https://ko-fi.com/roman215).

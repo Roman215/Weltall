@@ -6,6 +6,7 @@
 #include "Foundation/ProcessorDivide.h"
 #include "Graphics/GteVectors.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 #include "Media/PsxExecutable.h"
 #include "Text/MessageOverrides.h"
 #include "Text/MessageTableIds.h"
@@ -25,7 +26,6 @@ namespace Weltall
 		struct FBattlingTablesLayout
 		{
 			EDiscRelease Release;
-			int32 ProgramFile;
 			std::size_t AnimationKinds;
 			std::size_t Chain;
 			std::size_t ProjectileKinds;
@@ -51,12 +51,11 @@ namespace Weltall
 
 		using BattlingFiles::DataDirectory;
 		using BattlingFiles::GearDirectory;
-		using BattlingFiles::ProgramDirectory;
 		using BattlingFiles::ReadPacked;
 		constexpr std::array<FBattlingTablesLayout, 2> Layouts{{
-			{EDiscRelease::UsaDisc1, 13, 0x21640, 0x21688, 0x21604, 0x223F0, 0x22470, 0x22480, 0x22490, 0x224A0, 0x224B0, 0x21738, 0x22AB4, 0x21448, 0x21600, 0x2156C, 0x21594, 0x215D4,
+			{EDiscRelease::UsaDisc1, 0x21640, 0x21688, 0x21604, 0x223F0, 0x22470, 0x22480, 0x22490, 0x224A0, 0x224B0, 0x21738, 0x22AB4, 0x21448, 0x21600, 0x2156C, 0x21594, 0x215D4,
 				0x21740, 0x21E74, 0x224C0, 0x8005020C, 0x8005021C},
-			{EDiscRelease::UsaDisc2, 13, 0x21640, 0x21688, 0x21604, 0x223F0, 0x22470, 0x22480, 0x22490, 0x224A0, 0x224B0, 0x21738, 0x22AB4, 0x21448, 0x21600, 0x2156C, 0x21594, 0x215D4,
+			{EDiscRelease::UsaDisc2, 0x21640, 0x21688, 0x21604, 0x223F0, 0x22470, 0x22480, 0x22490, 0x224A0, 0x224B0, 0x21738, 0x22AB4, 0x21448, 0x21600, 0x2156C, 0x21594, 0x215D4,
 				0x21740, 0x21E74, 0x224C0, 0x8005020C, 0x8005021C},
 		}};
 
@@ -431,7 +430,7 @@ namespace Weltall
 		{
 			return MakeError("no Battling tables are known for this release");
 		}
-		const TResult<std::vector<uint8>> Unpacked = ReadPacked(Image, Index, ProgramDirectory, Layout->ProgramFile);
+		const TResult<std::vector<uint8>> Unpacked = ReadProgramFile(Image, Index, EProgramFile::Battling);
 		if (!Unpacked)
 		{
 			return Unpacked.Error();
@@ -534,6 +533,7 @@ namespace Weltall
 			return Texts.Error();
 		}
 		Tables.Texts = std::move(*Texts);
+		Tables.bJapanese = Executable.IsJapanese();
 		if (!Executable.Contains(Layout->DpadX, 16) || !Executable.Contains(Layout->DpadY, 16))
 		{
 			return MakeError("the executable lacks the kernel's d-pad tables");

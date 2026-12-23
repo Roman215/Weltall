@@ -65,7 +65,7 @@ namespace Weltall
 	 */
 	struct FBattleFrameBlend
 	{
-		/** For each anchor of the latest frame, in its order (the drawers, then the parts from FirstPart, the shadows from FirstShadow): the unmoved view where it does not blend. */
+		/** For each anchor of the latest frame, in its order (the drawers, then the parts from FirstPart, the shadows from FirstShadow): the view's own where it does not blend. */
 		std::vector<FViewMove> Moves;
 		uint32 FirstPart = 0;
 		uint32 FirstShadow = 0;
@@ -96,12 +96,12 @@ namespace Weltall
 	WELTALLCORE_API void KeepBattleFrame(const FBattleShowFrame& Frame, FBattleFrameKeep& Kept);
 
 	/**
-	 * Latest drawn Alpha of the way from Previous, the frame displayed before it: each anchor's matrix blended column by
-	 * column (direction and length) and in its translation with the previous frame's of the same key, the view, the
-	 * projection, the cloths' points by their keys, the dome's corners and the panoramas' places, the clear colour and the
-	 * fade's. Nothing blends across a cut (frames not consecutive, the camera's eye or target jumping or its view turning
-	 * sharply), and an anchor or a cloth's point does not where it jumped or turned about. Blend keeps its memory from call
-	 * to call.
+	 * Latest drawn Alpha of the way from Previous, the frame displayed before it: the view between the two frames', and
+	 * each anchor under it (FViewBlend), its matrix blended column by column (direction and length) and in its translation
+	 * with the previous frame's of the same key; the projection, the cloths' points by their keys, the dome's corners and
+	 * the panoramas' places, the clear colour and the fade's. Nothing blends across a cut (frames not consecutive, the
+	 * camera's eye or target jumping or its view turning sharply), and an anchor or a cloth's point that is new, jumped or
+	 * turned about stands under that view where the latest frame has it. Blend keeps its memory from call to call.
 	 */
 	WELTALLCORE_API void BlendBattleFrames(const FBattleFrameKeep& Latest, const FBattleFrameKeep* Previous, float Alpha, FBattleFrameBlend& Blend,
 		FBattleFrameBlendScratch& Scratch);

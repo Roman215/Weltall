@@ -67,10 +67,10 @@ namespace Weltall
 		float ClipTop = 0.0f;
 		float ClipRight = 0.0f;
 		float ClipBottom = 0.0f;
-		/** The texture's decoded layer, 0 drawing from VRAM, or DrawListNoTexture. */
+		/** 0, or DrawListNoTexture without one. */
 		uint32 Texture = 0;
 		uint32 Flags = 0;
-		/** Drawing from VRAM, the texture's page and CLUT as PackTextureView packs them. */
+		/** The texture's page and CLUT as PackTextureView packs them. */
 		uint32 VramTexture = 0;
 		/** The primitive's texels, first and last (u, v, u, v a byte each): a pixel on its very edge still takes one of its own. */
 		uint32 TexelBounds = 0;
@@ -109,16 +109,8 @@ namespace Weltall
 	WELTALLCORE_API float ColorScaleOf(const FDrawListRun& Run);
 	/** The alpha the shader outputs: 0.5 for averaging, else 1. */
 	WELTALLCORE_API float OutputAlphaOf(const FDrawListRun& Run);
-
-	/** Where a textured primitive's texels come from when they are decoded layers rather than VRAM itself. */
-	class IDrawListLayers
-	{
-	public:
-		virtual ~IDrawListLayers() = default;
-
-		/** The layer a texture was decoded into, or DrawListNoTexture when it was not. */
-		virtual uint32 LayerOf(const FDrawTexture& Texture) const = 0;
-	};
+	/** Whether the run adds its colour to what is there or takes it away, so that a pixel covered in part gives less of it. */
+	WELTALLCORE_API bool AddsColor(const FDrawListRun& Run);
 
 	/** Where a frame is drawn: a target of Width x Height pixels with the game screen (Screen of its own pixels) filling ScreenRect of it. */
 	struct FDrawListTarget
@@ -138,10 +130,9 @@ namespace Weltall
 
 	/**
 	 * The triangles and runs that draw Frame into Target, Out's contents replaced: textured primitives take their
-	 * texels from Layers, or with none from VRAM through their pages and CLUTs; a primitive whose texture is not among
-	 * the layers is left out.
+	 * texels from VRAM through their pages and CLUTs.
 	 */
-	WELTALLCORE_API void BuildDrawListBatch(const FDrawListFrame& Frame, const FDrawListTarget& Target, const IDrawListLayers* Layers, FDrawListBatch& Out);
+	WELTALLCORE_API void BuildDrawListBatch(const FDrawListFrame& Frame, const FDrawListTarget& Target, FDrawListBatch& Out);
 
 	/** The target's rows a frame of Target may draw in: as on a television, nothing shows above or below the screen's. */
 	WELTALLCORE_API FDisplayRect DrawListRows(const FDrawListTarget& Target);

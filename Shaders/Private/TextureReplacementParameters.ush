@@ -1,0 +1,13 @@
+// What TextureReplacements.ush reads, as the engine binds it (FTextureReplacementParameters).
+
+#pragma once
+
+Texture2D<uint4> ReplacementViews;
+Texture2D<uint> ReplacementRegionMaps;
+Texture2D<uint4> ReplacementRegions;
+Texture2D<uint> ReplacementPalettes;
+Texture2D<float4> ReplacementAtlas;
+Texture2D<float4> ReplacementBlocks;
+uint ReplacementBlocksAcross;
+uint ReplacementMask;
+uint ReplacementCount;

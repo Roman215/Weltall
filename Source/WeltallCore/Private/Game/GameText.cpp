@@ -73,27 +73,32 @@ namespace Weltall
 			{"chapters.txt", "the chapters' titles"},
 		}};
 
-		FGameTextTable TableOf(std::string Table, std::string Label, const FMessageTable& Messages, bool bWindowSizes = false)
+		const FMesEncoding& EncodingOf(const FGameFileIndex& Index)
+		{
+			return Index.IsJapanese() ? FMesEncoding::Japanese() : FMesEncoding::Usa();
+		}
+
+		FGameTextTable TableOf(std::string Table, std::string Label, const FMessageTable& Messages, const FMesEncoding& Encoding, bool bWindowSizes = false)
 		{
 			FGameTextTable Text{std::move(Table), std::move(Label), {}, 0, bWindowSizes};
 			for (int32 Index = 0; Index < Messages.Count(); ++Index)
 			{
 				const std::span<const uint8> String = Messages.String(Index);
-				const std::span<const uint8> Codes = String.first(MesMessageSize(String));
+				const std::span<const uint8> Codes = String.first(MesMessageSize(String, Encoding));
 				Text.Messages.push_back({std::vector<uint8>(Codes.begin(), Codes.end()), Messages.WidthUnits(Index), Messages.Lines(Index)});
 			}
 			return Text;
 		}
 
 		std::optional<FError> AddTable(std::vector<FGameTextTable>& Tables, std::string Table, std::string Label, std::span<const uint8> Bytes,
-			bool bWindowSizes = false)
+			const FMesEncoding& Encoding, bool bWindowSizes = false)
 		{
 			const TResult<FMessageTable> Messages = FMessageTable::Parse(Bytes);
 			if (!Messages)
 			{
 				return MakeError(Table + ": " + Messages.Error().Message);
 			}
-			Tables.push_back(TableOf(std::move(Table), std::move(Label), *Messages, bWindowSizes));
+			Tables.push_back(TableOf(std::move(Table), std::move(Label), *Messages, Encoding, bWindowSizes));
 			return std::nullopt;
 		}
 
@@ -106,7 +111,7 @@ namespace Weltall
 				return Tables;
 			}
 			if (std::optional<FError> Error = AddTable(Tables, MessageTables::Field(Map), "field map " + std::to_string(Map),
-					Archive->Section(EFieldSection::Messages), true))
+					Archive->Section(EFieldSection::Messages), EncodingOf(Index), true))
 			{
 				return *Error;
 			}
@@ -129,7 +134,7 @@ namespace Weltall
 					continue;
 				}
 				const std::string_view Label = static_cast<std::size_t>(Table) < NameTableLabels.size() ? NameTableLabels[static_cast<std::size_t>(Table)] : "";
-				Tables.push_back(TableOf(MessageTables::Names(Table), std::string(Label), *Messages));
+				Tables.push_back(TableOf(MessageTables::Names(Table), std::string(Label), *Messages, EncodingOf(Index)));
 			}
 			return Tables;
 		}
@@ -144,13 +149,13 @@ namespace Weltall
 			std::vector<FGameTextTable> Tables;
 			if (!bHelp)
 			{
-				Tables.push_back(TableOf(std::string(MessageTables::Menu), "the Menu's prompts and labels", Menu->Text()));
+				Tables.push_back(TableOf(std::string(MessageTables::Menu), "the Menu's prompts and labels", Menu->Text(), EncodingOf(Index)));
 				return Tables;
 			}
 			for (std::size_t Kind = 0; Kind < MenuHelpLabels.size(); ++Kind)
 			{
 				const auto Which = static_cast<FMenuResources::EText>(Kind);
-				Tables.push_back(TableOf(MessageTables::MenuHelp(FMenuResources::SectionOfText(Which)), std::string(MenuHelpLabels[Kind]), Menu->Text(Which)));
+				Tables.push_back(TableOf(MessageTables::MenuHelp(FMenuResources::SectionOfText(Which)), std::string(MenuHelpLabels[Kind]), Menu->Text(Which), EncodingOf(Index)));
 			}
 			return Tables;
 		}
@@ -173,7 +178,7 @@ namespace Weltall
 			for (std::size_t Source = bHelp ? 1 : 0; Source < (bHelp ? Sources.size() : 1); ++Source)
 			{
 				const auto& [Table, Label, Bytes] = Sources[Source];
-				if (std::optional<FError> Error = AddTable(Tables, std::string(Table), std::string(Label), Bytes))
+				if (std::optional<FError> Error = AddTable(Tables, std::string(Table), std::string(Label), Bytes, EncodingOf(Index)))
 				{
 					return *Error;
 				}
@@ -197,7 +202,7 @@ namespace Weltall
 				{
 					continue;
 				}
-				if (std::optional<FError> Error = AddTable(Tables, MessageTables::Enemies(Scene), "battle scene " + std::to_string(Scene), File.subspan(At)))
+				if (std::optional<FError> Error = AddTable(Tables, MessageTables::Enemies(Scene), "battle scene " + std::to_string(Scene), File.subspan(At), EncodingOf(Index)))
 				{
 					return *Error;
 				}
@@ -215,7 +220,7 @@ namespace Weltall
 			std::vector<FGameTextTable> Tables;
 			for (int32 Event = 0; Event < Archive->Count(); ++Event)
 			{
-				if (std::optional<FError> Error = AddTable(Tables, MessageTables::BattleEvent(Event), "battle event " + std::to_string(Event), Archive->Messages(Event)))
+				if (std::optional<FError> Error = AddTable(Tables, MessageTables::BattleEvent(Event), "battle event " + std::to_string(Event), Archive->Messages(Event), EncodingOf(Index)))
 				{
 					return *Error;
 				}
@@ -233,7 +238,7 @@ namespace Weltall
 				{
 					return Messages.Error();
 				}
-				if (std::optional<FError> Error = AddTable(Tables, MessageTables::WorldMap(Group), "the world map in its era " + std::to_string(Group), *Messages))
+				if (std::optional<FError> Error = AddTable(Tables, MessageTables::WorldMap(Group), "the world map in its era " + std::to_string(Group), *Messages, EncodingOf(Index)))
 				{
 					return *Error;
 				}
@@ -248,7 +253,7 @@ namespace Weltall
 			{
 				return Messages.Error();
 			}
-			return std::vector<FGameTextTable>{TableOf(std::string(MessageTables::Battling), "the Battling arena's menus, tutorial and taunts", Messages->Table())};
+			return std::vector<FGameTextTable>{TableOf(std::string(MessageTables::Battling), "the Battling arena's menus, tutorial and taunts", Messages->Table(), EncodingOf(Index))};
 		}
 
 		TResult<std::vector<FGameTextTable>> ReadChapters(const FCdImage& Image, const FGameFileIndex& Index)
@@ -261,7 +266,7 @@ namespace Weltall
 			FGameTextTable Table{std::string(MessageTables::Chapters), "the chapters' titles, by their numbers", {}, 1, false};
 			for (const FChapter& Chapter : Titles->Chapters())
 			{
-				Table.Messages.push_back({MesCodesOfText(Chapter.Title).value_or(std::vector<uint8>{0}), 0, 0});
+				Table.Messages.push_back({MesCodesOfText(Chapter.Title, FMesCharacters::Of(EncodingOf(Index))).value_or(std::vector<uint8>{0}), 0, 0});
 			}
 			return std::vector<FGameTextTable>{std::move(Table)};
 		}
@@ -311,7 +316,7 @@ namespace Weltall
 		return MakeError("no such kind of text");
 	}
 
-	std::string WriteGameText(FGameTextFile File, std::span<const FGameTextTable> Tables)
+	std::string WriteGameText(FGameTextFile File, std::span<const FGameTextTable> Tables, const FMesCharacters& Characters)
 	{
 		std::string Text = "; The game's text as the disc has it: " + std::string(Kinds[static_cast<std::size_t>(File.Kind)].Label) + ".\n"
 			"; Copy a message into a .txt of your own below Assets/text (not in this folder) and change its text there:\n"
@@ -332,7 +337,7 @@ namespace Weltall
 				const FGameTextMessage& Shown = Table.Messages[Message];
 				const std::string Size = Table.bWindowSizes ? std::to_string(Shown.WidthUnits) + " x " + std::to_string(Shown.Lines) : std::string();
 				AppendMessageBlock(Text, MessageTables::MessageId(Table.Table, Table.First + static_cast<int32>(Message)),
-					MesTextOfCodes(Shown.Codes, FMesCharacters::Font()), Size);
+					MesTextOfCodes(Shown.Codes, Characters), Size);
 			}
 		}
 		return Text;

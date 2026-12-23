@@ -2,20 +2,14 @@
 // flat or Gouraud colors, textures modulated by the color (128 leaves a texel unchanged), texel 0
 // transparent, and a semi-transparent primitive's pixels blended in one of the GPU's four modes.
 // A textured semi-transparent primitive is drawn twice: its plain texels opaque, then the texels
-// with bit 15 set blended, which is how the GPU treats them. Textures are either decoded layers of
-// a texture array or, with RAW_VRAM, fetched from VRAM through their pages and CLUTs.
+// with bit 15 set blended, which is how the GPU treats them. Texels are fetched from VRAM through
+// their primitive's page and CLUT.
 
 #include "/Engine/Public/Platform.ush"
 #include "/Weltall/Private/PsxVram.ush"
 #include "/Weltall/Private/ScreenDrawListRules.ush"
+#include "/Weltall/Private/TextureReplacementParameters.ush"
 #include "/Weltall/Private/TextureReplacements.ush"
-
-// Must match SemiTransparentTexelAlpha in the core (128 / 255).
-#define SEMI_TRANSPARENT_ALPHA (128.0 / 255.0)
-
-#ifndef RAW_VRAM
-#define RAW_VRAM 0
-#endif
 
 struct FScreenVertex
 {
@@ -27,21 +21,24 @@ struct FScreenVertex
 	float4 Color;
 	// The pixels drawn, in game-screen pixels: left, top, right, bottom (exclusive).
 	float4 Clip;
-	// The texture's layer, or with RAW_VRAM 0; DRAW_LIST_NO_TEXTURE for none.
+	// 0, or DRAW_LIST_NO_TEXTURE without one.
 	uint Texture;
 	uint Flags;
-	// With RAW_VRAM, the texture's page and CLUT, packed.
+	// The texture's page and CLUT, packed.
 	uint VramTexture;
 	// The primitive's first and last texels, u and v a byte each.
 	uint TexelBounds;
 };
 
 StructuredBuffer<FScreenVertex> Vertices;
-#if RAW_VRAM
 Texture2D<uint> Vram;
-#else
-Texture2DArray<float4> Textures;
-#endif
+// Per unit of the console's rows, its even line's mark in the low half and its odd line's in the high.
+Texture2D<uint> GlyphMarks;
+// How much of a texel the letter covers, and the letter with its outline.
+Texture2D<float2> GlyphSheet;
+SamplerState GlyphSampler;
+// The sheet's texels across one of the game's pixels; 0 where no text has a finer font.
+uint GlyphScale;
 // Where the game screen lies in the render target, in its pixels: x, y, width, height.
 float4 ScreenRect;
 // The game screen's size in its own pixels.
@@ -49,9 +46,12 @@ float2 ScreenSize;
 float2 TargetSize;
 uint FirstVertex;
 uint DrawPass;
-// A blend mode's share of the new pixel (0.25 for B + F / 4) and the alpha that averaging uses.
 float ColorScale;
 float OutputAlpha;
+uint AddsColor;
+
+#include "FineGlyphs.ush"
+#include "ScreenDrawListPixel.ush"
 
 void MainVS(
 	uint VertexId : SV_VertexID,
@@ -78,35 +78,5 @@ float4 MainPS(
 	nointerpolation float4 Clip : TEXCOORD1,
 	nointerpolation uint4 Texture : TEXCOORD2) : SV_Target0
 {
-	const float2 Screen = (SvPosition.xy - ScreenRect.xy) * ScreenSize / ScreenRect.zw;
-	if (DrawListClipped(Screen, Clip))
-	{
-		discard;
-	}
-
-	float3 Rgb = Color.rgb / 255.0;
-	if (Texture.x != DRAW_LIST_NO_TEXTURE)
-	{
-		const int2 Texel = DrawListTexel(TexCoord, Texture.w);
-#if RAW_VRAM
-		FPsxTexel Fetched;
-		const uint PassKinds = DrawPass == PASS_PLAIN_TEXELS ? 1u << TEXEL_PLAIN
-			: DrawPass == PASS_SEMI_TRANSPARENT_TEXELS ? 1u << TEXEL_SEMI_TRANSPARENT : (1u << TEXEL_PLAIN) | (1u << TEXEL_SEMI_TRANSPARENT);
-		if (!SampleReplacement(Vram, Texture.z, Texel, frac(DrawListBoundedCoord(TexCoord, Texture.w)), true, PassKinds, Fetched)) Fetched = PsxFetchTexel(Vram, Texture.z, Texel);
-		const float3 SampleRgb = Fetched.Rgb;
-		const bool bTransparent = Fetched.Kind == TEXEL_TRANSPARENT;
-		const bool bSemiTransparentTexel = Fetched.Kind == TEXEL_SEMI_TRANSPARENT;
-#else
-		const float4 Sample = Textures.Load(int4(Texel, Texture.x, 0));
-		const float3 SampleRgb = Sample.rgb;
-		const bool bTransparent = Sample.a < 0.5 * SEMI_TRANSPARENT_ALPHA;
-		const bool bSemiTransparentTexel = !bTransparent && Sample.a < 0.5 * (1.0 + SEMI_TRANSPARENT_ALPHA);
-#endif
-		if (!DrawListKeepsTexel(DrawPass, bTransparent, bSemiTransparentTexel))
-		{
-			discard;
-		}
-		Rgb = DrawListTexelColor(SampleRgb, Color.rgb, Texture.y);
-	}
-	return float4(Rgb * ColorScale, OutputAlpha);
+	return ShadeDrawListPixel((SvPosition.xy - ScreenRect.xy) * ScreenSize / ScreenRect.zw, TexCoord, Color, Clip, Texture);
 }

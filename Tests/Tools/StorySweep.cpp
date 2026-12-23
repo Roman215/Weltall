@@ -4,7 +4,7 @@
 // changes, the movies, the world map's cutscenes, the battles (fought with a random pad).
 //
 //   WeltallStorySweep [FIRST [LAST]] [-cards=FOLDER] [-before] [-triggers | -walked] [-choice=N] [-at=STORY] [-set=CHANGES]
-//       [-frames=N] [-battle=N] [-shard=I/N] [-expanded] [-list] [-trace=N] [-watch=A] [-reversed] [-holds=N] [-strong] [-clear]
+//       [-frames=N] [-battle=N] [-shard=I/N] [-expanded] [-japanese] [-list] [-trace=N] [-watch=A] [-reversed] [-holds=N] [-strong] [-clear]
 //       [-keepelly] [-id]
 //   WeltallStorySweep -explore=N [FIRST [LAST]] [-cards=FOLDER] [-choice=N] [-frames=N] [-battle=N] [-shard=I/N] [-expanded] [-trace=N]
 //       [-watch=A] [-reversed] [-holds=N] [-strong]
@@ -52,7 +52,7 @@
 // lets a stretch of scenes go on for N frames (36000, twenty minutes; 360000 when exploring: a long one follows the
 // story as far as it plays by itself); -battle=N fights a battle for at most N frames (12000; 24000 when exploring)
 // before the stretch ends with it ("battle runs"); -shard=I/N plays every Nth map from the Ith; -expanded tells the second
-// disc's story with the port's own documents; -list prints the maps and their values without playing; -trace=N writes what the scripts wait at every N
+// disc's story with the port's own documents; -japanese plays the Japanese release's discs; -list prints the maps and their values without playing; -trace=N writes what the scripts wait at every N
 // frames to the error stream (first whether the drawing takes the tick for a cutscene and the member each party slot
 // is drawn as, -1 its own), with -watch=A also where actor A stands and how it moves (-watch=leader: whoever the pad
 // walks). -strong makes every character and gear far stronger than the story asks as each map is entered, so that the
@@ -217,6 +217,7 @@ int main(int ArgumentCount, char** Arguments)
 	FStorySweepOptions Options;
 	bool bTriggers = false;
 	bool bList = false;
+	EDiscEdition Edition = EDiscEdition::Usa;
 	int32 ExploredPlaces = 0;
 	bool bStretchGiven = false;
 	bool bBattleGiven = false;
@@ -295,6 +296,10 @@ int main(int ArgumentCount, char** Arguments)
 		{
 			Options.bExpanded = true;
 		}
+		else if (Text == "-japanese")
+		{
+			Edition = EDiscEdition::Japanese;
+		}
 		else if (Text == "-list")
 		{
 			bList = true;
@@ -338,14 +343,14 @@ int main(int ArgumentCount, char** Arguments)
 		else
 		{
 			return Fail("usage: WeltallStorySweep [FIRST [LAST]] [-cards=FOLDER] [-before] [-triggers] [-choice=N] [-at=STORY] [-set=CHANGES] [-frames=N] "
-						"[-shard=I/N] [-expanded] [-list] [-trace=N] [-strong] [-clear] [-keepelly] [-id], or WeltallStorySweep -explore=N [-cards=FOLDER] ...");
+						"[-shard=I/N] [-expanded] [-japanese] [-list] [-trace=N] [-strong] [-clear] [-keepelly] [-id], or WeltallStorySweep -explore=N [-cards=FOLDER] ...");
 		}
 	}
 	const int32 First = Range[0] < 0 ? 0 : Range[0];
 	const int32 Last = Range[1] < 0 ? (Range[0] < 0 ? 729 : First) : Range[1];
 
 	const FGameLibrary Library = FGameLibrary::Scan(std::filesystem::path(WELTALL_GAMES_DIR));
-	auto Opened = FPlayedGame::Open(Library);
+	auto Opened = FPlayedGame::Open(Library, Edition);
 	if (!Opened)
 	{
 		return Fail(Opened.Error().Message);

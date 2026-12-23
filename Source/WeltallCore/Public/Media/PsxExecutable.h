@@ -18,6 +18,15 @@ namespace Weltall
 
 		WELTALLCORE_API static TResult<FPsxExecutable> Parse(std::vector<uint8> File);
 
+		/**
+		 * The Japanese release's kernel with its tables where the USA release's has them (KernelLaidOutAsUsa), as
+		 * ReadBootExecutable gives it: the file index and the tables are read alike from either.
+		 */
+		WELTALLCORE_API static FPsxExecutable OfJapaneseRelease(const FPsxExecutable& Executable);
+
+		/** Whether it is OfJapaneseRelease's. */
+		bool IsJapanese() const { return bJapanese; }
+
 		uint32 InitialPc() const { return Pc; }
 		uint32 InitialGp() const { return Gp; }
 		uint32 LoadAddress() const { return Load; }
@@ -37,6 +46,7 @@ namespace Weltall
 		uint32 Gp;
 		uint32 Load;
 		uint32 BodySize;
+		bool bJapanese = false;
 	};
 
 	/** The boot executable's path from SYSTEM.CNF ("BOOT = cdrom:\SLUS_006.64;1" gives "SLUS_006.64"). */
@@ -47,5 +57,6 @@ namespace Weltall
 	/** The path of the disc's boot executable, as SYSTEM.CNF names it. */
 	WELTALLCORE_API TResult<std::string> FindBootExecutable(const FIso9660& Disc);
 
+	/** The disc's program; the Japanese release's as OfJapaneseRelease. */
 	WELTALLCORE_API TResult<FPsxExecutable> ReadBootExecutable(const FIso9660& Disc);
 }

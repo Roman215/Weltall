@@ -1,4 +1,5 @@
 #include "Game/TitleMarkDrawing.h"
+#include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameText.h"
 #include "Text/MesFont.h"
@@ -51,9 +52,10 @@ TEST_CASE("The title's mark ends under the logo's last letter, below the logo", 
 	const FMesResident Resident = Testing::LoadMesResident(*Disc);
 	FTitleMarkDrawing Drawing;
 	FDrawList List;
-	Drawing.Build("0.8.1", 0, Resident.Font, List);
+	const std::string Mark = FTitleMarkDrawing::Text("0.8.1");
+	Drawing.Build(Mark, 0, 0, Resident.Font, List);
 	CHECK(List.Primitives.empty());
-	Drawing.Build("0.8.1", 255, Resident.Font, List);
+	Drawing.Build(Mark, 0, 255, Resident.Font, List);
 	REQUIRE(List.Primitives.size() == 2);
 	const FDrawPrimitive& Letters = List.Primitives[1];
 	REQUIRE(Letters.Texture);
@@ -63,13 +65,17 @@ TEST_CASE("The title's mark ends under the logo's last letter, below the logo", 
 	CHECK(Letters.Corners[0].Y == Catch::Approx(134.0f));
 	// The line's advance ends a few columns past the logo's right edge (column 310); its last letter's ink on it.
 	int32 Advance = 0;
-	for (const char Character : FTitleMarkDrawing::Text("0.8.1"))
+	for (const char Character : Mark)
 	{
 		Advance += Resident.Font.WidthUnits(*MesCodeOfCharacter(Character)) * 4;
 	}
 	const float Left = Letters.Corners[0].X;
 	CHECK(Left + static_cast<float>(Advance) == Catch::Approx(314.0f));
 	// A longer version moves the mark so that it still ends there.
-	Drawing.Build("0.10.12", 255, Resident.Font, List);
+	Drawing.Build(FTitleMarkDrawing::Text("0.10.12"), 0, 255, Resident.Font, List);
 	CHECK(List.Primitives[1].Corners[0].X < Left);
+	// The line under it, that a newer version is out, clears its letters and ends there too.
+	Drawing.Build(OptionsText::Updates::OnTitle, 1, 255, Resident.Font, List);
+	CHECK(List.Primitives[1].Corners[0].Y >= 134.0f + FMesFont::CellHeight - 1);
+	CHECK(List.Primitives[1].Corners[0].X > 160.0f);
 }

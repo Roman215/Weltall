@@ -1,5 +1,6 @@
 #include "Game/BattleSpeedMark.h"
 #include "Game/GameSession.h"
+#include "Game/GameStaging.h"
 #include "Input/KernelVibration.h"
 #include "Game/GameState.h"
 #include "Misc/AutomationTest.h"
@@ -38,9 +39,9 @@ namespace
 		/** Seconds of display frames with Held down; returns how far the play time went through them. */
 		uint32 Run(double Seconds, Weltall::FPadState Held = {})
 		{
-			const uint32 Before = Screen->GameState()->PlayTime();
+			const uint32 Before = Screen->Run().Session()->Game().PlayTime();
 			FGameLoopTestGame::Run(Seconds, Held);
-			return Screen->GameState()->PlayTime() - Before;
+			return Screen->Run().Session()->Game().PlayTime() - Before;
 		}
 
 		/**
@@ -130,7 +131,7 @@ bool FGameLoopBattleSpeedTest::RunTest(const FString&)
 		return false;
 	}
 	TArray<Weltall::EBattleSpeed> Kept;
-	Game.Screen->SetBattleSpeedStepped([&Kept](Weltall::EBattleSpeed Speed) { Kept.Add(Speed); });
+	Game.Screen->Run().SetBattleSpeedStepped([&Kept](Weltall::EBattleSpeed Speed) { Kept.Add(Speed); });
 	// 240 vertical blanks at a 60 Hz display and the console's 59.8 a second: 241 frames at the game's pace.
 	const auto IsAbout = [](int32 Frames, int32 Times) { return Frames >= 238 / Times && Frames <= 244 / Times; };
 	// Two seconds of the play time, whatever the pace.
@@ -145,7 +146,7 @@ bool FGameLoopBattleSpeedTest::RunTest(const FString&)
 
 	// In the battle each press of R1 is a step: twice the vertical blanks, then four times, the mark saying which,
 	// while the play time goes on counting the player's seconds.
-	TestTrue(TEXT("The field starts the battle"), Game.Screen->RequestBattle(BattleSpeedTestFormation, 0));
+	TestTrue(TEXT("The field starts the battle"), Weltall::RequestBattle(Game.Screen->Run().Loop(), BattleSpeedTestFormation, 0));
 	// The field takes about a second to hand over to the Battle program, whose transition is then under way.
 	Game.Run(2.0);
 	TestTrue(TEXT("The pace of the battle"), IsAbout(Game.FramesOf240Vblanks(), 1));
@@ -170,7 +171,7 @@ bool FGameLoopBattleSpeedTest::RunTest(const FString&)
 	Game.Press(BattleSpeedTestL1);
 	TestTrue(TEXT("Back at the game's pace"), IsAbout(Game.FramesOf240Vblanks(), 1));
 	TestFalse(TEXT("The mark back at the game's pace"), ShowsArrows(Game.MarkPixels()));
-	TestTrue(TEXT("The settings' speed"), Game.Screen->Settings().BattleSpeed == Weltall::EBattleSpeed::Normal);
+	TestTrue(TEXT("The settings' speed"), Game.Screen->Run().Settings().BattleSpeed == Weltall::EBattleSpeed::Normal);
 	return true;
 }
 
@@ -193,9 +194,9 @@ bool FGameLoopExplorationSpeedTest::RunTest(const FString&)
 	}
 	Game.Run(3.0);
 	TestFalse(TEXT("The camera buttons keep their ordinary use by default"), Game.Screen->UsesShouldersForSpeed());
-	Weltall::FPlayerSettings Settings = Game.Screen->Settings();
+	Weltall::FPlayerSettings Settings = Game.Screen->Run().Settings();
 	Settings.Balance.bExplorationFastForward = true;
-	Game.Screen->ApplySettings(Settings);
+	Game.Screen->Run().ApplySettings(Settings);
 	TestTrue(TEXT("The toggle assigns the camera buttons to speed"), Game.Screen->UsesShouldersForSpeed());
 	TestFalse(TEXT("Enabling the toggle starts at normal speed"), ShowsArrows(Game.MarkPixels()));
 
@@ -208,7 +209,7 @@ bool FGameLoopExplorationSpeedTest::RunTest(const FString&)
 	TestTrue(TEXT("The second press quadruples the field rate"), FourTimes >= 59 && FourTimes <= 62);
 	const uint32 PlayTime = Game.Run(2.0);
 	TestTrue(TEXT("The play time still counts real seconds"), PlayTime >= 118 && PlayTime <= 121);
-	TestTrue(TEXT("The battle setting is independent"), Game.Screen->Settings().BattleSpeed == Weltall::EBattleSpeed::Normal);
+	TestTrue(TEXT("The battle setting is independent"), Game.Screen->Run().Settings().BattleSpeed == Weltall::EBattleSpeed::Normal);
 
 	Game.Press(BattleSpeedTestL1);
 	TestTrue(TEXT("One step back still shows fast-forward"), ShowsArrows(Game.MarkPixels()));
@@ -216,10 +217,10 @@ bool FGameLoopExplorationSpeedTest::RunTest(const FString&)
 	TestFalse(TEXT("The mark is gone at normal speed"), ShowsArrows(Game.MarkPixels()));
 	Game.Press(BattleSpeedTestR1);
 	Settings.Balance.bExplorationFastForward = false;
-	Game.Screen->ApplySettings(Settings);
+	Game.Screen->Run().ApplySettings(Settings);
 	TestFalse(TEXT("Turning off the toggle restores the camera buttons"), Game.Screen->UsesShouldersForSpeed());
 	Settings.Balance.bExplorationFastForward = true;
-	Game.Screen->ApplySettings(Settings);
+	Game.Screen->Run().ApplySettings(Settings);
 	TestFalse(TEXT("Re-enabling starts at normal speed"), ShowsArrows(Game.MarkPixels()));
 	return true;
 }

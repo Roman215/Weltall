@@ -162,6 +162,8 @@ namespace Weltall
 		/** A load changed with its shots kept (FMenuOptions::bAmmunitionKept), the inventory with it. */
 		void KeepAmmunition(int32 Slot, bool bGear, std::size_t At, uint8 New, uint8 Old);
 		int32 BuildEquipList(int32 Slot, int32 Top, int32 Which, int32 Page, bool bGear);
+		/** The inventory list a slot's candidates come from. */
+		static int32 EquipInventory(int32 Which, int32 Page, bool bGear);
 		void DrawEquipSlots(int32 Page);
 		void DrawEquippedAmmunition(int32 Slot, int32 Page, bool bGear, bool bSaved);
 		void DrawEquipDescription(int32 Which, int32 Row, int32 Top, int32 Page, bool bGear, bool bWorn, int32 Slot);
@@ -365,13 +367,23 @@ namespace Weltall
 			/** Menu pressed, to choose among more than the question's answers. */
 			Menu,
 		};
+		/** One of the port's questions as the window shows it. */
+		struct FOffer
+		{
+			std::string Question;
+			std::string Left;
+			std::string Right;
+			OptionsText::FHelpLines LeftHelp;
+			OptionsText::FHelpLines RightHelp;
+		};
+		static FOffer OfferOf(const OptionsText::FOffer& Words);
 		/**
 		 * One of the port's questions in the Menu's window, the pointer starting on the right answer, Cancel answering where
 		 * bCancels, Menu where bMenu.
 		 */
-		TMenuTask<EOfferAnswer> AskOffer(const OptionsText::FOffer& Offer, bool bCancels = false, bool bMenu = false);
+		TMenuTask<EOfferAnswer> AskOffer(const FOffer& Offer, bool bCancels = false, bool bMenu = false);
 		/** The question's lines, with what the answer under the pointer means under the answers. */
-		void DrawOffer(const OptionsText::FOffer& Offer, bool bRight);
+		void DrawOffer(const FOffer& Offer, bool bRight);
 
 		// The New Game+ (MenuMainNewGamePlus.cpp).
 		enum class ENewGame : uint8
@@ -384,16 +396,23 @@ namespace Weltall
 		 * The title's New Game where a clear save is in the stores: "Start a New Game+?"; Yes picks a clear save on the load
 		 * screen, then the page of what carries over. New: the original's new game to make; Plus: the New Game+ made; Back:
 		 * cancelled to the title, its game as it was. Cancel steps back: the page to the saves, the saves to the question.
+		 * With none, only where the player asks for it (FPlayerSettings::bNewGamePlusAnyTime): Yes opens the page at once,
+		 * its rows those that need no save.
 		 */
 		TMenuTask<ENewGame> ChooseNewGame();
 		/** Whether a save of the clear file's game is in any of the stores. */
 		bool HasClearSave() const;
 		/** The title's load screen, opened as Continue's, taking only a save of the clear file's game: true once one is loaded. */
 		TMenuTask<bool> PickClearSave();
-		/** The page of what carries over from the loaded clear save, until Start (true: the game is the New Game+) or Cancel (false). */
-		TMenuTask<bool> NewGamePlusScreen();
+		/** The page of what carries over from the loaded clear save, or without one, until Start (true: the game is the New Game+) or Cancel (false). */
+		TMenuTask<bool> NewGamePlusScreen(bool bFromClearSave);
 		/** The new game's state from the disc, with the kernel's values that go on (the play time, what the last program left). */
 		TResult<FGameState> LoadNewGame() const;
+		/**
+		 * The new game made the one played, as the title's New Game makes it, or with Carry a New Game+ taking that from the
+		 * game loaded; what went wrong, or nothing. No step holds a game's state itself: their memory has no room for several.
+		 */
+		std::optional<std::string> StartNewGame(const FNewGamePlusCarry* Carry);
 
 		// The File screen (MenuMainFile.cpp): its sub-arc and its four commands, on two of the player's save
 		// stores at a time standing for the original's two memory cards.

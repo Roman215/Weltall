@@ -224,6 +224,40 @@ TEST_CASE("The message window inserts names, numbers, items and buttons as the k
 		== "ed8c04e7f02a37c0e520dd82d414e687a8cf0f1d");
 }
 
+TEST_CASE("A message's window is measured as it is typed: its widest line and tallest page, the names put in counted", "[Text][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const FMesResident Resident = Testing::LoadMesResident(*Disc);
+	const FTestState State;
+	const FMesContext Context{&Resident.Font, &Resident.NameTables, &State, {1, 0, 3, 2, 4, 5, 6, 7}, {}, EMesTextSpeed::Original};
+	const auto Measured = [&Context](std::initializer_list<std::vector<uint8>> Parts, int32 MostUnits = 60)
+	{
+		std::vector<uint8> String = Join(Parts);
+		String.push_back(0);
+		const FMesExtent Extent = MeasureMessage(Context, String, MostUnits);
+		return std::pair{Extent.WidthUnits, Extent.Lines};
+	};
+	CHECK(Measured({Encode("Fei")}) == std::pair{6, 1});
+	CHECK(Measured({Encode("One\nThree\nTwo"), Code({0x02, 0x01}), Encode("Seven,\neight")}) == std::pair{12, 3});
+	// Elly's name by her number and by her place in the party; a pause and a slower stretch change nothing.
+	CHECK(Measured({Code({0x0F, 0x05, 0x01}), Encode(", wait")}) == Measured({Encode("Elly, wait")}));
+	CHECK(Measured({Code({0x0F, 0x05, 0x80}), Encode(", "), Code({0x0F, 0x00, 0x3C}), Encode("wait")}) == Measured({Encode("Elly, wait")}));
+	CHECK(Measured({Encode("Elly"), Code({0x0F, 0x0E, 0x04}), Encode(", wait")}) == Measured({Encode("Elly, wait")}));
+	// A line past the most units goes on in the next, as the window types it.
+	CHECK(Measured({Encode("Twelve units")}, 13) == std::pair{12, 2});
+	// Room for the arrow after a page's last line, which only a longer line before it leaves, and never past the most units.
+	const auto WithArrow = [&](std::string_view Letters, int32 MostUnits) {
+		std::vector<uint8> String = Encode(Letters);
+		String.push_back(0);
+		return MeasureMessage(Context, String, MostUnits, 2).WidthUnits;
+	};
+	CHECK(WithArrow("Fei", 50) == 8);
+	CHECK(WithArrow("Seven,\nFei", 50) == 12);
+	CHECK(WithArrow("Seven,", 13) == 13);
+	// A message that closes by itself is measured to its end.
+	CHECK(Measured({Encode("Go!"), Code({0x0F, 0x02, 0x1E})}) == std::pair{6, 1});
+}
+
 TEST_CASE("The player's text speed types two or four times the glyphs a tick, or the page at once", "[Text][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);

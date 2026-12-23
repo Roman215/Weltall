@@ -9,6 +9,7 @@
 #include "Graphics/SpriteDrawing.h"
 #include "Media/GameFileIndex.h"
 #include "Text/MesRender.h"
+#include "WorldMap/WorldMapGroundPictures.h"
 #include "WorldMap/WorldMapRuntime.h"
 #include "WorldMap/WorldMapStateLayout.h"
 #include "WorldMap/WorldMapTables.h"
@@ -38,11 +39,9 @@ namespace Weltall
 		constexpr int32 ObjectPaletteRow = 0x1F0;
 		constexpr int32 ObjectFogLevels = 16;
 		constexpr int32 ObjectFogRowsLoaded = 15;
-		/** The terrain's two palettes (y 1E0h, 1E1h) make 32 levels each, loaded from y 1B0h, the first palette's first. */
+		/** The terrain's two palettes, faded into their levels from WorldMapFogRow on. */
 		constexpr int32 TerrainPaletteRow = 0x1E0;
 		constexpr int32 TerrainPalettes = 2;
-		constexpr int32 TerrainFogLevels = 32;
-		constexpr int32 TerrainFogRow = 0x1B0;
 		/** Every playable scene starts with exit code 2, for which the display's start sets the fog from this depth. */
 		constexpr int32 FogNear = 0xB00;
 		/** The waves' phase down a quadrant's rows: the streamer's start sets it and nothing changes it. */
@@ -174,8 +173,8 @@ namespace Weltall
 		{
 			return Error;
 		}
-		if (auto Error = LoadTextures(WorldMapFiles::TerrainTextures(Header), TerrainPaletteRow, TerrainPalettes, TerrainFogLevels, TerrainFogRow,
-				TerrainPalettes * TerrainFogLevels, Tables.FogColor))
+		if (auto Error = LoadTextures(WorldMapFiles::TerrainTextures(Header), TerrainPaletteRow, TerrainPalettes, WorldMapFogLevels, WorldMapFogRow,
+				TerrainPalettes * WorldMapFogLevels, Tables.FogColor))
 		{
 			return Error;
 		}
@@ -200,7 +199,9 @@ namespace Weltall
 			MapVram.Upload(Scratch);
 		}
 		PlaceNameText.Units.clear();
+		PlaceNameText.Glyphs.Marks.clear();
 		NoticeText.Units.clear();
+		NoticeText.Glyphs.Marks.clear();
 		Animations.clear();
 		AnimationUploads.clear();
 		if (auto Error = StartAnimations(Runtime.Scene().AnimatedTexturesA, Tables.PaletteAnimations, true))
@@ -268,6 +269,11 @@ namespace Weltall
 			DrawScreen(Context, Frame.Screen);
 		}
 		return std::nullopt;
+	}
+
+	uint64 FWorldMapPresenter::GroundName() const
+	{
+		return Scene != nullptr ? WorldMapGroundName(*Scene, Tables, MapVram) : 0;
 	}
 
 	void FWorldMapPresenter::FlushSpriteUploads(FWorldMapRuntime& Runtime)
@@ -421,13 +427,15 @@ namespace Weltall
 			// A line's whole strip is uploaded.
 			const int32 Pitch = Window.WidthUnits() + ImageMargin;
 			Text.Units.resize(static_cast<std::size_t>(Pitch) * TextRows);
-			DrawMesTypedLines(Context.Text->Font, Window, Text.Units, Pitch, [this, &Text, Pitch](int32 Strip)
+			DrawMesTypedLines(Context.Text->Font, Window, MesImageOf(Context.Text->Font, Text.Units, Pitch, Text.Glyphs), [this, &Text, Pitch](int32 Strip)
 			{
 				Scratch.Rect = {TextVramX, static_cast<int16>(Text.VramY + Strip / 2 * TextRows), static_cast<int16>(Pitch), TextRows};
 				Scratch.Units = Text.Units;
+				Scratch.Glyphs = Text.Glyphs;
 				const FVram::FKindScope TypedKind(MapVram, EVramUploadKind::Text);
 				MapVram.Upload(Scratch);
 			});
+			Scratch.Glyphs = {};
 		}
 	}
 
@@ -788,6 +796,7 @@ namespace Weltall
 		Drawn->ShownOffsets = Basis ? WorldMapPlayerView(*Basis, PlayerOffsets).Shown : FWorldMapCameraOffsets{};
 		Drawn->WorldUnitsX = Scene->Terrain.BlocksX() * FWorldMapTerrain::BlockSide;
 		Drawn->WorldUnitsZ = Scene->Terrain.BlocksZ() * FWorldMapTerrain::BlockSide;
+		Drawn->FogColor = Tables.FogColor;
 		Drawn = nullptr;
 	}
 }

@@ -100,7 +100,7 @@ namespace Weltall
 		Services.Text.ButtonMap = MesKernelButtonMap;
 		Services.Disc = static_cast<uint8>(Session.DiscNumber() + 1);
 		Services.Options = Session.Settings().Fixes.Field;
-		Services.EncounterRate = Session.Settings().Balance.Encounters;
+		Services.EncounterRate = Session.Settings().Balance.EncounterRate();
 		Services.Story = Session.Story();
 		Services.Unreached = &Session.Unreached();
 		Services.TranslationCreditsCue = FBootNotice::TranslationCreditsCue(Session.Index());
@@ -125,7 +125,7 @@ namespace Weltall
 		FieldRuntime->SetDoorPause(Settings.Controls.DoorPause * VblanksPerTenth);
 		FieldRuntime->SetTextSpeed(Settings.TextSpeed);
 		FieldRuntime->SetAutoAdvance(Settings.AutoAdvance);
-		FieldRuntime->SetEncounterRate(Settings.Balance.Encounters);
+		FieldRuntime->SetEncounterRate(Settings.Balance.EncounterRate());
 		Culling = Settings.Field.Culling;
 		Presenter->SetPilotStandIns(Settings.Field.bDetailedPilots);
 		Presenter->SetGearStandIns(Settings.Field.GearModels);

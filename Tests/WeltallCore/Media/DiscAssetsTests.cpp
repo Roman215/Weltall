@@ -15,7 +15,8 @@ namespace
 {
 	struct FAssetFolder
 	{
-		explicit FAssetFolder(const char* Name) : Path(std::filesystem::temp_directory_path() / Name)
+		// Resolved, as the store gives its paths: macOS's temporary folder is reached through a link.
+		explicit FAssetFolder(const char* Name) : Path(std::filesystem::weakly_canonical(std::filesystem::temp_directory_path()) / Name)
 		{
 			std::filesystem::remove_all(Path);
 		}

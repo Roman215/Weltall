@@ -35,6 +35,19 @@ namespace Weltall
 		 */
 		WELTALLCORE_API static const FMesCharacters& Font();
 
+		/**
+		 * Every glyph of the Japanese release's font that stands for a character: its kana and kanji, its marks and its
+		 * full-width letters, and its narrow glyphs as plain letters, digits and marks (FMesFont::CodeOf's included). A
+		 * symbol it holds twice (the narrow hyphen) stands for its first glyph only.
+		 */
+		WELTALLCORE_API static const FMesCharacters& Japanese();
+
+		/** The characters of Encoding's font: Font's or Japanese's. */
+		WELTALLCORE_API static const FMesCharacters& Of(const FMesEncoding& Encoding);
+
+		/** What the codes mean that the characters are written in. */
+		const FMesEncoding& Encoding() const { return *CodesEncoding; }
+
 		/** Code stands for Character from now on, the code's earlier character and the character's earlier code let go. */
 		WELTALLCORE_API void Set(FMesCode Code, std::string_view Character);
 
@@ -47,9 +60,16 @@ namespace Weltall
 	private:
 		static uint16 Key(FMesCode Code) { return static_cast<uint16>(Code.Lead << 8 | Code.Code); }
 
+		const FMesEncoding* CodesEncoding = &FMesEncoding::Usa();
 		std::unordered_map<uint16, std::string> ByCode;
 		std::unordered_map<std::string, uint16> ByCharacter;
 	};
+
+	/**
+	 * The glyph Font draws for the character at the start of the port's own words, UTF-8: a plain or an accented letter, a
+	 * kana or a kanji the font has; a space for one it cannot draw, and for one that keeps two words on a line.
+	 */
+	WELTALLCORE_API FMesCharacterCode PlainCodeAt(const FMesFont& Font, std::string_view Text);
 
 	/** The length of the UTF-8 sequence at Text's start; 0 where it is not one. */
 	WELTALLCORE_API std::size_t Utf8SequenceLength(std::string_view Text);

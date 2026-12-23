@@ -35,7 +35,7 @@ namespace Weltall::Testing
 		std::unique_ptr<FUnheardGameSound> Unheard;
 
 		/** The discs of the library's folder, their programs and the game's sound: an error when disc 1 is missing. */
-		static TResult<FPlayedGame> Open(const FGameLibrary& Library);
+		static TResult<FPlayedGame> Open(const FGameLibrary& Library, EDiscEdition Edition = EDiscEdition::Usa);
 		/** The same from the discs themselves, the second or both null where they are missing. */
 		static TResult<FPlayedGame> Open(const FIso9660* First, const FIso9660* Second);
 
@@ -45,6 +45,9 @@ namespace Weltall::Testing
 		 * a sound of its own (a battle left mid-fight keeps its banks registered).
 		 */
 		TResult<std::unique_ptr<FGameSession>> Start(int32 Number, const FOriginalSave* Save, FGameSoundSession* OwnSound = nullptr) const;
+
+		/** The pad that does on these discs what Held does on the USA release's, whose face buttons read swapped in pairs. */
+		FPadState PadLike(FPadState Held) const;
 	};
 
 	/**

@@ -26,7 +26,7 @@ namespace Weltall
 	class FChapterCardDrawing
 	{
 	public:
-		/** A chapter's line: "Chapter 13: Pirate's Lair". */
+		/** A chapter's line, its first word in the menus' language: "Chapter 13: Pirate's Lair". */
 		WELTALLCORE_API static std::string Text(const FChapter& Chapter);
 		/** The line of the subtitle that is Part (from 1) of those inside Chapter: "Chapter 57a: Secret Battleship". */
 		WELTALLCORE_API static std::string Text(const FChapter& Chapter, int32 Part, std::string_view Subtitle);

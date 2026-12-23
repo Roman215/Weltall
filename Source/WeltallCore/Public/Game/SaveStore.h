@@ -3,6 +3,7 @@
 #include "Foundation/Result.h"
 #include "Foundation/Types.h"
 #include "Game/OriginalSave.h"
+#include "Media/DiscIdentification.h"
 
 #include <filesystem>
 #include <optional>
@@ -11,6 +12,9 @@
 
 namespace Weltall
 {
+	/** The folder an edition's saves or states lie in: Folder itself for the USA release's, one inside it for the Japanese, whose text and names are its own. */
+	WELTALLCORE_API std::filesystem::path EditionFolder(const std::filesystem::path& Folder, EDiscEdition Edition);
+
 	/**
 	 * The port's saves: 120 slots in eight stores of 15, each store standing for a memory card, so that slot
 	 * 15k + n is No. n + 1 on card k + 1. A save is a file of its game data as the game writes it, in its

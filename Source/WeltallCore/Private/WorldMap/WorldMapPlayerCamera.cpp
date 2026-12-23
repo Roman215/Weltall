@@ -17,6 +17,8 @@ namespace Weltall
 		constexpr float HalfTurn = 180.0f;
 		/** The steepest the tilt makes the camera look down: 85 degrees. */
 		constexpr double SteepestPitch = -85.0 * YawUnitsPerDegree;
+		/** The levelest: 5 degrees. */
+		constexpr double LevelestPitch = -5.0 * YawUnitsPerDegree;
 		constexpr int32 DistanceOne = 0x1000;
 
 		using FRotation = std::array<std::array<double, 3>, 3>;
@@ -56,10 +58,10 @@ namespace Weltall
 			return {{{Cos, -Sin, 0.0}, {Sin, Cos, 0.0}, {0.0, 0.0, 1.0}}};
 		}
 
-		/** The game's pitch made steeper by the tilt, in the yaw's units: no steeper than the steepest, unless the game's own is. */
+		/** The game's pitch made steeper by the tilt, in the yaw's units: between the levelest and the steepest, unless the game's own is past them. */
 		double TiltedPitch(double Pitch, double Tilt)
 		{
-			return Tilt > 0.0 ? std::max(Pitch - Tilt, std::min(Pitch, SteepestPitch)) : Pitch - Tilt;
+			return std::clamp(Pitch - Tilt, std::min(Pitch, SteepestPitch), std::max(Pitch, LevelestPitch));
 		}
 
 		float Wrapped(float Degrees)

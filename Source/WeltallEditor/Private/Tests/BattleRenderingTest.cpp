@@ -1,8 +1,10 @@
+#include "Algo/Count.h"
 #include "Battle/Show/BattleFrameBlend.h"
 #include "Battle/Show/BattleObjectsFrame.h"
 #include "Battle/Show/BattleShowFrame.h"
 #include "Battle/Show/BattleShowObjects.h"
 #include "Battle/Show/BattleShowTransition.h"
+#include "Display/BattleDisplay.h"
 #include "Field/FieldScene.h"
 #include "Gears/GearPackets.h"
 #include "Graphics/GteMath.h"
@@ -13,9 +15,10 @@
 #include "RenderingThread.h"
 #include "RenderGraphBuilder.h"
 #include "RenderGraphUtils.h"
-#include "Rendering/BattleRendering.h"
 #include "Rendering/BattleTransitionRendering.h"
+#include "Rendering/DisplayFrameRendering.h"
 #include "Rendering/FieldSceneRendering.h"
+#include "Rendering/GameDisplayDevice.h"
 #include "Rendering/VramTexture.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -191,8 +194,8 @@ bool FBattleRenderingTest::RunTest(const FString&)
 	FFieldRenderOptions Options;
 	Options.Sorting = EFieldSorting::PaintersOrder;
 	Options.AntiAliasing = EFieldAntiAliasing::None;
-	FBattleFrameDraw Draw;
-	BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
+	Weltall::FBattleFrameDraw Draw;
+	Weltall::BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
 	const TArray<FColor> Pixels = RenderFieldSceneOffscreen(NoMesh, Units, Draw.Scene, FIntPoint(BattleScreenWidth, BattleScreenHeight));
 	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
@@ -238,9 +241,9 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBattleLayersRenderingTest, "Weltall.Rendering.
 bool FBattleLayersRenderingTest::RunTest(const FString&)
 {
 	const Weltall::FVram Vram = MakeBattleVram();
-	FVramTexture Units;
-	BeginInitResource(&Units);
-	Units.Follow(Vram);
+	FGameDisplayDevice Device;
+	const std::shared_ptr<Weltall::IDisplayVram> Units = Device.MakeVram();
+	Units->Follow(Vram);
 
 	Weltall::FBattleShowFrame Frame;
 	Frame.CentreX = BattleCentreX;
@@ -263,7 +266,8 @@ bool FBattleLayersRenderingTest::RunTest(const FString&)
 	Frame.Order.push_back({Weltall::EBattleShowLink::Hud, 0, 1});
 	AddSprite(180, 130, 0, 0);
 
-	const FFieldSceneMesh NoMesh{Weltall::FFieldScene{}};
+	const std::shared_ptr<const Weltall::IDisplaySceneMesh> NoMesh = Device.MakeSceneMesh(Weltall::FFieldSceneMesh(Weltall::FFieldScene{}));
+	Weltall::TDisplayPool<Weltall::FDisplayList> Lists;
 	FFieldRenderOptions Options;
 	Options.AntiAliasing = EFieldAntiAliasing::None;
 	bool bPassed = true;
@@ -271,17 +275,19 @@ bool FBattleLayersRenderingTest::RunTest(const FString&)
 	for (const EFieldSorting Sorting : {EFieldSorting::PaintersOrder, EFieldSorting::DepthBuffer})
 	{
 		Options.Sorting = Sorting;
-		FBattleFrameDraw Draw;
-		BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
+		const std::shared_ptr<Weltall::FBattleFrameDraw> Draw = std::make_shared<Weltall::FBattleFrameDraw>();
+		Weltall::BuildBattleFrameDraw(Frame, nullptr, Options, *Draw);
 		// The HUD: an opaque blue panel under the number and over the second sprite's corner.
 		const Weltall::FDrawColor Blue{0, 0, 255};
 		Weltall::FDrawPrimitive Panel = Weltall::MakeGouraudRect({100, 100, 100, 50}, {Blue, Blue, Blue, Blue});
 		Panel.bGouraud = false;
-		Draw.Hud.Primitives.push_back(Panel);
+		Draw->Hud.Primitives.push_back(Panel);
+		Weltall::FDisplayFrame Shown;
+		Weltall::AddBattleLayers(Draw, NoMesh, Units, Units, Lists, Shown);
 		const FIntPoint Size(BattleScreenWidth, BattleScreenHeight);
-		const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&NoMesh, &Units, &Draw, Size](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
+		const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&Shown, Size](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
 		{
-			AddBattleFramePasses(GraphBuilder, NoMesh, Units, Units, Draw, Output, FScreenArea(FIntRect(FIntPoint::ZeroValue, Size)));
+			AddDisplayLayerPasses(GraphBuilder, Shown, Output, FScreenArea(FIntRect(FIntPoint::ZeroValue, Size)));
 		});
 		if (!TestEqual(TEXT("The frame was read back"), Pixels.Num(), BattleScreenWidth * BattleScreenHeight))
 		{
@@ -305,9 +311,9 @@ bool FBattleLayersRenderingTest::RunTest(const FString&)
 		// In a 4:3 picture's 240 lines, the scene, its fade and the HUD on the battle's 224 rows alike, eight lines down,
 		// black above and below them.
 		const FIntPoint Tall(BattleScreenWidth, 240);
-		const TArray<FColor> InTall = RenderPassesOffscreen(Tall, [&NoMesh, &Units, &Draw, Tall](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
+		const TArray<FColor> InTall = RenderPassesOffscreen(Tall, [&Shown, Tall](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
 		{
-			AddBattleFramePasses(GraphBuilder, NoMesh, Units, Units, Draw, Output, FScreenArea(FIntRect(FIntPoint::ZeroValue, Tall)));
+			AddDisplayLayerPasses(GraphBuilder, Shown, Output, FScreenArea(FIntRect(FIntPoint::ZeroValue, Tall)));
 		});
 		if (!TestEqual(TEXT("The tall frame was read back"), InTall.Num(), Tall.X * Tall.Y))
 		{
@@ -328,7 +334,6 @@ bool FBattleLayersRenderingTest::RunTest(const FString&)
 		NearInTall(TEXT("the fade's last row"), 300, 231, 100, 0, 64);
 		NearInTall(TEXT("below the rows"), 300, 232, 0, 0, 0);
 	}
-	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
 	return bPassed;
 }
@@ -346,8 +351,8 @@ bool FBattleFlashesRenderingTest::RunTest(const FString&)
 		Frame.Fade = {Mode, {255, 204, 136}, bFromEffect};
 		FFieldRenderOptions Options;
 		Options.BattleFlashes = Flashes;
-		FBattleFrameDraw Draw;
-		BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
+		Weltall::FBattleFrameDraw Draw;
+		Weltall::BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
 		return Draw.Fade.Primitives.size() == 1 ? Draw.Fade.Primitives[0].Corners[0].Color : Weltall::FDrawColor{};
 	};
 	const auto Same = [this](const TCHAR* What, const Weltall::FDrawColor& Color, uint8 R, uint8 G, uint8 B)
@@ -378,12 +383,12 @@ bool FBattleShatterRenderingTest::RunTest(const FString&)
 	const Weltall::FGteArctangents Arctangents{};
 	const TUniquePtr<Weltall::FBattleDefaultTransition> Transition = MakeUnique<Weltall::FBattleDefaultTransition>();
 	Transition->Start(Random, Arctangents);
-	FBattleTransitionDrawBuilder Builder;
-	FBattleTransitionDraw Draw;
+	Weltall::FBattleTransitionDrawBuilder Builder;
+	Weltall::FBattleTransitionDraw Draw;
 	Builder.Build(*Transition, 0, 1.0f, Draw);
 	const int32 Shards = Weltall::FBattleShatter::Sides * Weltall::FBattleShatter::Rows
 		* (Weltall::FBattleShatterWings::EndColumn - Weltall::FBattleShatterWings::FirstColumn);
-	TestEqual(TEXT("Every shard is drawn before the picture breaks"), Draw.Vertices.Num(), 3 * Shards);
+	TestEqual(TEXT("Every shard is drawn before the picture breaks"), static_cast<int32>(Draw.Vertices.size()), 3 * Shards);
 
 	const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
 	{
@@ -414,7 +419,7 @@ bool FBattleShatterRenderingTest::RunTest(const FString&)
 	// Half way to the first frame, the background has lost half of the frame's twelve.
 	Transition->Frame();
 	Builder.Build(*Transition, 1, 0.5f, Draw);
-	TestTrue(TEXT("The background fades between the frames"), FMath::IsNearlyEqual(Draw.Background.R, (255.0f + 243.0f) / 2.0f / 255.0f, 0.001f));
+	TestTrue(TEXT("The background fades between the frames"), FMath::IsNearlyEqual(Draw.Background.X, (255.0f + 243.0f) / 2.0f / 255.0f, 0.001f));
 	return true;
 }
 
@@ -439,8 +444,8 @@ bool FBattleSetupTransitionRenderingTest::RunTest(const FString&)
 	{
 		Weltall::FBattleScreenMesh Mesh;
 		Mesh.Create(Case.Kind);
-		FBattleTransitionDrawBuilder Builder;
-		FBattleTransitionDraw Draw;
+		Weltall::FBattleTransitionDrawBuilder Builder;
+		Weltall::FBattleTransitionDraw Draw;
 		Builder.Build(Mesh, 0, 0, 1.0f, Draw);
 		const TArray<FColor> Pixels = RenderPassesOffscreen(Size, [&](FRDGBuilder& GraphBuilder, FRDGTextureRef Output)
 		{
@@ -470,14 +475,14 @@ bool FBattleSetupTransitionRenderingTest::RunTest(const FString&)
 	// The triangles that come nearer: a step on, the picture is larger about the screen's middle and dimmer in the buffer drawn.
 	Weltall::FBattleScreenMesh Mesh;
 	Mesh.Create(Weltall::EBattleScreenMesh::Triangles);
-	FBattleTransitionDrawBuilder Builder;
-	FBattleTransitionDraw Draw;
+	Weltall::FBattleTransitionDrawBuilder Builder;
+	Weltall::FBattleTransitionDraw Draw;
 	Builder.Build(Mesh, 0, 0, 1.0f, Draw);
 	Mesh.Step(1);
 	Builder.Build(Mesh, 1, 1, 1.0f, Draw);
 	TestTrue(TEXT("The triangles' colour dims by three"), FMath::IsNearlyEqual(Draw.Shades[0], 125.0f / 128.0f, 0.0001f));
 	float Left = TNumericLimits<float>::Max();
-	for (const FVector4f& Vertex : Draw.Vertices)
+	for (const Weltall::FFloat4& Vertex : Draw.Vertices)
 	{
 		Left = FMath::Min(Left, Vertex.X);
 	}
@@ -525,8 +530,8 @@ bool FBattleBlendRenderingTest::RunTest(const FString&)
 	FFieldRenderOptions Options;
 	Options.Sorting = EFieldSorting::PaintersOrder;
 	Options.AntiAliasing = EFieldAntiAliasing::None;
-	FBattleFrameDraw Draw;
-	BuildBattleFrameDraw(Latest, &Blend, Options, Draw);
+	Weltall::FBattleFrameDraw Draw;
+	Weltall::BuildBattleFrameDraw(Latest, &Blend, Options, Draw);
 	const TArray<FColor> Pixels = RenderFieldSceneOffscreen(NoMesh, Units, Draw.Scene, FIntPoint(BattleScreenWidth, BattleScreenHeight));
 	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
@@ -626,6 +631,80 @@ namespace
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBattleSpritesAsTheViewMovesTest, "Weltall.Rendering.BattleSpritesKeepTheirPlaceAsTheViewMoves",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FBattleSpritesAsTheViewMovesTest::RunTest(const FString&)
+{
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(MakeBattleVram());
+
+	// A brown wall of the stage behind two overlapping sprites of one entry, and a grey one before their lower halves,
+	// linked far to near: right in the order from anywhere, and by depth the same, as well when the view has moved on by
+	// more than the sprites' margin since the frame their entries are of.
+	Weltall::FBattleShowFrame Frame;
+	Frame.CentreX = BattleCentreX;
+	Frame.CentreY = BattleCentreY;
+	Frame.ProjectionDistance = BattleDistance;
+	Frame.View = Weltall::FGteMatrix::Identity();
+	Frame.bCleared = true;
+	Frame.ClearColor = {0, 0, 64};
+	FBattleTestObjects Objects;
+	const uint8 Stage = static_cast<uint8>(Weltall::FBattleObjects::StageSlot);
+	Objects.AddQuad(Frame, Stage, BattleStanding(-400, 400, -400, 100, 1124), {128, 64, 0});
+	AddBattleQuad(Frame, Weltall::EBattleShowDrawer::Sprite, {{{140, 80}, {180, 80}, {140, 160}, {180, 160}}}, 0, 16);
+	AddBattleQuad(Frame, Weltall::EBattleShowDrawer::Sprite, {{{160, 90}, {200, 90}, {160, 160}, {200, 160}}}, 16, 32);
+	for (Weltall::FBattleShowQuad& Quad : Frame.Quads)
+	{
+		Quad.Quad.OtIndex = BattleDepth / 16 - 2;
+	}
+	Objects.AddQuad(Frame, Stage, BattleStanding(-200, 200, -60, 100, 724), {128, 128, 128});
+
+	const auto Render = [&](EFieldSorting Sorting, float Nearer)
+	{
+		Weltall::FBattleFrameBlend Blend;
+		Blend.View[2][3] = -Nearer;
+		Blend.FirstPart = static_cast<uint32>(Frame.Drawers.size());
+		Blend.FirstShadow = Blend.FirstPart + static_cast<uint32>(Objects.Parts.size());
+		Blend.Moves.assign(Blend.FirstShadow, Blend.View);
+		Blend.CentreX = BattleCentreX;
+		Blend.CentreY = BattleCentreY;
+		Blend.ProjectionDistance = BattleDistance;
+		Blend.ClearColor = {0.0f, 0.0f, 64.0f};
+		const FFieldSceneMesh NoMesh{Weltall::FFieldScene{}};
+		FFieldRenderOptions Options;
+		Options.Sorting = Sorting;
+		Options.AntiAliasing = EFieldAntiAliasing::None;
+		Weltall::FBattleFrameDraw Draw;
+		Weltall::BuildBattleFrameDraw(Frame, &Blend, Options, Draw);
+		return RenderFieldSceneOffscreen(NoMesh, Units, Draw.Scene, FIntPoint(BattleScreenWidth, BattleScreenHeight));
+	};
+	for (const auto& [Name, Nearer] : {std::pair(TEXT("the frame's own view"), 0.0f), std::pair(TEXT("300 nearer"), 300.0f), std::pair(TEXT("300 farther"), -300.0f)})
+	{
+		const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder, Nearer);
+		TestTrue(FString::Printf(TEXT("%s: the sprites show"), Name), Algo::CountIf(Painted, [](const FColor& Pixel) { return Pixel.R > 250 && Pixel.G < 5; }) > 100);
+		for (const auto& [Sorting, How] : {std::pair(EFieldSorting::DepthBuffer, TEXT("per pixel")), std::pair(EFieldSorting::DepthBufferWithScenery, TEXT("scenery too"))})
+		{
+			const TArray<FColor> Sorted = Render(Sorting, Nearer);
+			if (!TestEqual(TEXT("The frames were read back"), Sorted.Num(), BattleScreenWidth * BattleScreenHeight)
+				|| !TestEqual(TEXT("both"), Painted.Num(), Sorted.Num()))
+			{
+				continue;
+			}
+			int32 Others = 0;
+			for (int32 Pixel = 0; Pixel < Sorted.Num(); ++Pixel)
+			{
+				Others += Sorted[Pixel] != Painted[Pixel] ? 1 : 0;
+			}
+			TestEqual(FString::Printf(TEXT("%s, %s: pixels unlike the order's"), Name, How), Others, 0);
+		}
+	}
+	BeginReleaseResource(&Units);
+	FlushRenderingCommands();
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FBattleDepthRenderingTest, "Weltall.Rendering.BattleGearsAreSortedAndStandInFrontOfTheirShadows",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 
@@ -702,8 +781,8 @@ bool FBattleDepthRenderingTest::RunTest(const FString&)
 		FFieldRenderOptions Options;
 		Options.Sorting = Sorting;
 		Options.AntiAliasing = EFieldAntiAliasing::None;
-		FBattleFrameDraw Draw;
-		BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
+		Weltall::FBattleFrameDraw Draw;
+		Weltall::BuildBattleFrameDraw(Frame, nullptr, Options, Draw);
 		return RenderFieldSceneOffscreen(NoMesh, Units, Draw.Scene, FIntPoint(BattleScreenWidth, BattleScreenHeight));
 	};
 	const TArray<FColor> Painted = Render(EFieldSorting::PaintersOrder);

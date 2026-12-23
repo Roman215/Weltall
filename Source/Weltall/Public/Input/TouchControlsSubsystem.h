@@ -3,11 +3,10 @@
 #include "CoreMinimal.h"
 #include "Input/TouchPad.h"
 #include "InputCoreTypes.h"
+#include "Presentation/TouchControls.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 
 #include "TouchControlsSubsystem.generated.h"
-
-struct FTouchControlsDrawn;
 
 /**
  * The PlayStation controller drawn on a touch screen (Weltall::FTouchPad), laid out for the game window's shape and the
@@ -33,8 +32,8 @@ public:
 	Weltall::FPadState TakeHeld();
 	void ResetTouches() { Pad.ReleaseAll(); }
 
-	/** The pad drawn over a window of WindowSize (laid out for it first), while it is shown. */
-	void Draw(const FIntPoint& WindowSize, FTouchControlsDrawn& Into);
+	/** The pad over a window of WindowSize (laid out for it first), while it is shown; nothing otherwise. */
+	Weltall::FTouchControlsDraw Draw(const FIntPoint& WindowSize);
 
 private:
 	/** The pad laid out for a window of Size and the player's movement control, its fingers lifted when either changed. */
@@ -43,6 +42,4 @@ private:
 	const Weltall::FControlBindings& Controls() const;
 
 	Weltall::FTouchPad Pad;
-	FIntPoint LaidOutFor = FIntPoint::ZeroValue;
-	Weltall::ETouchMovement LaidOutMovement = Weltall::ETouchMovement::Cross;
 };

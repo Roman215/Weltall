@@ -1,10 +1,9 @@
 #include "Field/FieldScreenOverlays.h"
 
 #include "Field/FieldCamera.h"
-#include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
 #include "Graphics/GteMath.h"
-#include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <algorithm>
 #include <optional>
@@ -19,15 +18,13 @@ namespace Weltall
 		struct FHudLayoutPlace
 		{
 			EDiscRelease Release;
-			int32 ProgramFile;
 			std::size_t Pieces;
 			std::size_t Images;
 		};
 
-		constexpr int32 ProgramDirectory = 1;
 		constexpr std::array<FHudLayoutPlace, 2> Places{{
-			{EDiscRelease::UsaDisc1, 14, 0x3F420, 0x3F078},
-			{EDiscRelease::UsaDisc2, 14, 0x3F420, 0x3F078},
+			{EDiscRelease::UsaDisc1, 0x3F420, 0x3F078},
+			{EDiscRelease::UsaDisc2, 0x3F420, 0x3F078},
 		}};
 		constexpr std::size_t EntryBytes = 8;
 		constexpr int32 AngleMask = 0xFFF;
@@ -140,17 +137,7 @@ namespace Weltall
 		{
 			return MakeError("no cockpit instruments' layout is known for this release");
 		}
-		const FIndexRecord* Record = Index.Find(ProgramDirectory, Place->ProgramFile);
-		if (Record == nullptr)
-		{
-			return MakeError("the disc lacks the Field program");
-		}
-		const TResult<std::vector<uint8>> Sectors = ReadFileSectors(Image, *Record);
-		if (!Sectors)
-		{
-			return Sectors.Error();
-		}
-		const TResult<std::vector<uint8>> Program = UnpackLzss(*Sectors);
+		const TResult<std::vector<uint8>> Program = ReadProgramFile(Image, Index, EProgramFile::Field);
 		if (!Program)
 		{
 			return Program.Error();

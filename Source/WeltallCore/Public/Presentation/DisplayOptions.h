@@ -35,6 +35,20 @@ namespace Weltall
 		Custom,
 	};
 
+	/** The mouse while the game is in a window: held by the game, or free to leave the window and held only while one of its buttons is. */
+	enum class EWindowMouse : uint8
+	{
+		Captured,
+		Free,
+	};
+
+	/** The graphics API the game starts with where the system has the two. */
+	enum class EGraphicsApi : uint8
+	{
+		DirectX12,
+		DirectX11,
+	};
+
 	/** How the player has the game's window. */
 	struct FDisplayOptions
 	{
@@ -52,6 +66,9 @@ namespace Weltall
 		FCrtLook CustomCrt = FCrtLook::Monitor();
 		/** Every game screen is drawn at a whole number of display pixels a pixel, the picture smaller for it (PictureArea). */
 		bool bIntegerScaling = false;
+		/** In full screen the game always holds the mouse. */
+		EWindowMouse WindowMouse = EWindowMouse::Captured;
+		EGraphicsApi Graphics = EGraphicsApi::DirectX12;
 
 		bool operator==(const FDisplayOptions&) const = default;
 	};
@@ -62,11 +79,12 @@ namespace Weltall
 		return Options.Crt == ECrtFilter::Monitor ? FCrtLook::Monitor() : Options.Crt == ECrtFilter::Television ? FCrtLook::Television() : Options.CustomCrt;
 	}
 
-	/** The sizes the display reports for a window, the current size, and whether the window can go fullscreen. */
+	/** The sizes the display reports for a window, the current size, whether the window can go fullscreen, and whether the graphics API can be chosen. */
 	struct FDisplayModes
 	{
 		std::vector<FDisplaySize> WindowSizes;
 		FDisplaySize Window;
 		bool bSupportsFullscreen = false;
+		bool bHasGraphicsApis = false;
 	};
 }

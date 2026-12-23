@@ -1,4 +1,5 @@
 #include "Media/DiscAssetsInternal.h"
+#include "Foundation/PathText.h"
 #include "Foundation/WholeFiles.h"
 #include "Media/AssetFiles.h"
 
@@ -41,7 +42,7 @@ namespace Weltall::DiscAssets
 			}
 			if (std::filesystem::is_symlink(Status))
 			{
-				return MakeError("asset paths cannot contain symbolic links: " + Current.string());
+				return MakeError("asset paths cannot contain symbolic links: " + PathText(Current));
 			}
 		}
 		return true;
@@ -97,11 +98,15 @@ namespace Weltall::DiscAssets
 
 namespace Weltall
 {
-	TResult<bool> PublishAssetFile(const std::filesystem::path& Root, const std::filesystem::path& Relative, std::span<const uint8> Bytes)
+	TResult<bool> PublishAssetFile(const std::filesystem::path& Folder, const std::filesystem::path& Relative, std::span<const uint8> Bytes)
 	{
+		// The folder may be reached through a link, as macOS's /tmp is: resolved once, as FDiscAssetStore::Open does. Links inside
+		// it are still refused.
+		std::error_code Error;
+		const std::filesystem::path Root = std::filesystem::weakly_canonical(Folder, Error);
+		if (Error || Root.empty()) return MakeError("cannot resolve the asset folder: " + PathText(Folder));
 		const auto Ready = DiscAssets::PrepareFolder(Root, Relative);
 		if (!Ready) return Ready.Error();
-		std::error_code Error;
 		const bool bExists = std::filesystem::exists(Root / Relative, Error);
 		if (Error) return MakeError("cannot inspect an asset file: " + Error.message());
 		if (bExists) return false;

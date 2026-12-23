@@ -61,12 +61,9 @@ namespace Chd
 		/** The next Count bits (at most 32) without taking them, the first in the lowest bit. */
 		uint32 Peek(uint32 Count)
 		{
-			while (Buffered < Count)
+			if (Buffered < Count)
 			{
-				const uint64 Byte = NextByte < Bytes.size() ? Bytes[NextByte] : 0;
-				Buffer |= Byte << Buffered;
-				++NextByte;
-				Buffered += 8;
+				Fill(Count);
 			}
 			return static_cast<uint32>(Buffer & ((uint64{1} << Count) - 1));
 		}
@@ -91,6 +88,27 @@ namespace Chd
 		bool Overran() const { return NextByte * 8 - Buffered > Bytes.size() * 8; }
 
 	private:
+		/** Takes in bytes until Count bits are there, four at once while there are as many. */
+		void Fill(uint32 Count)
+		{
+			if (NextByte + 4 <= Bytes.size())
+			{
+				const uint8* Next = Bytes.data() + NextByte;
+				const uint32 Four = static_cast<uint32>(Next[0]) | static_cast<uint32>(Next[1]) << 8 | static_cast<uint32>(Next[2]) << 16 | static_cast<uint32>(Next[3]) << 24;
+				Buffer |= static_cast<uint64>(Four) << Buffered;
+				NextByte += 4;
+				Buffered += 32;
+				return;
+			}
+			while (Buffered < Count)
+			{
+				const uint64 Byte = NextByte < Bytes.size() ? Bytes[NextByte] : 0;
+				Buffer |= Byte << Buffered;
+				++NextByte;
+				Buffered += 8;
+			}
+		}
+
 		std::span<const uint8> Bytes;
 		std::size_t NextByte = 0;
 		uint64 Buffer = 0;

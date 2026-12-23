@@ -18,12 +18,12 @@ namespace Weltall
 		}
 
 		/** A name beside a value, and one on a help line or after "Removed", in the font's 8-pixel letters. */
-		constexpr std::size_t LabelLetters = 22;
-		constexpr std::size_t LineLetters = 30;
-		constexpr std::size_t RemovedLetters = 21;
+		constexpr int32 LabelLetters = 22;
+		constexpr int32 LineLetters = 30;
+		constexpr int32 RemovedLetters = 21;
 
 		/** A name in the font's characters, its end cut short where it is longer than Letters. */
-		std::string Shown(std::string_view Name, std::size_t Letters)
+		std::string Shown(std::string_view Name, int32 Letters)
 		{
 			return FFileBrowser::ShortDisplayName(Name, Letters);
 		}

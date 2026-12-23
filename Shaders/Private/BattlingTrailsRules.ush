@@ -1,0 +1,16 @@
+// The arena's demonstration: the frame before drawn under the next, as its sprites copy the other draw buffer, each 5-bit
+// channel at 70h/80h of its value; a black pixel is a texel of 0, which the GPU leaves out.
+// Shared by every frontend's shader of it.
+
+#pragma once
+
+// A pixel's 5-bit channels, 0 to 31.
+float3 TrailChannels(float3 Color)
+{
+	return floor(saturate(Color) * 31.0 + 0.5);
+}
+
+float3 DimmedTrail(float3 Five)
+{
+	return floor(Five * 112.0 / 128.0) / 31.0;
+}

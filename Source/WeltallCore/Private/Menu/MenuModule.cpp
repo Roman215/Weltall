@@ -45,7 +45,8 @@ namespace Weltall
 	}
 
 	FMenuModule::FMenuModule(const FMenuServices& InServices, const FMenuRequest& InRequest)
-		: Services(InServices), Request(InRequest), Resources(*InServices.Resources), Arena(TaskArenaBytes)
+		: Services(InServices), Request(InRequest), Resources(*InServices.Resources), Arena(TaskArenaBytes),
+		  bNamesCommands(InServices.Text.Font->Encoding().IsJapanese())
 	{
 		Layer.Translation = {0, 0, LayerRestingDepth};
 		FlatGte = MenuProjection(MenuFlatTransform);
@@ -358,7 +359,7 @@ namespace Weltall
 	{
 		if (Number == FCharacterLooks::Fei && Services.Game->CharacterLooks().IsId(FCharacterLooks::Fei))
 		{
-			return IdsPictures::Name();
+			return IdsPictures::Name(Services.Text.Font->Encoding());
 		}
 		return Services.Game->Block().subspan(static_cast<std::size_t>(Number) * FGameState::NameBytes);
 	}

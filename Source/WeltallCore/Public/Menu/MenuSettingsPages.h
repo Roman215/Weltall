@@ -3,8 +3,10 @@
 #include "Foundation/Types.h"
 #include "Game/PlayerSettings.h"
 #include "Input/ButtonGlyphs.h"
+#include "Menu/MenuUpdates.h"
 
 #include <array>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,18 +55,25 @@ namespace Weltall
 		OpenCrt,
 		/** The row put its settings back to their defaults. */
 		Reset,
+		/** The port's newest release is asked for, or its page opened once a newer version is known. */
+		Updates,
 	};
 
 	/**
-	 * What the game found that the pages' rows follow: the display's window sizes, the voices and subtitles given, and
+	 * What the game found that the pages' rows follow: the display's window sizes, the voices and subtitles given,
 	 * whether the player's discs come in through the device's file picker (Android), which the help then names in place
-	 * of the folders.
+	 * of the folders, whether the disc's Menu shows weights in kilograms itself (FMenuResources::WeighsInKilograms),
+	 * their row left out then, and what is known of the port's newest release, its rows left out where it cannot be asked for.
 	 */
 	struct FSettingsContext
 	{
 		FDisplayModes Display;
 		FSoundSources Sound;
 		bool bDiscsPicked = false;
+		bool bWeighsInKilograms = false;
+		std::optional<FUpdateNews> Updates{};
+		/** The Display page starts with the newer version's row, known as the screen opened, in place of its row near the end. */
+		bool bUpdateFirst = false;
 	};
 
 	/** A row of a page as the screen shows it: its label and value, and three lines on what it does. */

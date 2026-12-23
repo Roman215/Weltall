@@ -76,6 +76,135 @@ TEST_CASE("A hit lands, and its damage is applied and recorded for the show", "[
 	CHECK(Context.ChangedSlots[3] == 1);
 }
 
+TEST_CASE("In story mode a hit that lands fells its enemy, whatever it does", "[Battle][Balance]")
+{
+	FDuel Duel;
+	FBattleContext& Context = *Duel.Context;
+	Context.Balance.bStoryMode = true;
+	FBattleCombatant& Enemy = Context.Combatants[3];
+	const auto Commit = [&Context](uint8 Actor, uint8 Target, uint8 Result, uint32 Amount)
+	{
+		Context.Action.ActorSlot = Actor;
+		Context.Action.Results.fill(BattleResults::NoResult);
+		Context.Action.Amounts = {};
+		Context.Action.Results[Target] = Result;
+		Context.Action.Amounts[Target] = Amount;
+		CommitBattleResults(Context, 0);
+	};
+
+	// The number shown is the hit's own, and a hit that does nothing fells too.
+	SECTION("on foot")
+	{
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Context.Performances[0].Amounts[3] == 7);
+		CHECK(Enemy.Hp == 0);
+		CHECK((Enemy.Status & 0x8000) != 0);
+	}
+	SECTION("a halved hit of no damage")
+	{
+		Commit(0, 3, BattleResults::HalvedDamage, 0);
+		CHECK((Enemy.Status & 0x8000) != 0);
+	}
+	SECTION("in a gear")
+	{
+		Context.Slots[3].InGear = 1;
+		Enemy.GearPart.MaxHp = Enemy.GearPart.Hp = 70000;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.GearPart.Hp == 0);
+		CHECK((Enemy.GearPart.Status & 0x8000) != 0);
+	}
+	SECTION("not a miss, nor a heal")
+	{
+		Commit(0, 3, BattleResults::Miss, 0);
+		Commit(0, 3, BattleResults::HpHeal, 5);
+		CHECK(Enemy.Hp == 500);
+		CHECK((Enemy.Status & 0x8000) == 0);
+	}
+	SECTION("not an enemy's hit on the party")
+	{
+		Commit(3, 0, BattleResults::HpDamage, 7);
+		CHECK(Context.Combatants[0].Hp == 493);
+	}
+	SECTION("nor one with the most HP there is, on foot")
+	{
+		Enemy.MaxHp = Enemy.Hp = 9999;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.Hp == 9992);
+	}
+	SECTION("nor in a gear, until its script gives it less")
+	{
+		Context.Slots[3].InGear = 1;
+		Enemy.GearPart.MaxHp = Enemy.GearPart.Hp = 99999;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.GearPart.Hp == 99992);
+		Enemy.GearPart.MaxHp = Enemy.GearPart.Hp = 480;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.GearPart.Hp == 0);
+	}
+	SECTION("but one that a mod has given more than that")
+	{
+		Enemy.MaxHp = Enemy.Hp = 12000;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.Hp == 0);
+	}
+	SECTION("in a gear too")
+	{
+		Context.Slots[3].InGear = 1;
+		Enemy.GearPart.MaxHp = Enemy.GearPart.Hp = 100000;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.GearPart.Hp == 0);
+	}
+	SECTION("the game's own rules leave it standing")
+	{
+		Context.Balance.bStoryMode = false;
+		Commit(0, 3, BattleResults::HpDamage, 7);
+		CHECK(Enemy.Hp == 493);
+	}
+}
+
+TEST_CASE("In story mode the party's hits land whatever an enemy dodges or takes in, and the enemies' are the game's", "[Battle][Balance]")
+{
+	constexpr uint16 Reversed = 0x8000;
+	constexpr uint16 AbsorbsEther = 0x4000;
+	FDuel Duel;
+	FBattleContext& Context = *Duel.Context;
+	Context.Balance.bStoryMode = true;
+	FBattleCombatant& Fei = Context.Combatants[0];
+	FBattleCombatant& Enemy = Context.Combatants[3];
+	FBattleCommand& Strike = Context.Commands[FBattleContext::PartyCommandIndex(0, 0)];
+	const auto Result = [&Context](uint8 Actor, uint8 Target)
+	{
+		PerformBattleCommand(Context, Actor, 0, static_cast<uint16>(1u << Target), 0);
+		REQUIRE(Context.Fault == EBattleFault::None);
+		return Context.Action.Results[Target];
+	};
+
+	SECTION("a dodge no roll passes")
+	{
+		Fei.Hit = Enemy.Hit = 0;
+		Fei.Evade = Enemy.Evade = 200;
+		CHECK(Result(0, 3) == BattleResults::HpDamage);
+		CHECK(Result(3, 0) == BattleResults::Miss);
+		Context.Balance.bStoryMode = false;
+		CHECK(Result(0, 3) == BattleResults::Miss);
+	}
+	SECTION("an enemy whom hits heal")
+	{
+		Enemy.Absorption = Reversed;
+		CHECK(Result(0, 3) == BattleResults::HpDamage);
+		Context.Balance.bStoryMode = false;
+		CHECK(Result(0, 3) == BattleResults::HpHeal);
+	}
+	SECTION("an enemy that absorbs Ether")
+	{
+		Enemy.Absorption = AbsorbsEther;
+		Strike.Flags |= BattleCommandFlags::Ether;
+		CHECK(Result(0, 3) == BattleResults::HpDamage);
+		Context.Balance.bStoryMode = false;
+		CHECK(Result(0, 3) == BattleResults::HpHeal);
+	}
+}
+
 TEST_CASE("The rules stop where the game would read what it never set", "[Battle]")
 {
 	SECTION("a weapon slot the actor lacks, when the attack counts the weapons")
@@ -353,6 +482,54 @@ TEST_CASE("Igissol and Aegissol give their immunities, or in the original nothin
 	CHECK(Immunity(FBattleRuleOptions(), 0x80, 2) == 0);
 	CHECK(Immunity(FBattleRuleOptions::Original(), 0x80, 0) == 0);
 	CHECK(Immunity(FBattleRuleOptions::Original(), 0x40, 0) == 0);
+}
+
+TEST_CASE("Without the damage cap a hit on foot does all it comes to, and more than any HP fells", "[Battle][Balance]")
+{
+	// Fei's strongest plain hit on an enemy with 30,000 HP: what it records, and the HP it leaves.
+	const auto Hit = [](bool bDamageCap)
+	{
+		FDuel Duel;
+		FBattleContext& Context = *Duel.Context;
+		Context.Balance.bDamageCap = bDamageCap;
+		Context.Combatants[0].Attack = 255;
+		Context.Combatants[3].Hp = Context.Combatants[3].MaxHp = 30000;
+		FBattleCommand& Command = Context.Commands[FBattleContext::PartyCommandIndex(0, 0)];
+		Command.Power = 255;
+		Command.Flags = BattleCommandFlags::NeverMisses;
+		PerformBattleCommand(Context, 0, 0, 1u << 3, 0);
+		REQUIRE(Context.Fault == EBattleFault::None);
+		REQUIRE(Context.Action.Results[3] == BattleResults::HpDamage);
+		CommitBattleResults(Context, 0);
+		return std::make_pair(Context.Action.Amounts[3], Context.Combatants[3].Hp);
+	};
+	const auto [Capped, CappedHp] = Hit(true);
+	CHECK(Capped == 9999);
+	CHECK(CappedHp == 30000 - 9999);
+	const auto [Whole, WholeHp] = Hit(false);
+	CHECK(Whole > 9999);
+	CHECK(WholeHp == 30000 - Whole);
+
+	// Past the 16 signed bits HP is compared in: 40,000 would count as less than none, 70,000 wrap to 4,464.
+	const auto HpAfter = [](uint8 Result, uint32 Amount)
+	{
+		FDuel Duel;
+		FBattleContext& Context = *Duel.Context;
+		Context.Balance.bDamageCap = false;
+		Context.Combatants[3].MaxHp = 30000;
+		Context.Combatants[3].Hp = 20000;
+		Context.Action.Results.fill(BattleResults::NoResult);
+		Context.Action.Results[3] = Result;
+		Context.Action.Amounts[3] = Amount;
+		CommitBattleResults(Context, 0);
+		return Context.Combatants[3].Hp;
+	};
+	for (const uint32 Amount : {40000u, 70000u})
+	{
+		CHECK(HpAfter(BattleResults::HpDamage, Amount) == 0);
+		CHECK(HpAfter(BattleResults::HpHeal, Amount) == 30000);
+	}
+	CHECK(HpAfter(BattleResults::HpHeal, 5000) == 25000);
 }
 
 TEST_CASE("A counter during an attack on the party spares only the counterer, or in the original the rest too", "[Battle]")

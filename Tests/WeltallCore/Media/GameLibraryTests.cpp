@@ -1,5 +1,6 @@
 #include "Media/GameFileIndex.h"
 #include "Media/GameLibrary.h"
+#include "Menu/OptionsText.h"
 #include "Support/AppleDouble.h"
 #include "Support/ChdWriter.h"
 #include "Support/GameDiscs.h"
@@ -89,13 +90,13 @@ TEST_CASE("The game library skips files that are not readable discs", "[Media]")
 	const auto NoteOf = [&Library](const std::filesystem::path& File)
 	{
 		const auto Found = std::find_if(Library.Notes().begin(), Library.Notes().end(), [&File](const FLibraryNote& Note) { return Note.File == File; });
-		return Found == Library.Notes().end() ? std::string() : Found->Text;
+		return Found == Library.Notes().end() ? std::string() : Found->Text();
 	};
 	CHECK(Library.Notes().size() == 4);
-	CHECK(NoteOf(Folder / "Nested" / "junk.bin") == "Not a CD's image the game can read.");
-	CHECK(NoteOf(Folder / "missing.cue") == "The file it names, nowhere.bin, is not beside it.");
-	CHECK(NoteOf(Folder / "eboot.PBP").starts_with("A PSP eboot"));
-	CHECK(NoteOf(Folder / "game.chd") == "Not a CD's image the game can read.");
+	CHECK(NoteOf(Folder / "Nested" / "junk.bin") == "This isn't a disc image Weltall can read.");
+	CHECK(NoteOf(Folder / "missing.cue") == "Its file nowhere.bin isn't next to it.");
+	CHECK(NoteOf(Folder / "eboot.PBP") == OptionsText::Discs::Eboot);
+	CHECK(NoteOf(Folder / "game.chd") == "This isn't a disc image Weltall can read.");
 	CHECK(NoteOf(Folder / "notes.txt").empty());
 	CHECK(FGameLibrary::Scan(Folder / "absent").Releases().empty());
 	std::filesystem::remove_all(Folder, Error);
@@ -111,8 +112,8 @@ TEST_CASE("The game library names the discs it does not play and keeps the ones 
 	// Whatever else lies beside the USA discs (other releases, packed copies) is noted with why; the discs played are not.
 	for (const FLibraryNote& Note : Library.Notes())
 	{
-		INFO(Note.File.string() << ": " << Note.Text);
-		CHECK_FALSE(Note.Text.empty());
+		INFO(Note.File.string() << ": " << Note.Text());
+		CHECK_FALSE(Note.Text().empty());
 		CHECK(Note.File != Library.FileOf(EDiscRelease::UsaDisc1));
 		CHECK(Note.File != Library.FileOf(EDiscRelease::UsaDisc2));
 	}
@@ -136,7 +137,7 @@ TEST_CASE("The game library passes over a disc whose image ends before its last 
 		CHECK(Library.Find(EDiscRelease::UsaDisc1) == nullptr);
 		REQUIRE(Library.Notes().size() == 1);
 		CHECK(Library.Notes()[0].File == File);
-		CHECK(Library.Notes()[0].Text == "Ends too soon: still being copied, or a rip cut short.");
+		CHECK(Library.Notes()[0].Words == OptionsText::Discs::CutShort);
 		CHECK_FALSE(Library.Notes()[0].bPlays);
 		std::error_code Removed;
 		std::filesystem::remove(File, Removed);
@@ -206,17 +207,18 @@ TEST_CASE("A patched copy of a disc, a fan translation's, plays in place of the 
 		const auto NoteOf = [&Library](const std::filesystem::path& File)
 		{
 			const auto Found = std::find_if(Library.Notes().begin(), Library.Notes().end(), [&File](const FLibraryNote& Note) { return Note.File == File; });
-			return Found == Library.Notes().end() ? FLibraryNote{} : *Found;
+			return Found == Library.Notes().end() ? FLibraryNote{{}, ""} : *Found;
 		};
-		CHECK(NoteOf(Played).Text == "A patched copy of disc 1 (a fan translation, for example). It plays in place of the original.");
+		CHECK(NoteOf(Played).Text() == "This is a patched copy of disc 1, such as a fan translation. It plays instead of the original.");
 		CHECK(NoteOf(Played).bPlays);
-		CHECK(NoteOf(Replaced).Text == "Not played: a patched copy of this disc is in the folder and plays instead.");
+		CHECK(NoteOf(Replaced).Words == OptionsText::Discs::ReplacedByPatch);
 	};
 	const std::filesystem::path PatchedBin = Folder / "patched.bin";
 	WriteFile(PatchedBin, Patched);
 	std::filesystem::resize_file(PatchedBin, Disc1->Image().SectorCount() * uint64{CdSector::RawSize});
 	{
-		// The sector the game's last file ends in, copied, so the image reads as whole rather than still being copied.
+		// The sector the game's last file ends in, copied, so the image reads as whole rather than still being copied; and
+		// the menus' help, whose words tell the copy's language: the original's, whose place it takes.
 		const auto Index = FGameFileIndex::Read(*ReadBootExecutable(*Disc1));
 		REQUIRE(Index);
 		uint32 End = 0;
@@ -227,10 +229,20 @@ TEST_CASE("A patched copy of a disc, a fan translation's, plays in place of the 
 				End = std::max(End, Record.Lba + (static_cast<uint32>(Record.Size) + CdSector::Form1DataSize - 1) / CdSector::Form1DataSize);
 			}
 		}
-		const std::vector<uint8> Last = RawSector(*Disc1, End - 1);
 		std::fstream File(PatchedBin, std::ios::binary | std::ios::in | std::ios::out);
-		File.seekp(static_cast<std::streamoff>(End - 1) * CdSector::RawSize);
-		File.write(reinterpret_cast<const char*>(Last.data()), static_cast<std::streamsize>(Last.size()));
+		const auto CopySector = [&Disc1, &File](uint32 Lba)
+		{
+			const std::vector<uint8> Sector = RawSector(*Disc1, Lba);
+			File.seekp(static_cast<std::streamoff>(Lba) * CdSector::RawSize);
+			File.write(reinterpret_cast<const char*>(Sector.data()), static_cast<std::streamsize>(Sector.size()));
+		};
+		CopySector(End - 1);
+		const FIndexRecord* Help = Index->Find(16, 2);
+		REQUIRE(Help != nullptr);
+		for (uint32 Offset = 0; Offset < static_cast<uint32>(Help->Size); Offset += CdSector::Form1DataSize)
+		{
+			CopySector(Help->Lba + Offset / CdSector::Form1DataSize);
+		}
 	}
 	SECTION("The original found first")
 	{

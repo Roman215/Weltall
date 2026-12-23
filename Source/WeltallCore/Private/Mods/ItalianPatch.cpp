@@ -3,6 +3,7 @@
 #include "Foundation/FileByteSource.h"
 #include "Foundation/HiddenFiles.h"
 #include "Foundation/LittleEndian.h"
+#include "Foundation/PathText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -35,7 +36,7 @@ namespace Weltall
 
 		std::string LowerExtension(const std::filesystem::path& Path)
 		{
-			std::string Extension = Path.extension().string();
+			std::string Extension = PathText(Path.extension());
 			std::transform(Extension.begin(), Extension.end(), Extension.begin(), [](unsigned char C) { return static_cast<char>(std::tolower(C)); });
 			return Extension;
 		}
@@ -201,7 +202,7 @@ namespace Weltall
 		std::vector<uint8> Bytes(static_cast<std::size_t>(Found->Size));
 		if (!(*Source)->Read(Found->Offset, Bytes))
 		{
-			return MakeError("cannot read the Italian translation's patch: " + File.string());
+			return MakeError("cannot read the Italian translation's patch: " + PathText(File));
 		}
 		return Bytes;
 	}

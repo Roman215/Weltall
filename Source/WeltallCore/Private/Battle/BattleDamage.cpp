@@ -85,6 +85,11 @@ namespace Weltall
 
 	namespace BattleSteps
 	{
+		bool LandsInStoryMode(const FBattleContext& Context)
+		{
+			return Context.Balance.bStoryMode && FBattleContext::IsParty(Context.Action.ActorSlot) && !FBattleContext::IsParty(Context.Action.TargetSlot);
+		}
+
 		uint8 RollHit(FBattleContext& Context)
 		{
 			const FBattleCommand& Command = BattleRules::Command(Context);
@@ -122,6 +127,10 @@ namespace Weltall
 			if ((Command.Flags & BattleCommandFlags::SureHit) != 0)
 			{
 				return 5;
+			}
+			if (LandsInStoryMode(Context))
+			{
+				return 1;
 			}
 			int32 Accuracy = (Actor.Status & 0x400) != 0 ? -50 : 0;
 			if (((Actor.Buffs | Actor.PermanentBuffs) & 0x1000) != 0)
@@ -552,6 +561,12 @@ namespace Weltall
 			}
 		}
 
+		uint32 RecordedDamage(const FBattleContext& Context, int32 Damage)
+		{
+			constexpr int32 DamageCap = 9999;
+			return static_cast<uint32>(Context.Balance.bDamageCap ? std::clamp(Damage, 0, DamageCap) : std::max(Damage, 0));
+		}
+
 		void HandlerDamage(FBattleContext& Context)
 		{
 			FBattleAction& Action = Context.Action;
@@ -680,7 +695,7 @@ namespace Weltall
 				Action.Results[Action.TargetSlot] = BattleResults::Miss;
 				break;
 			case 4:
-				Action.Results[Action.TargetSlot] = BattleResults::HpHeal;
+				Action.Results[Action.TargetSlot] = LandsInStoryMode(Context) ? BattleResults::HpDamage : BattleResults::HpHeal;
 				break;
 			case 5:
 				Action.Results[Action.TargetSlot] = BattleResults::Counterattack;
@@ -693,7 +708,7 @@ namespace Weltall
 				// The rebalance: Elly's critical hit doubles it.
 				Damage = bRebalance ? Damage * 2 : Damage / 3;
 			}
-			Action.Amounts[Action.TargetSlot] = static_cast<uint32>(std::clamp(Damage, 0, 9999));
+			Action.Amounts[Action.TargetSlot] = RecordedDamage(Context, Damage);
 		}
 	}
 }

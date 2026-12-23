@@ -295,6 +295,7 @@ namespace Weltall
 	{
 		bool bChose = false;
 		bool bGoesOn = true;
+		BarWidth = WideBar;
 		if (Command == SellCommand)
 		{
 			bChose = co_await RunSellMenu();
@@ -323,6 +324,7 @@ namespace Weltall
 		Flags[MenuFlag::Selection] = 1;
 		DrawnCommand = 0xFF;
 		Flags[MenuFlag::SubCommands] = 0;
+		BarWidth = NarrowBar;
 		co_return bGoesOn;
 	}
 

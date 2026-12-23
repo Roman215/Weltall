@@ -222,6 +222,8 @@ namespace Weltall
 		virtual void StopCountingTasks() = 0;
 		/** The battle event's performer in Slot has ended its sequence. */
 		virtual void SignalEventPerform(int32 Slot) = 0;
+		/** Another sequence has taken the place of the one the battle event's performer in Slot was to signal. */
+		virtual void CutEventPerform(int32 Slot) = 0;
 		/** A sequence ended a model record. */
 		virtual void CountModelRecord() = 0;
 		/**
@@ -486,6 +488,8 @@ namespace Weltall
 		std::array<FSlot, SlotCount> Slots{};
 
 	private:
+		/** The object's sequence gives way to another: nothing will signal its end, which the event may still wait on. */
+		void DropSignal(FBattleObject& Object);
 		/** The point lights: each at its bone. */
 		void UpdatePointLights();
 		/** Slot Slot's object drawn: its shadow, its shown bones' parts and its cloths into the frame, and the drawing's logic. */

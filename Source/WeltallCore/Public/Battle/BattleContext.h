@@ -4,6 +4,7 @@
 #include "Battle/BattleCommand.h"
 #include "Battle/BattleEndingState.h"
 #include "Battle/BattleEventState.h"
+#include "Battle/BattleMessageBoxes.h"
 #include "Battle/BattlePartyState.h"
 #include "Battle/BattleResultState.h"
 #include "Battle/BattleRuleOptions.h"
@@ -299,6 +300,12 @@ namespace Weltall
 		virtual void LoadBattleBank() = 0;
 		/** A battle event's instruction's presentation. */
 		virtual void PlayEventCue(const FBattleEventCue& Cue) = 0;
+		/** The window an event's message needs as the HUD types it (MeasureMessage); without a HUD, what its own glyphs do. */
+		virtual FMesExtent MeasureEventMessage(std::span<const uint8> Text, int32 MostUnits) const
+		{
+			const FMesExtent Extent = MesExtentOfCodes(Text);
+			return {Extent.WidthUnits < MostUnits ? Extent.WidthUnits : MostUnits, Extent.Lines};
+		}
 		/**
 		 * The show still plays what the last call the game waits on began: the playback's start, a boarding, the
 		 * turn's drains, the next actor readied, the poses, an event's special attack, voice or loads. The caller
@@ -453,6 +460,8 @@ namespace Weltall
 		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
 		/** The player's auto-advancing text, which the events' messages follow; the setup keeps it. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
+		/** The player's choice of the events' message boxes; the setup keeps it. */
+		EBattleMessageBoxes MessageBoxes = EBattleMessageBoxes::Original;
 		/** What the battle's result works out (BattleResult.h), and its routine with the screen. */
 		FBattleResultWork Result;
 		FBattleResultRun ResultRun;

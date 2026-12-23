@@ -62,7 +62,9 @@ namespace Weltall
 				Arc.bDimmed = true;
 				HideSelection();
 				ClearFlags(MenuFlag::ArcLabels, static_cast<int32>(ArcLabels.size()));
+				BarWidth = NarrowBar;
 				bGoesOn = co_await RunCommand(TitleCommandOffset);
+				BarWidth = WideBar;
 				bSoftResetAllowed = false;
 				IdleFrames = 0;
 				break;
@@ -168,14 +170,12 @@ namespace Weltall
 			bool bMade = Choice == ENewGame::Plus;
 			if (!bMade)
 			{
-				TResult<FGameState> NewGame = LoadNewGame();
-				if (!NewGame)
+				if (const std::optional<std::string> Failed = StartNewGame(nullptr))
 				{
-					co_await Fail(NewGame.Error().Message);
+					co_await Fail(*Failed);
 				}
 				else
 				{
-					*Services.Game = std::move(*NewGame);
 					bMade = true;
 				}
 			}

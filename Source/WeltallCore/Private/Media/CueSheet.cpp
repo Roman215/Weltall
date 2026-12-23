@@ -1,5 +1,9 @@
 #include "Media/CueSheet.h"
 
+#include "Foundation/PathText.h"
+#include "Foundation/WholeFiles.h"
+#include "Foundation/WrittenText.h"
+
 #include <cctype>
 #include <charconv>
 #include <optional>
@@ -100,7 +104,7 @@ namespace Weltall
 			const std::string_view Keyword = NextWord(Line);
 			if (Keyword == "FILE")
 			{
-				CurrentFile = SheetDirectory / std::filesystem::path(std::string(ParseFileName(Line)));
+				CurrentFile = SheetDirectory / NamedPath(ParseFileName(Line));
 			}
 			else if (Keyword == "TRACK")
 			{
@@ -131,5 +135,19 @@ namespace Weltall
 			return MakeError("the sheet has no tracks");
 		}
 		return Tracks;
+	}
+
+	TResult<std::vector<FCueTrack>> ReadCueSheet(const std::filesystem::path& Sheet)
+	{
+		const auto Bytes = ReadWholeFile(Sheet);
+		if (!Bytes)
+		{
+			return Bytes.Error();
+		}
+		if (!*Bytes)
+		{
+			return MakeError("cannot open " + PathText(Sheet));
+		}
+		return ParseCueSheet(WrittenText(**Bytes), Sheet.parent_path());
 	}
 }

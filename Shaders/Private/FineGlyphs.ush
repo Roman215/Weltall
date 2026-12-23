@@ -1,0 +1,109 @@
+// The game's text drawn in a font finer than its pixels (Weltall::FFineGlyphs). VRAM's text images hold two lines each, a
+// line's glyphs in two bits of every pixel, and each frame draws one of them through a CLUT that shows its bits alone. Where a
+// glyph is marked (Weltall::FVramGlyphs), its bits are taken from the finer font instead, as shares of the pixel drawn; the
+// CLUT, the colours and everything else stay the game's. What it reads is declared by the shader before it, PsxVram.ush included.
+
+#pragma once
+
+// A mark's parts (Weltall::GlyphMark), and the sheet's cells (Weltall::FFineGlyphs).
+#define GLYPH_CELL_MASK 0x1FF
+#define GLYPH_COLUMN_SHIFT 9
+#define GLYPH_ROW_SHIFT 11
+#define GLYPH_LETTER_ONLY 0x8000
+#define GLYPH_SHEET_COLUMNS 16
+#define GLYPH_CELL_SIZE float2(12.0, 13.0)
+
+// The most readings of the sheet across a pixel of the output; each takes in two of its texels.
+#define GLYPH_MOST_TAPS 8
+
+// What a marked glyph covers of an output pixel that lies Part of the way into one of the unit's four pixels (Pixel) and is
+// Footprint of the game's pixels large: the letter's share, and the letter's with its outline.
+float2 GlyphCoverage(uint Mark, uint Pixel, float2 Part, float2 Footprint)
+{
+	const uint Cell = (Mark & GLYPH_CELL_MASK) - 1;
+	const float2 Corner = float2(Cell % GLYPH_SHEET_COLUMNS, Cell / GLYPH_SHEET_COLUMNS) * GLYPH_CELL_SIZE;
+	const float2 At = float2(((Mark >> GLYPH_COLUMN_SHIFT) & 3) * 4 + Pixel, (Mark >> GLYPH_ROW_SHIFT) & 15) + Part;
+	const float Scale = float(GlyphScale);
+	float2 SheetSize;
+	GlyphSheet.GetDimensions(SheetSize.x, SheetSize.y);
+	const int2 Taps = clamp(int2(ceil(Footprint * Scale * 0.5)), 1, GLYPH_MOST_TAPS);
+	// Magnified, a texel is one colour but in the pixel its edge crosses.
+	const float2 Edge = clamp(Footprint * Scale / float2(Taps), 1e-4, 1.0);
+	float2 Sum = 0.0;
+	[loop]
+	for (int Y = 0; Y < Taps.y; ++Y)
+	{
+		[loop]
+		for (int X = 0; X < Taps.x; ++X)
+		{
+			const float2 Tap = At + ((float2(X, Y) + 0.5) / float2(Taps) - 0.5) * Footprint;
+			// Kept half a texel inside its cell, so nothing of the sheet's next glyph is read.
+			const float2 Texel = clamp(Tap * Scale - 0.5, 0.0, GLYPH_CELL_SIZE * Scale - 1.0);
+			const float2 Base = floor(Texel);
+			const float2 Blend = saturate((Texel - Base - 0.5) / Edge + 0.5);
+			Sum += GlyphSheet.SampleLevel(GlyphSampler, (Corner * Scale + Base + 0.5 + Blend) / SheetSize, 0.0);
+		}
+	}
+	return Sum / float(Taps.x * Taps.y);
+}
+
+// The shares of an output pixel in which one line's two bits are 0, 1, 2 and 3: as the image holds them (Held), or as the marked glyph
+// covers it (2 its outline, 3 its letter).
+float4 GlyphLineShares(uint Mark, uint Held, uint Pixel, float2 Part, float2 Footprint)
+{
+	if (Mark == 0)
+	{
+		return float4(Held == 0 ? 1.0 : 0.0, Held == 1 ? 1.0 : 0.0, Held == 2 ? 1.0 : 0.0, Held == 3 ? 1.0 : 0.0);
+	}
+	const float2 Coverage = GlyphCoverage(Mark, Pixel, Part, Footprint);
+	if ((Mark & GLYPH_LETTER_ONLY) != 0)
+	{
+		return float4(1.0 - Coverage.x, Coverage.x, 0.0, 0.0);
+	}
+	const float Inked = max(Coverage.x, Coverage.y);
+	return float4(1.0 - Inked, 0.0, Inked - Coverage.x, Coverage.x);
+}
+
+// The text at a texel of the packed texture (Part of the way into it, in an output pixel Footprint texels large) where VRAM holds
+// marked glyphs, false elsewhere: the colour of the texels of Kinds (a bit per TEXEL_ kind) there, and how much of the output
+// pixel they cover.
+bool SampleGlyphs(Texture2D<uint> Vram, uint Texture, int2 UV, float2 Part, float2 Footprint, uint Kinds, out float3 Rgb, out float Coverage)
+{
+	Rgb = 0.0;
+	Coverage = 0.0;
+	// Text lies in 4-bit pages of the console's rows.
+	if (GlyphScale == 0 || Texture >= PSX_FIRST_PICTURE || ((Texture >> 5) & 7) != 0)
+	{
+		return false;
+	}
+	const uint U = uint(UV.x) & 255;
+	const int UnitX = (int(Texture & 0xF) * 64 + int(U >> 2)) & (VRAM_WIDTH - 1);
+	const int UnitY = PsxPageY(Texture) + (UV.y & 255);
+	const uint Marks = GlyphMarks.Load(int3(UnitX, UnitY, 0));
+	if (Marks == 0)
+	{
+		return false;
+	}
+	const uint Pixel = U & 3;
+	const uint Held = PsxVramUnit(Vram, UnitX, UnitY) >> (Pixel * 4);
+	const float4 Even = GlyphLineShares(Marks & 0xFFFF, Held & 3, Pixel, Part, Footprint);
+	const float4 Odd = GlyphLineShares(Marks >> 16, (Held >> 2) & 3, Pixel, Part, Footprint);
+	const int ClutX = int((Texture >> 8) & 0x3F) * 16;
+	const int ClutY = PsxClutY(Texture);
+	for (uint Index = 0; Index < 16; ++Index)
+	{
+		const float Share = Even[Index & 3] * Odd[Index >> 2];
+		if (Share <= 0.0)
+		{
+			continue;
+		}
+		const FPsxTexel Texel = PsxTexelOf(PsxVramUnit(Vram, ClutX + int(Index), ClutY));
+		if (((Kinds >> Texel.Kind) & 1) != 0)
+		{
+			Rgb += Texel.Rgb * Share;
+			Coverage += Share;
+		}
+	}
+	Rgb = Coverage > 0.0 ? Rgb / Coverage : 0.0;
+	return true;
+}

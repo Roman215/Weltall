@@ -116,6 +116,8 @@ TEST_CASE("Integer scaling draws every screen in play at one whole scale, the pi
 	const FPictureArea Field = PictureArea(1920, 1080, Options, PlayScreen);
 	CHECK(Field == FPictureArea{{164, 92, 1592, 896}, 4});
 	CHECK(Field.Layout(PlayScreen).ToDisplay({0, 0, 320, 224}) == FDisplayRect{156, 0, 1280, 896});
+	// From the display's corner, as a frame's draws place the screen.
+	CHECK(Field.ScreenRect(PlayScreen) == FDisplayRect{320, 92, 1280, 896});
 	const FPictureArea WorldMap = PictureArea(1920, 1080, Options, {320, 216});
 	CHECK(WorldMap == Field);
 	CHECK(WorldMap.Layout({320, 216}).ToDisplay({0, 0, 320, 216}) == FDisplayRect{156, 16, 1280, 864});
@@ -123,6 +125,7 @@ TEST_CASE("Integer scaling draws every screen in play at one whole scale, the pi
 	// A movie's 240 rows at the same scale, in an area tall enough for them.
 	const FPictureArea Movie = PictureArea(1920, 1080, Options, {320, 240});
 	CHECK(Movie == FPictureArea{{107, 60, 1706, 960}, 4});
+	CHECK(Movie.ScreenRect({320, 240}) == FDisplayRect{320, 60, 1280, 960});
 
 	// 4K holds 224 nine times, its picture's sides exact.
 	CHECK(PictureArea(3840, 2160, Options, PlayScreen) == FPictureArea{{128, 72, 3584, 2016}, 9});
@@ -144,6 +147,25 @@ TEST_CASE("Integer scaling in 4:3 keeps the console's 240 lines, the screen's ro
 	CHECK(Field == FPictureArea{{320, 60, 1280, 960}, 4});
 	CHECK(Field.Layout(PlayScreen).Rows(1280, PlayScreen) == FDisplayRect{0, 32, 1280, 896});
 	CHECK(PictureArea(1920, 1080, Options, {320, 240}) == Field);
+}
+
+TEST_CASE("A frame in 4:3 is composed at its rows' own proportions, then mapped onto the whole picture", "[Presentation]")
+{
+	FDisplayOptions Options;
+	Options.Aspect = EDisplayAspect::Standard;
+	const FPictureArea Shown = PictureArea(1920, 1080, Options, PlayScreen);
+	REQUIRE(Shown == FPictureArea{{240, 0, 1440, 1080}, 0});
+	CHECK(ComposedArea(Shown, Options, PlayScreen) == FPictureArea{{0, 0, 1440, 1008}, 0});
+	CHECK(ComposedArea(Shown, Options, {320, 240}) == FPictureArea{{0, 0, 1440, 1080}, 0});
+	// Never higher than what it is shown in.
+	CHECK(ComposedArea(Shown, Options, {320, 256}) == FPictureArea{{0, 0, 1440, 1080}, 0});
+	CHECK(ComposedArea(Shown, Options, {}) == FPictureArea{{0, 0, 1440, 1080}, 0});
+
+	Options.bIntegerScaling = true;
+	const FPictureArea Whole = PictureArea(1920, 1080, Options, PlayScreen);
+	CHECK(ComposedArea(Whole, Options, PlayScreen) == FPictureArea{{0, 0, 1280, 960}, 4});
+	Options = {};
+	CHECK(ComposedArea(PictureArea(1920, 1080, Options, PlayScreen), Options, PlayScreen) == FPictureArea{{0, 0, 1920, 1080}, 0});
 }
 
 TEST_CASE("Integer scaling leaves a display too small for one whole scale as it was", "[Presentation]")

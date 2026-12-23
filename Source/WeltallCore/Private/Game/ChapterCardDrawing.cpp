@@ -2,6 +2,7 @@
 
 #include "Game/ChapterCard.h"
 #include "Game/ChapterTitles.h"
+#include "Menu/OptionsText.h"
 #include "Text/MesFont.h"
 
 #include <algorithm>
@@ -38,12 +39,12 @@ namespace Weltall
 
 	std::string FChapterCardDrawing::Text(const FChapter& Chapter)
 	{
-		return "Chapter " + std::to_string(Chapter.Number) + ": " + Chapter.Title;
+		return OptionsText::Fill(OptionsText::ChapterLine, {std::to_string(Chapter.Number), Chapter.Title});
 	}
 
 	std::string FChapterCardDrawing::Text(const FChapter& Chapter, int32 Part, std::string_view Subtitle)
 	{
-		return "Chapter " + std::to_string(Chapter.Number) + static_cast<char>('a' + Part - 1) + ": " + std::string(Subtitle);
+		return OptionsText::Fill(OptionsText::ChapterLine, {std::to_string(Chapter.Number) + static_cast<char>('a' + Part - 1), Subtitle});
 	}
 
 	void FChapterCardDrawing::Build(std::string_view Line, int32 Level, const FMesFont& Font, FDrawList& Out)

@@ -5,12 +5,17 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Foundation/Result.h"
+#include "GenericPlatform/GenericPlatformOutputDevices.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Host/GameServices.h"
+#include "Host/HostNotices.h"
 #include "Input/ButtonGlyphSubsystem.h"
 #include "Input/KeyListenerSubsystem.h"
 #include "Input/WeltallPlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Menu/MenuLanguage.h"
 #include "Menu/OptionsText.h"
+#include "Misc/Paths.h"
 #include "Screens/GameLoopScreen.h"
 #include "Screens/GameScreenSubsystem.h"
 #include "Shell/DeviceFilesSubsystem.h"
@@ -19,9 +24,12 @@
 #include "Shell/GameModsSubsystem.h"
 #include "Shell/GameAssetsSubsystem.h"
 #include "Shell/GameNotice.h"
+#include "Shell/GameVersion.h"
 #include "Shell/GameWindowSubsystem.h"
+#include "Shell/PlayerFolders.h"
 #include "Shell/PlayerSettingsSubsystem.h"
 #include "Shell/SaveStoreSubsystem.h"
+#include "Shell/UpdatesSubsystem.h"
 #include "TimerManager.h"
 #include "WeltallLog.h"
 #include "Widgets/Layout/SBorder.h"
@@ -42,17 +50,9 @@ namespace
 		return FText::FromString(FString(UTF8_TO_TCHAR(Message.c_str())));
 	}
 
-	std::string FileCount(int32 Count)
+	std::filesystem::path LogFile()
 	{
-		namespace Text = Weltall::OptionsText::Saves;
-		return Count == 1 ? std::string(Text::OneFile) : Weltall::OptionsText::Fill(Text::ManyFiles, {std::to_string(Count)});
-	}
-
-	/** Why a transfer failed, as the end of a sentence. */
-	std::string_view Reason(Weltall::ETransferFailure Failure)
-	{
-		const std::size_t Number = static_cast<std::size_t>(Failure);
-		return Number == 0 || Number > Weltall::OptionsText::Discs::Reasons.size() ? std::string_view() : Weltall::OptionsText::Discs::Reasons[Number - 1];
+		return std::filesystem::path(*FPaths::ConvertRelativePathToFull(FGenericPlatformOutputDevices::GetAbsoluteLogFilename()));
 	}
 }
 
@@ -119,10 +119,10 @@ void AWeltallGameMode::ShowDiscsPicked(bool bContinue)
 
 void AWeltallGameMode::LookForDiscs()
 {
-	UGameDiscsSubsystem* Discs = GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>();
-	Discs->Rescan();
-	const bool bFirst = Discs->Library().PlayableDisc(1) != nullptr;
-	const bool bSecond = Discs->Library().PlayableDisc(2) != nullptr;
+	Weltall::FGameDiscs& Discs = GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->Discs();
+	Discs.Rescan();
+	const bool bFirst = Discs.Library().PlayableDisc(1) != nullptr;
+	const bool bSecond = Discs.Library().PlayableDisc(2) != nullptr;
 	// Discs added through the picker may come one at a time: the player is not hurried past the other.
 	const bool bWaitForOther = UDeviceFilesSubsystem::UsesPicker() && bFirst != bSecond;
 	if (bWaitForOther && !bContinueOffered)
@@ -176,7 +176,7 @@ void AWeltallGameMode::ShowNotice(const FText& Text, bool bOverPicture, TArray<F
 {
 	if (UDeviceFilesSubsystem::UsesPicker())
 	{
-		Buttons.Add({NSLOCTEXT("Weltall", "ExitGame", "Exit"), [this]() { QuitGame(); }});
+		Buttons.Add({TextOf(std::string(Weltall::OptionsText::Window::Exit)), [this]() { QuitGame(); }});
 	}
 	HideNotice();
 	const FGameNotice Shown = MakeGameNotice(Text, bOverPicture, MoveTemp(Buttons));
@@ -225,8 +225,15 @@ void AWeltallGameMode::HideNotice()
 	}
 }
 
+bool AWeltallGameMode::WantsFreeMouse() const
+{
+	const Weltall::FDisplayOptions& Display = GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().Display;
+	return FPlatformProperties::SupportsWindowedMode() && !Display.bFullScreen && Display.WindowMouse == Weltall::EWindowMouse::Free;
+}
+
 void AWeltallGameMode::FollowInput()
 {
+	bMouseFree = WantsFreeMouse();
 	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (Player == nullptr)
 	{
@@ -238,7 +245,7 @@ void AWeltallGameMode::FollowInput()
 #else
 	const bool bPointer = NoticeButton.IsValid() || GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->IsChoosingFolder();
 #endif
-	if (bPointer)
+	if (bPointer || bMouseFree)
 	{
 		FInputModeGameAndUI Mode;
 		if (NoticeButton)
@@ -246,161 +253,42 @@ void AWeltallGameMode::FollowInput()
 			Mode.SetWidgetToFocus(NoticeButton);
 		}
 		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetHideCursorDuringCapture(!bPointer);
 		Player->SetInputMode(Mode);
 	}
 	else
 	{
 		Player->SetInputMode(FInputModeGameOnly());
 	}
-	Player->SetShowMouseCursor(bPointer);
+	Player->SetShowMouseCursor(bPointer || bMouseFree);
 }
 
 FText AWeltallGameMode::DiscsMissing() const
 {
-	namespace Text = Weltall::OptionsText::Discs;
-	const auto Shown = [](const FString& Folder)
-	{
-		const std::u8string Name = std::filesystem::path(*Folder).make_preferred().u8string();
-		return std::string(Name.begin(), Name.end());
-	};
-	std::string Message = std::string(Text::Missing) + "\n\n" + Weltall::OptionsText::Fill(Text::WhereTheyGo, {Shown(UGameDiscsSubsystem::GamesFolder())});
-	Message += "\n\n" + (FolderDialog::IsAvailable() ? std::string(Text::ChooseFolder) : Weltall::OptionsText::Fill(Text::FolderSetting, {Shown(UPlayerSettingsSubsystem::SettingsFile())}));
-	if (const FString Chosen = GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->ChosenFolder(); !Chosen.IsEmpty())
-	{
-		Message += "\n\n" + Weltall::OptionsText::Fill(Text::ChosenFolder, {Shown(Chosen)});
-	}
-	const std::string Found = DiscsFound();
-	if (!Found.empty())
-	{
-		Message += "\n\n" + Found;
-	}
-	return TextOf(Message);
-}
-
-std::string AWeltallGameMode::DiscsFound() const
-{
-	namespace Text = Weltall::OptionsText::Discs;
-	const Weltall::FGameLibrary& Library = GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->Library();
-	const std::filesystem::path Folder = std::filesystem::path(*UGameDiscsSubsystem::GamesFolder()).make_preferred();
-	// Files by their place in the Games folder, those of the disc folder by their whole path.
-	const auto Shown = [&Folder](const std::filesystem::path& File)
-	{
-		const std::filesystem::path Relative = File.lexically_relative(Folder);
-		const bool bInGames = !Relative.empty() && *Relative.begin() != "..";
-		const std::u8string Name = (bInGames ? Relative : File.lexically_normal().make_preferred()).u8string();
-		return std::string(Name.begin(), Name.end());
-	};
-	std::string Message;
-	const auto Paragraph = [&Message](const std::string& Lines)
-	{
-		Message += (Message.empty() ? "" : "\n\n") + Lines;
-	};
-	for (const Weltall::EDiscRelease Release : Library.Releases())
-	{
-		const std::string_view Number = Weltall::DiscNumberOfRelease(Release) == 1 ? "1" : "2";
-		Paragraph(Weltall::OptionsText::Fill(Text::Found, {Number, Shown(Library.FileOf(Release))}));
-	}
-	constexpr std::size_t MostListed = 12;
-	if (!Library.Notes().empty())
-	{
-		std::string NotUsed(Text::NotUsed);
-		for (std::size_t Index = 0; Index < Library.Notes().size() && Index < MostListed; ++Index)
-		{
-			const Weltall::FLibraryNote& Note = Library.Notes()[Index];
-			NotUsed += "\n" + Weltall::OptionsText::Fill(Text::NotUsedFile, {Shown(Note.File), Note.Text});
-		}
-		if (Library.Notes().size() > MostListed)
-		{
-			NotUsed += "\n" + Weltall::OptionsText::Fill(Text::More, {std::to_string(Library.Notes().size() - MostListed)});
-		}
-		Paragraph(NotUsed);
-	}
-	return Message;
+	const std::filesystem::path SettingsFile = PlayerProfile().SettingsFile();
+	return TextOf(Weltall::DiscsMissingText(GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->Discs(), FolderDialog::IsAvailable() ? nullptr : &SettingsFile));
 }
 
 FText AWeltallGameMode::DiscsAdded() const
 {
-	namespace Text = Weltall::OptionsText::Discs;
-	const Weltall::FTransferStatus Status = GetGameInstance()->GetSubsystem<UDeviceFilesSubsystem>()->Status();
-	std::string Message;
-	switch (Weltall::IsDiscTransfer(Status.Kind) ? Status.State : Weltall::ETransferState::Idle)
-	{
-	case Weltall::ETransferState::Copying:
-		if (Status.Kind == Weltall::EDeviceTransfer::DiscFolder && Status.Files == 0)
-		{
-			// A folder's disc images are counted before any is copied.
-			Message = Weltall::OptionsText::Fill(Text::Scanning, {Status.Name, std::to_string(Status.File)});
-		}
-		else if (Status.Files > 1)
-		{
-			Message = Weltall::OptionsText::Fill(Text::CopyingMany, {Status.Name, std::to_string(Status.File), std::to_string(Status.Files), std::to_string(Status.Percent())});
-		}
-		else
-		{
-			Message = Weltall::OptionsText::Fill(Text::CopyingOne, {Status.Name, std::to_string(Status.Percent())});
-		}
-		break;
-	case Weltall::ETransferState::Done:
-		Message = Weltall::OptionsText::Fill(Text::Copied, {FileCount(Status.Files)});
-		break;
-	case Weltall::ETransferState::Failed:
-		if (Status.Failure == Weltall::ETransferFailure::NoDiscImages)
-		{
-			Message = Weltall::OptionsText::Fill(Text::NoNewDiscs, {Status.Name});
-			break;
-		}
-		Message = Status.Name.empty() ? Weltall::OptionsText::Fill(Text::NotCopiedNoName, {Reason(Status.Failure)})
-									  : Weltall::OptionsText::Fill(Text::NotCopied, {Status.Name, Reason(Status.Failure)});
-		break;
-	default:
-		break;
-	}
-	const Weltall::FGameLibrary& Library = GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->Library();
-	const bool bFirst = Library.PlayableDisc(1) != nullptr;
-	if (bFirst != (Library.PlayableDisc(2) != nullptr))
-	{
-		const std::string_view Ready = bFirst ? "1" : "2";
-		Message += (Message.empty() ? "" : "\n\n") + Weltall::OptionsText::Fill(Text::OneDiscReady, {Ready, bFirst ? "2" : "1", Ready});
-	}
-	const std::string Found = DiscsFound();
-	if (!Found.empty())
-	{
-		Message += (Message.empty() ? "" : "\n\n") + Found;
-	}
-	return TextOf(Message);
+	const UGameInstance* Game = GetGameInstance();
+	return TextOf(Weltall::DiscsAddedText(Game->GetSubsystem<UDeviceFilesSubsystem>()->Status(), Game->GetSubsystem<UGameDiscsSubsystem>()->Discs()));
 }
 
 void AWeltallGameMode::ShowStopped(const Weltall::FError& Error, bool bStarted)
 {
+	const std::string Version(TCHAR_TO_UTF8(*GameVersion()));
 	if (!UDeviceFilesSubsystem::UsesPicker())
 	{
-		ShowNotice(GameStoppedText(Error, bStarted), bStarted);
+		const std::filesystem::path Log = LogFile();
+		ShowNotice(TextOf(Weltall::GameStoppedText(Error, bStarted, &Log, Version)), bStarted);
 		return;
 	}
 	UDeviceFilesSubsystem* Picker = GetGameInstance()->GetSubsystem<UDeviceFilesSubsystem>();
 	TArray<FNoticeButton> Buttons;
 	Buttons.Add({TextOf(std::string(Weltall::OptionsText::Stop::SaveLogButton)), [Picker]() { Picker->Start(Weltall::EDeviceTransfer::Log); }});
-	ShowNotice(GameStoppedText(Error, bStarted, true), bStarted, MoveTemp(Buttons), [this]() { return LogSaved(); });
-}
-
-FText AWeltallGameMode::LogSaved() const
-{
-	namespace Text = Weltall::OptionsText::Stop;
-	const Weltall::FTransferStatus Status = GetGameInstance()->GetSubsystem<UDeviceFilesSubsystem>()->Status();
-	if (Status.Kind != Weltall::EDeviceTransfer::Log)
-	{
-		return FText::GetEmpty();
-	}
-	switch (Status.State)
-	{
-	case Weltall::ETransferState::Done:
-		return TextOf(std::string(Text::LogSaved));
-	case Weltall::ETransferState::Failed:
-		return TextOf(Weltall::OptionsText::Fill(Text::LogNotSaved, {Reason(Status.Failure)}));
-	default:
-		return FText::GetEmpty();
-	}
+	ShowNotice(TextOf(Weltall::GameStoppedText(Error, bStarted, nullptr, Version)), bStarted, MoveTemp(Buttons),
+		[Picker]() { return TextOf(Weltall::LogSavedText(Picker->Status())); });
 }
 
 void AWeltallGameMode::QuitGame()
@@ -417,18 +305,22 @@ void AWeltallGameMode::QuitGame()
 bool AWeltallGameMode::StartGame()
 {
 	UGameInstance* Game = GetGameInstance();
-	UGameDiscsSubsystem* Discs = Game->GetSubsystem<UGameDiscsSubsystem>();
-	const Weltall::FIso9660* FirstDisc = Discs->Library().PlayableDisc(1);
-	const Weltall::FIso9660* SecondDisc = Discs->Library().PlayableDisc(2);
-	const Weltall::FIso9660* Disc = FirstDisc != nullptr ? FirstDisc : SecondDisc;
+	UGameDiscsSubsystem* DiscFolders = Game->GetSubsystem<UGameDiscsSubsystem>();
+	Weltall::FGameDiscs& Discs = DiscFolders->Discs();
+	// The notices shown without a game are in the menus' language too.
+	Weltall::SetMenuLanguage(Weltall::ShownMenuLanguage(Game->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().MenuLanguage, Discs.Library().PlayedLanguage()));
+	Game->GetSubsystem<USaveStoreSubsystem>()->Open(Discs.Library().PlayedEdition());
+	const Weltall::FIso9660* Disc = Discs.StartDisc();
 	if (Disc == nullptr)
 	{
 		return false;
 	}
 	Game->GetSubsystem<UGameWindowSubsystem>()->ShowGameIcon(*Disc);
-	// The discs found since the game started (the first, looked for again) take the mods' files before they are read.
-	UGameModsSubsystem* Mods = Game->GetSubsystem<UGameModsSubsystem>();
-	Mods->Refresh();
+	// The discs found since the game started (the first, looked for again) take the mods' files and the player's assets before they are read.
+	const Weltall::FPlayerMods& Mods = Game->GetSubsystem<UGameModsSubsystem>()->Mods();
+	Mods.GiveTo(Discs.Library());
+	Weltall::FPlayerAssets* Assets = &Game->GetSubsystem<UGameAssetsSubsystem>()->Assets();
+	Assets->GiveToDiscs();
 	// The game runs from power-on, its sound started with it and started again when the console restarts.
 	UGameSoundSubsystem* Sound = Game->GetSubsystem<UGameSoundSubsystem>();
 	FGameLoopScreen::FStartSound StartSound = [Sound, Disc]() { return Sound->Start(*Disc) ? Sound->Session() : nullptr; };
@@ -436,7 +328,7 @@ bool AWeltallGameMode::StartGame()
 	// Disc 2 is read beside disc 1 when the player has it, so the disc change's "INSERT DISC 2" is only confirmed;
 	// without it the Games folder is looked in again as the game asks for it, as it is for disc 1 when the game
 	// starts from disc 2 (its New Game and disc 1's saves ask for disc 1).
-	auto Started = FGameLoopScreen::PowerOn(*Disc, MoveTemp(StartSound), Settings->Settings(), FirstDisc != nullptr ? SecondDisc : nullptr);
+	auto Started = FGameLoopScreen::PowerOn(*Disc, MoveTemp(StartSound), Settings->Settings(), Discs.OtherDisc());
 	if (!Started)
 	{
 		UE_LOG(LogWeltall, Error, TEXT("The game cannot start: %hs"), Started.Error().Message.c_str());
@@ -444,51 +336,45 @@ bool AWeltallGameMode::StartGame()
 		return true;
 	}
 	const TSharedRef<FGameLoopScreen> Screen = *Started;
-	Screen->SetButtonGlyphs(Game->GetSubsystem<UButtonGlyphSubsystem>());
-	Screen->SetSaves(&Game->GetSubsystem<USaveStoreSubsystem>()->Store());
-	Screen->SetSaveStates(&Game->GetSubsystem<USaveStoreSubsystem>()->States());
-	Screen->SetCameraMoved([Settings](const Weltall::FFieldCameraOffsets& Field, const Weltall::FWorldMapCameraOffsets& WorldMap)
+	Weltall::FGameServices Services;
+	Services.Settings = &Settings->Keeper();
+	Services.Discs = &Discs;
+	Services.Mods = &Mods;
+	Services.Saves = &Game->GetSubsystem<USaveStoreSubsystem>()->Store();
+	Services.States = &Game->GetSubsystem<USaveStoreSubsystem>()->States();
+	Services.Glyphs = Game->GetSubsystem<UButtonGlyphSubsystem>();
+	Services.Keys = Game->GetSubsystem<UKeyListenerSubsystem>();
+	Services.Assets = Assets;
+	Services.DiscsLookedFor = [Assets]() { Assets->GiveToDiscs(); };
+	Services.DeviceFiles = Game->GetSubsystem<UDeviceFilesSubsystem>()->Files();
+	Services.DiscFolder = DiscFolders->FolderChooser();
+	Services.Updates = Game->GetSubsystem<UUpdatesSubsystem>()->Updates();
+	Services.DisplayModes = [Window = Game->GetSubsystem<UGameWindowSubsystem>()]() { return Window->Modes(); };
+	Services.Quit = [Mode = TWeakObjectPtr<AWeltallGameMode>(this)]()
 	{
-		Settings->KeepCameraOffsets(Field, WorldMap);
-	});
-	Screen->SetBattleSpeedStepped([Settings](Weltall::EBattleSpeed Speed) { Settings->KeepBattleSpeed(Speed); });
-	Screen->SetMenuKeys(Game->GetSubsystem<UKeyListenerSubsystem>());
-	UGameAssetsSubsystem* Assets = Game->GetSubsystem<UGameAssetsSubsystem>();
-	Screen->SetMenuAssets(Assets);
-	Screen->SetMenuDeviceFiles(Game->GetSubsystem<UDeviceFilesSubsystem>()->Files());
-	Screen->SetMenuDiscFolder(Discs->FolderChooser());
-	Screen->SetMenuMods([Mods]() { return Mods->MenuMods(); });
-	Screen->SetPerfectWorksSubtitles(Mods->PerfectWorksSubtitles(), Mods->MenuMods().PerfectWorksInUse.bEnabled);
-	Screen->SetDisplayModes([Window = Game->GetSubsystem<UGameWindowSubsystem>()]() { return Window->Modes(); });
-	Screen->SetSettingsFollowed([Settings](const Weltall::FPlayerSettings& Changed) { Settings->Follow(Changed); });
-	Screen->SetSettingsKept([Settings](const Weltall::FPlayerSettings& Kept) { Settings->Change(Kept); });
-	Screen->SetQuit([Weak = TWeakObjectPtr<AWeltallGameMode>(this)]()
-	{
-		if (AWeltallGameMode* Mode = Weak.Get())
+		if (AWeltallGameMode* Playing = Mode.Get())
 		{
-			Mode->QuitGame();
+			Playing->QuitGame();
 		}
-	});
-	Screen->SetDiscSought([Discs, Assets, Mods](Weltall::EDiscRelease Release)
-	{
-		Discs->Rescan();
-		Assets->Refresh();
-		Mods->Refresh();
-		return Discs->Find(Release);
-	});
-	Screen->SetStopped([Mode = TWeakObjectPtr<AWeltallGameMode>(this)](const Weltall::FError& Error)
+	};
+	Services.Stopped = [Mode = TWeakObjectPtr<AWeltallGameMode>(this)](const Weltall::FError& Error)
 	{
 		if (AWeltallGameMode* Playing = Mode.Get())
 		{
 			Playing->ShowStopped(Error, true);
 		}
-	});
+	};
+	Weltall::GiveServices(Screen->Run(), MoveTemp(Services));
 	Game->GetSubsystem<UGameScreenSubsystem>()->Show(Screen);
-	SettingsChanged = Settings->OnSettingsChanged.AddLambda([Settings, Weak = Screen.ToWeakPtr()]()
+	SettingsChanged = Settings->OnSettingsChanged.AddWeakLambda(this, [this, Settings, Weak = Screen.ToWeakPtr()]()
 	{
+		if (WantsFreeMouse() != bMouseFree)
+		{
+			FollowInput();
+		}
 		if (const TSharedPtr<FGameLoopScreen> Shown = Weak.Pin())
 		{
-			Shown->ApplySettings(Settings->Settings());
+			Shown->Run().ApplySettings(Settings->Settings());
 		}
 	});
 	return true;

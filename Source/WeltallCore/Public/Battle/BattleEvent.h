@@ -104,6 +104,9 @@ namespace Weltall
 	/** The show's report that combatant slot Slot's signalled sequence has ended. */
 	WELTALLCORE_API void FinishBattleEventPerform(FBattleContext& Context, uint8 Slot);
 
+	/** The show's report that another sequence has taken the place of combatant slot Slot's signalled one. */
+	WELTALLCORE_API void CutBattleEventPerform(FBattleContext& Context, uint8 Slot);
+
 	/** The show's report that combatant slot Slot's scripted animation or motion has ended. */
 	WELTALLCORE_API void FinishBattleEventMotion(FBattleContext& Context, uint8 Slot);
 }

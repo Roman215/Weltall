@@ -38,6 +38,11 @@ namespace Weltall
 		static constexpr uint32 IndexBytes = 0x7FFC;
 
 		WELTALLCORE_API static TResult<FGameFileIndex> Read(const FPsxExecutable& Executable);
+		/** That of the program Disc boots. */
+		WELTALLCORE_API static TResult<FGameFileIndex> ReadFrom(const FIso9660& Disc);
+
+		/** Whether it is a disc of the Japanese release, whose programs are laid out otherwise (ReadProgramFile). */
+		bool IsJapanese() const { return bJapanese; }
 
 		const std::vector<FIndexRecord>& Records() const { return AllRecords; }
 
@@ -53,7 +58,7 @@ namespace Weltall
 		/** Record's name, or none for a record before every directory's start. */
 		WELTALLCORE_API std::optional<FFileName> NameOf(std::size_t Record) const;
 
-		/** The movie subtitles the supported undub keeps in the index's spare space; none on other discs. */
+		/** The movie subtitles the supported undub, and patches built on it, keep in the index's spare space; none on other discs. */
 		const FMovieSubtitleTable& MovieSubtitles() const { return Subtitles; }
 
 		/**
@@ -69,6 +74,7 @@ namespace Weltall
 		std::array<uint16, DirectoryCount> DirectoryStarts{};
 		FMovieSubtitleTable Subtitles;
 		std::optional<std::size_t> TranslationStart;
+		bool bJapanese = false;
 	};
 
 	/**

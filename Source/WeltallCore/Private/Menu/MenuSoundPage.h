@@ -4,7 +4,7 @@
 
 namespace Weltall::SoundPage
 {
-	/** The page's rows: its subtitles' source only where a disc or mod gives subtitles. */
+	/** The page's rows: the game's version only where there are two, its subtitles' source only where a disc or mod gives subtitles. */
 	int32 RowCount(const FSoundSources& Sources);
 
 	/**

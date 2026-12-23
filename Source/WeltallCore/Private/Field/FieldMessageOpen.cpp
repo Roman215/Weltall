@@ -321,7 +321,9 @@ namespace Weltall::EventOps
 		const bool bSized = Mode == EMode::AtSpeaker || Mode == EMode::Centered;
 		Place.Width = Messages.Table.WidthUnits(Place.Message);
 		Place.Lines = Messages.Table.Lines(Place.Message);
-		if (bSized)
+		// The Japanese release places the window by the message's own size, and gives it the script's only then.
+		const bool bPlacedByMessage = Messages.Text.Font != nullptr && Messages.Text.Font->Encoding().IsJapanese();
+		if (bSized && !bPlacedByMessage)
 		{
 			Place.Width = State.WindowWidth != 0 ? State.WindowWidth : Place.Width;
 			Place.Lines = State.WindowLines != 0 ? State.WindowLines : Place.Lines;

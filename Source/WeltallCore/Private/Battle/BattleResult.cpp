@@ -381,9 +381,10 @@ namespace Weltall
 
 		/**
 		 * The first Deathblow not yet learned whose level and every threshold the member's counters reach; none past the first
-		 * too high. Without levels (bLevels false) each move before the list's first unused entry (level FFh) needs level 1.
+		 * too high. Without levels each move before the list's first unused entry (level FFh) needs level 1; without
+		 * practice none of them needs its thresholds.
 		 */
-		uint8 LearnDeathblow(FResultState& S, uint32 Id, const FBattleCombatant& Member, bool bLevels)
+		uint8 LearnDeathblow(FResultState& S, uint32 Id, const FBattleCombatant& Member, bool bLevels, bool bPractice)
 		{
 			constexpr uint8 Unused = 0xFF;
 			const uint32 Limit = (S.Story() & LateTier) != 0 ? 13 : 7;
@@ -407,7 +408,7 @@ namespace Weltall
 					return 0;
 				}
 				bool bReached = true;
-				for (std::size_t Counter = 0; Counter < Member.DeathblowCounters.size(); ++Counter)
+				for (std::size_t Counter = 0; (bPractice || bPastList) && Counter < Member.DeathblowCounters.size(); ++Counter)
 				{
 					if (Member.DeathblowCounters[Counter] < S.GrowthWord(Id, Growth::Thresholds + 14 * Number + 2 * Counter))
 					{
@@ -513,7 +514,9 @@ namespace Weltall
 				const uint8 Id = Member.Character;
 				if (Id > Maria || Id < ChuChu)
 				{
-					if (const uint8 Learned = LearnDeathblow(S, Id, Member, Context.Balance.bDeathblowLevels); Learned != 0)
+					// An empty slot's combatant is a character too (Fei), whom only its lack of practice keeps from learning.
+					const bool bPractice = Context.Balance.DeathblowPractice != EDeathblowPractice::None || Context.PartyCharacters[Slot] == NoMember;
+					if (const uint8 Learned = LearnDeathblow(S, Id, Member, Context.Balance.bDeathblowLevels, bPractice); Learned != 0)
 					{
 						Result.LearnedDeathblows[Slot] = Learned;
 					}

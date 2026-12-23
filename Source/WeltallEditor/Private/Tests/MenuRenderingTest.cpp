@@ -3,7 +3,7 @@
 #include "Misc/AutomationTest.h"
 #include "OffscreenRender.h"
 #include "RenderingThread.h"
-#include "Rendering/DrawListTextures.h"
+#include "Rendering/VramTexture.h"
 
 #include <vector>
 
@@ -47,14 +47,12 @@ bool FMenuRenderingTest::RunTest(const FString&)
 	Weltall::FMenuDrawBuilder Builder;
 	Weltall::FDrawList List;
 	Builder.Build(Frame, nullptr, 1.0f, List);
-	// The list samples no texture; the set holds one all the same.
-	const Weltall::FVram Vram;
-	const Weltall::FDrawTexture Unused[] = {{0, {0, 0, Weltall::ETextureDepth::Indexed4, Weltall::EBlendMode::Average}, {0, 256}}};
-	FDrawListTextures Textures(std::span<const Weltall::FVram>(&Vram, 1), Unused);
-	BeginInitResource(&Textures);
+	FVramTexture Units;
+	BeginInitResource(&Units);
+	Units.Follow(Weltall::FVram());
 	const FIntPoint Size(640, 448);
-	const TArray<FColor> Pixels = RenderDrawListOffscreen(Textures, FDrawListFrame{&List}, Size, Weltall::MenuScreenSize);
-	BeginReleaseResource(&Textures);
+	const TArray<FColor> Pixels = RenderDrawListOffscreen(Units, FDrawListFrame{&List}, Size, Weltall::MenuScreenSize);
+	BeginReleaseResource(&Units);
 	FlushRenderingCommands();
 	if (!TestEqual(TEXT("The frame was read back"), Pixels.Num(), Size.X * Size.Y))
 	{

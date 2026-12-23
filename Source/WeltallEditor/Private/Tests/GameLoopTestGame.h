@@ -28,7 +28,7 @@ struct FGameLoopTestGame
 	TSharedPtr<FGameLoopScreen> Screen;
 
 	/** A new game entering field map Map, as Staged leaves it; the reason when it cannot start. */
-	std::optional<Weltall::FError> Start(const Weltall::FIso9660& Disc, uint16 Map, FGameLoopScreen::FStateStaged Staged)
+	std::optional<Weltall::FError> Start(const Weltall::FIso9660& Disc, uint16 Map, Weltall::FGameRun::FStateStaged Staged)
 	{
 		auto Started = FGameLoopScreen::EnterField(Disc,
 			[this, &Disc]() -> Weltall::FGameSoundSession*

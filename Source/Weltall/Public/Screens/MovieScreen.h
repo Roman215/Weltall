@@ -1,11 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Display/MovieDisplay.h"
 #include "Input/PadLatch.h"
 #include "Media/MoviePlayer.h"
 #include "Screens/GameScreen.h"
-#include "Screens/MoviePictureView.h"
 #include "Timing/TickClock.h"
+
+class FDisplayScreenFrames;
+class FGameDisplayDevice;
 
 namespace Weltall
 {
@@ -13,16 +16,10 @@ namespace Weltall
 	class FIso9660;
 }
 
-/**
- * A movie on its own, as the Movie program shows it: the display window shows the picture's top 216
- * lines, 10 lines down a 320 x 240 screen.
- */
+/** A movie on its own, on the Movie program's display (Weltall::FMovieProgram). */
 class WELTALL_API FMovieScreen final : public IGameScreen
 {
 public:
-	/** The Movie program's display: a 320 x 240 screen whose window shows 216 lines, 10 lines down. */
-	static constexpr Weltall::FScreenSize Screen{320, 240};
-	static constexpr Weltall::FScreenRect Window{0, 10, 320, 216};
 
 	/**
 	 * Movie Number of a disc played to EndFrame, its sound into the game's, its pictures brought to the
@@ -34,6 +31,7 @@ public:
 
 	FMovieScreen(const Weltall::FCdImage& Image, Weltall::FMovieLocation Location, uint32 EndFrame, bool bSkippable, Weltall::FGameSoundSystem& Sound,
 		Weltall::EMovieFilter InFilter, std::optional<Weltall::FMovieSubtitles> Subtitles = std::nullopt);
+	virtual ~FMovieScreen() override;
 
 	virtual void Update(double DeltaSeconds, Weltall::FPadState Held) override;
 	virtual TSharedRef<const IScreenFrame> CaptureFrame() const override;
@@ -44,6 +42,8 @@ private:
 	Weltall::FMoviePlayer Player;
 	Weltall::FTickClock Vblanks;
 	Weltall::FPadLatch Latch;
-	FMoviePictureView Picture;
+	TUniquePtr<FGameDisplayDevice> Device;
+	mutable Weltall::FMovieDisplay Picture;
+	TUniquePtr<FDisplayScreenFrames> Frames;
 	Weltall::EMovieFilter Filter;
 };

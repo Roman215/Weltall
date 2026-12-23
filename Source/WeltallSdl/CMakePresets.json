@@ -1,0 +1,38 @@
+{
+	"version": 6,
+	"configurePresets": [
+		{
+			"name": "windows",
+			"displayName": "Windows (MSVC)",
+			"generator": "Visual Studio 18 2026",
+			"binaryDir": "${sourceDir}/../../out/sdl/windows",
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+		},
+		{
+			"name": "linux",
+			"displayName": "Linux (Clang)",
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/../../out/sdl/linux",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" },
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+		},
+		{
+			"name": "linux-release",
+			"displayName": "Linux (Clang, for the systems players have: Linux/SteamRuntime.cmake)",
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/../../out/sdl/linux-release",
+			"toolchainFile": "${sourceDir}/Linux/SteamRuntime.cmake",
+			"cacheVariables": {
+				"CMAKE_BUILD_TYPE": "Release",
+				"CMAKE_C_FLAGS_RELEASE": "-O3 -DNDEBUG -gline-tables-only",
+				"CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -gline-tables-only"
+			},
+			"condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" }
+		}
+	],
+	"buildPresets": [
+		{ "name": "windows", "configurePreset": "windows", "configuration": "Release" },
+		{ "name": "linux", "configurePreset": "linux" },
+		{ "name": "linux-release", "configurePreset": "linux-release" }
+	]
+}

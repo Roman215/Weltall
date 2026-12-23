@@ -1,7 +1,6 @@
 #include "Game/BattleSpeedMark.h"
 
 #include "Text/MesFont.h"
-#include "Text/MesGlyphs.h"
 
 #include <algorithm>
 #include <cmath>
@@ -53,7 +52,7 @@ namespace Weltall
 		TextWidth = 0;
 		for (const char Character : Text)
 		{
-			const FMesFont::FCell Cell = Font.Cell(MesCodeOfCharacter(Character).value_or(*MesCodeOfCharacter(' ')));
+			const FMesFont::FCell Cell = Font.Cell(Font.CodeOf(Character).value_or(*Font.CodeOf(' ')));
 			// A cell's value: 1 the glyph's body, 2 its outline, 3 a body pixel beside another.
 			const auto Value = [&Cell](int32 Row, int32 Column) { return Cell[static_cast<std::size_t>(Row * FMesFont::CellWidth + Column)]; };
 			// The glyphs stand side by side, outline against outline: the font's own advance would part two of them widely.

@@ -434,7 +434,9 @@ namespace Weltall
 		const bool bChose = Command != ExitCommand;
 		if (bChose)
 		{
+			BarWidth = WideBar;
 			co_await RunSubmenu();
+			BarWidth = NarrowBar;
 		}
 		// Exit renders the arc's labels again too: the original tests a register left holding a heap
 		// address there, whose low byte is not zero.

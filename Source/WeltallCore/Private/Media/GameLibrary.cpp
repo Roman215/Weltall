@@ -1,18 +1,18 @@
 #include "Media/GameLibrary.h"
 
 #include "Foundation/HiddenFiles.h"
+#include "Foundation/PathText.h"
 #include "Media/CdImage.h"
 #include "Media/CueSheet.h"
 #include "Media/GameFileIndex.h"
 #include "Media/PsxExecutable.h"
+#include "Menu/OptionsText.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <fstream>
 #include <optional>
 #include <set>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,9 +21,11 @@ namespace Weltall
 {
 	namespace
 	{
+		namespace Text = OptionsText::Discs;
+
 		std::string LowerExtension(const std::filesystem::path& Path)
 		{
-			std::string Extension = Path.extension().string();
+			std::string Extension = PathText(Path.extension());
 			std::transform(Extension.begin(), Extension.end(), Extension.begin(), [](char C) { return static_cast<char>(std::tolower(static_cast<unsigned char>(C))); });
 			return Extension;
 		}
@@ -43,19 +45,19 @@ namespace Weltall
 		struct FUnreadKind
 		{
 			std::string_view Extension;
-			std::string_view Text;
+			OptionsText::FWords Words;
 		};
 
 		constexpr std::array<FUnreadKind, 9> UnreadKinds{{
-			{".pbp", "A PSP eboot, which the game cannot read: convert it to BIN/CUE."},
-			{".ecm", "An ECM-packed image: unpack it to its .bin first (unecm)."},
-			{".zip", "An archive: take the disc image out of it."},
-			{".7z", "An archive: take the disc image out of it."},
-			{".rar", "An archive: take the disc image out of it."},
-			{".mds", "An Alcohol 120% image, which the game cannot read: convert it to BIN/CUE."},
-			{".mdf", "An Alcohol 120% image, which the game cannot read: convert it to BIN/CUE."},
-			{".nrg", "A Nero image, which the game cannot read: convert it to BIN/CUE."},
-			{".cdi", "A DiscJuggler image, which the game cannot read: convert it to BIN/CUE."},
+			{".pbp", Text::Eboot},
+			{".ecm", Text::Ecm},
+			{".zip", Text::Archive},
+			{".7z", Text::Archive},
+			{".rar", Text::Archive},
+			{".mds", Text::Alcohol},
+			{".mdf", Text::Alcohol},
+			{".nrg", Text::Nero},
+			{".cdi", Text::DiscJuggler},
 		}};
 
 		const FUnreadKind* UnreadKindOf(const std::filesystem::path& Path)
@@ -71,18 +73,14 @@ namespace Weltall
 			return nullptr;
 		}
 
-		/** The files a sheet's tracks lie in: the sheet stands for them. */
 		/**
-		 * The files Sheet names added to Files; the first of them that is not there, if one is not (a .cue copied without
-		 * its .bin).
+		 * The files Sheet's tracks lie in added to Files, the sheet standing for them; the first of them that is not there,
+		 * if one is not (a .cue copied without its .bin).
 		 */
 		std::optional<std::filesystem::path> AddSheetFiles(const std::filesystem::path& Sheet, std::set<std::filesystem::path>& Files)
 		{
-			std::ifstream Stream(Sheet, std::ios::binary);
-			std::ostringstream Text;
-			Text << Stream.rdbuf();
 			std::optional<std::filesystem::path> Missing;
-			if (const TResult<std::vector<FCueTrack>> Tracks = ParseCueSheet(Text.str(), Sheet.parent_path()))
+			if (const TResult<std::vector<FCueTrack>> Tracks = ReadCueSheet(Sheet))
 			{
 				for (const FCueTrack& Track : *Tracks)
 				{
@@ -134,27 +132,44 @@ namespace Weltall
 			return Last && Last->Mode != 0;
 		}
 
-		/** The note on an original a patched copy of it plays in place of. */
-		constexpr const char* ReplacedByPatch = "Not played: a patched copy of this disc is in the folder and plays instead.";
-
-		/** Why a disc image the game read is not one it plays, as a player would put it. */
-		std::string NotPlayed(const FIso9660& Disc)
+		/** Why a disc image the game read, File, is not one it plays. */
+		FLibraryNote NotPlayed(const std::filesystem::path& File, const FIso9660& Disc)
 		{
 			const TResult<std::string> Boot = FindBootExecutable(Disc);
 			if (!Boot)
 			{
-				return "Not a PlayStation disc.";
+				return {File, Text::NotPlayStation};
 			}
 			if (*Boot == "SLUS_006.64" || *Boot == "SLUS_006.69")
 			{
-				return "A USA disc of Xenogears, but changed (patched, or damaged in the rip).";
+				return {File, Text::ChangedUsa};
 			}
 			if (*Boot == "SLPS_011.60" || *Boot == "SLPS_011.61")
 			{
-				return "A Japanese disc of Xenogears: the game plays the USA release.";
+				return {File, Text::ChangedJapanese};
 			}
-			return "Not a disc of Xenogears' USA release (its program is " + *Boot + ").";
+			return {File, Text::AnotherGame, {*Boot}};
 		}
+
+		std::string Filled(std::string_view Words, const std::vector<std::string>& Values)
+		{
+			std::string Note(Words);
+			for (const std::string& Value : Values)
+			{
+				Note = OptionsText::Fill(Note, {Value});
+			}
+			return Note;
+		}
+	}
+
+	std::string FLibraryNote::Text() const
+	{
+		return Filled(Words, Values);
+	}
+
+	std::string FLibraryNote::InEnglish() const
+	{
+		return Filled(Words.English, Values);
 	}
 
 	std::filesystem::path ChosenDiscFolder(std::string_view Setting)
@@ -208,7 +223,7 @@ namespace Weltall
 				}
 				else if (const FUnreadKind* Kind = UnreadKindOf(Entry->path()))
 				{
-					Library.LibraryNotes.push_back({Entry->path(), std::string(Kind->Text)});
+					Library.LibraryNotes.push_back({Entry->path(), Kind->Words});
 				}
 			}
 		}
@@ -229,8 +244,7 @@ namespace Weltall
 			{
 				if (const std::optional<std::filesystem::path> Missing = AddSheetFiles(Path, SheetFiles))
 				{
-					const std::u8string Name = Missing->filename().u8string();
-					Library.LibraryNotes.push_back({Path, "The file it names, " + std::string(Name.begin(), Name.end()) + ", is not beside it."});
+					Library.LibraryNotes.push_back({Path, Text::MissingTrack, {PathText(Missing->filename())}});
 					continue;
 				}
 			}
@@ -241,65 +255,99 @@ namespace Weltall
 			auto Image = FCdImage::Open(Path);
 			if (!Image)
 			{
-				Library.LibraryNotes.push_back({Path, "Cannot be read: " + Image.Error().Message + "."});
+				Library.LibraryNotes.push_back({Path, Text::UnreadableImage, {Image.Error().Message}});
 				continue;
 			}
 			const bool bCooked = !Image->IsRaw();
 			auto Disc = FIso9660::Open(std::move(*Image));
 			if (!Disc)
 			{
-				Library.LibraryNotes.push_back({Path, "Not a CD's image the game can read."});
+				Library.LibraryNotes.push_back({Path, Text::NotADisc});
 				continue;
 			}
 			const TResult<FDiscIdentity> Identity = IdentifyDisc(*Disc);
 			if (!Identity)
 			{
-				Library.LibraryNotes.push_back({Path, NotPlayed(*Disc)});
+				Library.LibraryNotes.push_back(NotPlayed(Path, *Disc));
 				continue;
 			}
-			// A patched disc (a fan translation's) plays in place of the original of its release; of two alike, the first found.
-			const auto Existing = Library.Discs.find(Identity->Release);
-			if (Existing != Library.Discs.end() && (!Identity->bPatched || Existing->second.bPatched))
+			const EDiscLanguage Own = IsJapaneseRelease(Identity->Release) ? EDiscLanguage::Japanese : EDiscLanguage::English;
+			const EDiscLanguage Language = Identity->bPatched && Own == EDiscLanguage::English ? LanguageOfText(*Disc) : Own;
+			// Of a release's discs in one language a patched one (a mod's) plays in place of the original; of two alike, the first found.
+			std::vector<FFound>& Alike = Library.Discs[Identity->Release];
+			const auto Existing = std::find_if(Alike.begin(), Alike.end(), [Language](const FFound& Found) { return Found.Language == Language; });
+			if (Existing != Alike.end() && (!Identity->bPatched || Existing->bPatched))
 			{
-				if (!Identity->bPatched && Existing->second.bPatched)
+				if (!Identity->bPatched && Existing->bPatched)
 				{
-					Library.LibraryNotes.push_back({Path, ReplacedByPatch});
+					Library.LibraryNotes.push_back({Path, Text::ReplacedByPatch});
 				}
 				continue;
 			}
 			if (!HoldsEveryFile(*Disc))
 			{
-				Library.LibraryNotes.push_back({Path, "Ends too soon: still being copied, or a rip cut short."});
+				Library.LibraryNotes.push_back({Path, Text::CutShort});
 				continue;
 			}
-			if (Existing != Library.Discs.end())
+			if (Existing != Alike.end())
 			{
-				Library.LibraryNotes.push_back({Existing->second.File, ReplacedByPatch});
-				Library.Discs.erase(Existing);
+				Library.LibraryNotes.push_back({Existing->File, Text::ReplacedByPatch});
+				Alike.erase(Existing);
 			}
 			if (Identity->bPatched)
 			{
-				Library.LibraryNotes.push_back({Path, "A patched copy of disc " + std::to_string(Identity->DiscNumber) + " (a fan translation, for example). It plays in place of the original.", true});
+				Library.LibraryNotes.push_back({Path, Text::Patched, {std::to_string(Identity->DiscNumber)}, true});
 			}
-			if (bCooked && IsPlayableRelease(Identity->Release))
+			if (bCooked)
 			{
-				Library.LibraryNotes.push_back({Path, "Plays, but the movies are silent: an image of the data alone keeps no sound for them. "
-													  "A whole rip (BIN/CUE, or a CHD made from one) has it.",
-					true});
+				Library.LibraryNotes.push_back({Path, Text::NoMovieSound, {}, true});
 			}
-			if (!IsPlayableRelease(Identity->Release))
-			{
-				Library.LibraryNotes.push_back({Path, "A Japanese disc: available for asset extraction. Playing requires a USA or supported undub disc."});
-			}
-			Library.Discs.emplace(Identity->Release, FFound{std::make_unique<FIso9660>(std::move(*Disc)), Path, Identity->bPatched});
+			Alike.push_back({std::make_unique<FIso9660>(std::move(*Disc)), Path, Identity->bPatched, Language});
 		}
+		std::erase_if(Library.Discs, [](const auto& Release) { return Release.second.empty(); });
 		return Library;
+	}
+
+	const FGameLibrary::FFound* FGameLibrary::FindIn(EDiscRelease Release, EDiscLanguage InLanguage) const
+	{
+		const auto Alike = Discs.find(Release);
+		if (Alike == Discs.end())
+		{
+			return nullptr;
+		}
+		const FFound* Best = nullptr;
+		for (const FFound& Found : Alike->second)
+		{
+			if (Found.Language == InLanguage)
+			{
+				return &Found;
+			}
+			Best = Best == nullptr || (Found.bPatched && !Best->bPatched) ? &Found : Best;
+		}
+		return Best;
+	}
+
+	const FGameLibrary::FFound* FGameLibrary::FindIn(EDiscEdition Edition, int32 Number, EDiscLanguage InLanguage) const
+	{
+		if (Edition == EDiscEdition::Japanese)
+		{
+			return FindIn(Number == 1 ? EDiscRelease::JapanDisc1 : EDiscRelease::JapanDisc2, InLanguage);
+		}
+		const FFound* Usa = FindIn(Number == 1 ? EDiscRelease::UsaDisc1 : EDiscRelease::UsaDisc2, InLanguage);
+		const FFound* Undub = FindIn(Number == 1 ? EDiscRelease::UndubDisc1 : EDiscRelease::UndubDisc2, InLanguage);
+		if (Usa == nullptr || Undub == nullptr)
+		{
+			return Usa != nullptr ? Usa : Undub;
+		}
+		// The one in the language, then the patched one, so that a translation's text is played whichever voices it carries.
+		const auto Rank = [InLanguage](const FFound& Found) { return (Found.Language == InLanguage ? 2 : 0) + (Found.bPatched ? 1 : 0); };
+		return Rank(*Undub) > Rank(*Usa) ? Undub : Usa;
 	}
 
 	const FIso9660* FGameLibrary::Find(EDiscRelease Release) const
 	{
-		const auto Found = Discs.find(Release);
-		return Found == Discs.end() ? nullptr : Found->second.Disc.get();
+		const FFound* Found = FindIn(Release, PlayedLanguage());
+		return Found != nullptr ? Found->Disc.get() : nullptr;
 	}
 
 	const FIso9660* FGameLibrary::PlayableDisc(int32 Number) const
@@ -308,33 +356,58 @@ namespace Weltall
 		{
 			return nullptr;
 		}
-		// A translation's copy before the originals, so that its text is played whichever voices it carries.
-		const std::array<EDiscRelease, 2> Releases = Number == 1 ? std::array{EDiscRelease::UsaDisc1, EDiscRelease::UndubDisc1}
-															  : std::array{EDiscRelease::UsaDisc2, EDiscRelease::UndubDisc2};
-		for (const bool bPatched : {true, false})
+		const FFound* Found = FindIn(PlayedEdition(), Number, PlayedLanguage());
+		return Found != nullptr ? Found->Disc.get() : nullptr;
+	}
+
+	std::vector<EDiscLanguage> FGameLibrary::Languages() const
+	{
+		std::set<EDiscLanguage> Held;
+		for (const auto& [Release, Alike] : Discs)
 		{
-			for (const EDiscRelease Release : Releases)
+			for (const FFound& Found : Alike)
 			{
-				const auto Found = Discs.find(Release);
-				if (Found != Discs.end() && Found->second.bPatched == bPatched)
+				Held.insert(Found.Language);
+			}
+		}
+		return {Held.begin(), Held.end()};
+	}
+
+	EDiscLanguage FGameLibrary::PlayedLanguage() const
+	{
+		const std::vector<EDiscLanguage> Held = Languages();
+		if (std::find(Held.begin(), Held.end(), Language) != Held.end())
+		{
+			return Language;
+		}
+		for (const EDiscEdition Edition : {EDiscEdition::Usa, EDiscEdition::Japanese})
+		{
+			for (const int32 Number : {1, 2})
+			{
+				if (const FFound* Found = FindIn(Edition, Number, EDiscLanguage::Automatic))
 				{
-					return Found->second.Disc.get();
+					return Found->Language;
 				}
 			}
 		}
-		return nullptr;
+		return EDiscLanguage::Automatic;
+	}
+
+	EDiscEdition FGameLibrary::PlayedEdition() const
+	{
+		return PlayedLanguage() == EDiscLanguage::Japanese ? EDiscEdition::Japanese : EDiscEdition::Usa;
 	}
 
 	std::filesystem::path FGameLibrary::FileOf(EDiscRelease Release) const
 	{
-		const auto Found = Discs.find(Release);
-		return Found == Discs.end() ? std::filesystem::path() : Found->second.File;
+		const FFound* Found = FindIn(Release, PlayedLanguage());
+		return Found != nullptr ? Found->File : std::filesystem::path();
 	}
 
 	std::vector<EDiscRelease> FGameLibrary::Releases() const
 	{
 		std::vector<EDiscRelease> Result;
-		for (const auto& [Release, Found] : Discs)
+		for (const auto& [Release, Alike] : Discs)
 		{
 			Result.push_back(Release);
 		}
@@ -343,9 +416,17 @@ namespace Weltall
 
 	void FGameLibrary::Adopt(FGameLibrary&& Newer)
 	{
+		Language = Language == EDiscLanguage::Automatic ? PlayedLanguage() : Language;
 		for (auto& [Release, Found] : Newer.Discs)
 		{
-			Discs.try_emplace(Release, std::move(Found));
+			std::vector<FFound>& Own = Discs[Release];
+			for (FFound& Disc : Found)
+			{
+				if (std::none_of(Own.begin(), Own.end(), [&Disc](const FFound& Held) { return Held.Language == Disc.Language; }))
+				{
+					Own.push_back(std::move(Disc));
+				}
+			}
 		}
 		LibraryNotes = std::move(Newer.LibraryNotes);
 	}

@@ -7,11 +7,14 @@
 #include "Foundation/UnreachedCases.h"
 #include "Text/MessageOverrides.h"
 
+#include <algorithm>
+
 namespace Weltall::BattleEventSteps
 {
 	namespace
 	{
 		constexpr uint16 FirstCombatantRecord = 0xF3;
+		constexpr uint8 PerformWaitOpcode = 0x23;
 		constexpr uint8 ObjectRecordBias = 0x0D;
 		constexpr uint8 SlotBitBias = 0x0D;
 		constexpr uint8 ChuChu = 7;
@@ -20,8 +23,6 @@ namespace Weltall::BattleEventSteps
 		constexpr uint8 NoPortrait = 0xFF;
 		constexpr uint8 MessageInputMode = 2;
 		constexpr uint8 CommandInputMode = 1;
-		constexpr uint8 PerformPlaying = 2;
-		constexpr uint8 PerformEnded = 1;
 		constexpr uint8 InfinityLevel = 4;
 		constexpr uint8 InfinityTurns = 3;
 		/** Infinity's turns share the Atk UP countdown. */
@@ -33,6 +34,14 @@ namespace Weltall::BattleEventSteps
 		constexpr uint16 CentreX = 0xA0;
 		constexpr uint16 TopY = 0x10;
 		constexpr uint16 BottomY = 0x8C;
+		/** The screen's width, the edge a fitted message box keeps from its sides, and the row the bands' boxes end above. */
+		constexpr int32 ScreenWidth = 0x140;
+		constexpr int32 ScreenEdge = 8;
+		constexpr int32 LowestRow = 0xD4;
+		/** A message box's width past its text's, and with a portrait beside the text. */
+		constexpr int32 BoxMargins = 0x18;
+		constexpr int32 PortraitMargins = 0x58;
+		constexpr int32 PortraitLines = 4;
 
 		namespace Style
 		{
@@ -60,6 +69,18 @@ namespace Weltall::BattleEventSteps
 			const uint32 Down = (static_cast<uint32>(Height) + 31) / 32;
 			const uint32 Frames = Across > Down ? Across : Down;
 			return static_cast<uint16>(Frames == 0 ? 1 : Frames);
+		}
+
+		/** Whether another actor's PerformWait, still standing at its instruction, began the combatant's move in an earlier run. */
+		bool IsAnothersMove(FBattleContext& Context, const FBattleEventRecord& Performer, uint8 Actor)
+		{
+			if (!Performer.bPerformOutlasts || Performer.PerformActor == Actor)
+			{
+				return false;
+			}
+			const FBattleEventRecord& Began = Context.Event.Records[Performer.PerformActor];
+			return Began.Running == Performer.PerformThread && Began.Priorities[Performer.PerformThread] != Free
+				&& CodeByte(Context, Began.Pcs[Performer.PerformThread]) == PerformWaitOpcode;
 		}
 
 		FBattleEventRecord* EventRecord(FBattleContext& Context, uint32 Number)
@@ -165,6 +186,36 @@ namespace Weltall::BattleEventSteps
 			return TakeFrame;
 		}
 
+		int32 BoxHeight(int32 Lines)
+		{
+			return Lines * 13 + 20;
+		}
+
+		/**
+		 * The message box asked for (Place and its text's units and lines) sized to its text instead: as wide as its widest
+		 * line and as tall as its tallest page, or as its portrait. It keeps the middle of the box asked for, as far as the
+		 * screen's sides let it, and the top, unless it is taller and would end below the bands' boxes.
+		 */
+		void FitMessageBox(FBattleContext& Context, std::span<const uint8> Text, bool bPortrait, bool bCentred)
+		{
+			FBattleEventRun& Run = Context.Event.Run;
+			const int32 Margins = bPortrait ? PortraitMargins : BoxMargins;
+			const int32 MostUnits = (ScreenWidth - 2 * ScreenEdge - Margins) / 4;
+			const FMesExtent Extent = Context.Show != nullptr ? Context.Show->MeasureEventMessage(Text, MostUnits) : MesExtentOfCodes(Text);
+			const int32 Asked = Run.TextUnits * 4 + Margins;
+			const int32 AskedHeight = BoxHeight(std::min<int32>(Run.TextLines, 4));
+			Run.TextUnits = static_cast<uint16>(std::clamp(Extent.WidthUnits, 1, MostUnits));
+			Run.TextLines = static_cast<uint16>(bPortrait ? std::max(Extent.Lines, PortraitLines) : Extent.Lines);
+			const int32 Width = Run.TextUnits * 4 + Margins;
+			const int32 Left = bCentred ? CentreX - Width / 2 : static_cast<int16>(Run.MessageX) + (Asked - Width) / 2;
+			Run.MessageX = static_cast<uint16>(std::clamp(Left, ScreenEdge, ScreenWidth - ScreenEdge - Width));
+			const int32 Height = BoxHeight(Run.TextLines);
+			if (Height > AskedHeight && Run.MessageY + Height > LowestRow)
+			{
+				Run.MessageY = static_cast<uint16>(std::max(LowestRow - Height, ScreenEdge));
+			}
+		}
+
 		/**
 		 * A message with its window and portrait: opened (taking the frames its window takes to grow and
 		 * one more), then each call the "more" arrow and the confirm button while it waits for them, and
@@ -196,8 +247,8 @@ namespace Weltall::BattleEventSteps
 				const bool bPerfectWorks = Event.Layout == EBattleMessageLayout::PerfectWorks;
 				const bool bFrench = Event.Layout == EBattleMessageLayout::French;
 				const bool bPortraitAsked = (Style & Style::NoPortrait) == 0 && Portrait != NoPortrait;
-				const uint16 TextWidth = static_cast<uint16>(Event.Window.Width * (bPerfectWorks || bFrench ? 4 : 12));
-				uint16 BoxWidth = static_cast<uint16>(TextWidth + 0x18);
+				Run.TextUnits = static_cast<uint16>(bPerfectWorks || bFrench ? Event.Window.Width : Event.Window.Width * 3);
+				uint16 BoxWidth = static_cast<uint16>(Run.TextUnits * 4 + BoxMargins);
 				uint16 X = Event.Window.X;
 				uint16 Y = Event.Window.Y;
 				Event.ArrowFrame = 4;
@@ -213,8 +264,8 @@ namespace Weltall::BattleEventSteps
 				{
 					Event.Window.Lines = 4;
 				}
-				const uint16 Lines = bPerfectWorks || Event.Window.Lines < 5 ? Event.Window.Lines : uint16{4};
-				const uint16 Height = static_cast<uint16>(Lines * 13 + 20);
+				Run.TextLines = Event.Window.Lines;
+				uint16 Height = static_cast<uint16>(BoxHeight(bPerfectWorks || Event.Window.Lines < 5 ? Event.Window.Lines : 4));
 				if (Event.Window.X == FBattleEventWindow::Automatic)
 				{
 					X = static_cast<uint16>(CentreX - (BoxWidth >> 1));
@@ -226,12 +277,18 @@ namespace Weltall::BattleEventSteps
 				{
 					if (bPortraitAsked)
 					{
-						BoxWidth = static_cast<uint16>(TextWidth + 0x58);
+						BoxWidth = static_cast<uint16>(Run.TextUnits * 4 + PortraitMargins);
 						Run.bPortrait = true;
 					}
 					if (Event.Window.X == FBattleEventWindow::Automatic)
 					{
 						Run.MessageX = static_cast<uint16>(CentreX - (BoxWidth >> 1));
+					}
+					if (Context.MessageBoxes == EBattleMessageBoxes::Fitted)
+					{
+						FitMessageBox(Context, Event.Messages.String(Number), Run.bPortrait, Event.Window.X == FBattleEventWindow::Automatic);
+						BoxWidth = static_cast<uint16>(Run.TextUnits * 4 + (Run.bPortrait ? PortraitMargins : BoxMargins));
+						Height = static_cast<uint16>(BoxHeight(Run.TextLines));
 					}
 					if (Run.bPortrait)
 					{
@@ -278,11 +335,10 @@ namespace Weltall::BattleEventSteps
 				{
 					Event.Text.emplace(0, 0);
 				}
-				const int32 WidthUnits = Event.Layout == EBattleMessageLayout::Original ? Event.Window.Width * 3 : Event.Window.Width;
-				Event.Text->Reinitialize(WidthUnits, Event.Window.Lines);
+				Event.Text->Reinitialize(Run.TextUnits, Run.TextLines);
 				if (Event.Replaced != nullptr)
 				{
-					Event.Replaced->CheckWindow(Number, Event.Messages.String(Number), WidthUnits, Event.Window.Lines);
+					Event.Replaced->CheckWindow(Number, Event.Messages.String(Number), Run.TextUnits, Run.TextLines);
 				}
 				MenuCue(Context, EBattleMenuCue::EventText);
 				Event.Text->HideBox();
@@ -479,7 +535,7 @@ namespace Weltall::BattleEventSteps
 		case 0x22:
 			Event.ReturnCountdown = 2;
 			return 1;
-		case 0x23:
+		case PerformWaitOpcode:
 		{
 			if (Run.Step == 0)
 			{
@@ -496,6 +552,9 @@ namespace Weltall::BattleEventSteps
 				if (Performer->PerformState == 0)
 				{
 					Performer->PerformState = PerformPlaying;
+					Performer->PerformActor = Actor;
+					Performer->PerformThread = Self.Running;
+					Performer->bPerformOutlasts = false;
 					const uint16 Targets = TargetMask(Context, Operand[1]);
 					if (IsShownSlot(Context, Number) && Context.Fault == EBattleFault::None)
 					{
@@ -503,7 +562,7 @@ namespace Weltall::BattleEventSteps
 					}
 					return 0;
 				}
-				if (Performer->PerformState != PerformEnded)
+				if (Performer->PerformState != PerformEnded || IsAnothersMove(Context, *Performer, Actor))
 				{
 					return 0;
 				}

@@ -2,9 +2,8 @@
 #include "Menu/MenuControlsPage.h"
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
-#include "Support/GameText.h"
+#include "Support/MenuWords.h"
 #include "Support/PressedKeys.h"
-#include "Text/MesGlyphs.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -44,7 +43,7 @@ namespace
 		return Page.Heard(Key, Bindings);
 	}
 
-	constexpr std::array<std::string_view, 23> ActionLabels = {Text::Up.Label, Text::Down.Label, Text::Left.Label, Text::Right.Label,
+	const std::array<OptionsText::FWords, 23> ActionLabels = {Text::Up.Label, Text::Down.Label, Text::Left.Label, Text::Right.Label,
 		Text::Confirm.Label, Text::Cancel.Label, Text::Menu.Label, Text::Jump.Label, Text::CameraLeft.Label, Text::CameraRight.Label,
 		Text::GearLeft.Label, Text::GearRight.Label, Text::Pause.Label, Text::Map.Label, Text::MessageLog.Label, Text::Rotate.Label, Text::Tilt.Label,
 		Text::Zoom.Label, Text::ResetCamera.Label, Text::SaveState.Label, Text::LoadState.Label, Text::NextSlot.Label, Text::PreviousSlot.Label};
@@ -151,7 +150,7 @@ TEST_CASE("The Controls page shows two keys of each button and camera action, of
 	CHECK(Rows[39].Value == "100%");
 	CHECK(Rows[40].Label == Text::TouchVibration.Label);
 	CHECK(Rows[40].Value == OptionsText::On);
-	CHECK(Rows.back().Label == Text::ResetKeys);
+	CHECK(Rows.back().Label == Text::ResetDevice[0]);
 	for (const std::string_view Label : ActionLabels)
 	{
 		CHECK(RowNamed(Page, Bindings, Label).Cells.size() == ControlSlots);
@@ -169,9 +168,9 @@ TEST_CASE("The Controls page shows two keys of each button and camera action, of
 	CHECK(RowNamed(Page, Bindings, Text::PreviousSlot.Label).Cells[0].Key == "F6");
 	CHECK(RowNamed(Page, Bindings, Text::MessageLog.Label).Cells[0].Key == "L");
 	// What the button does, then the buttons that clear and swap, by their rows' names (the US discs' Triangle and Square).
-	CHECK(Cross.Help[0] == Text::Confirm.Help[0]);
+	CHECK(Cross.Help[0] == OptionsText::Fill(Text::Confirm.Help)[0]);
 	CHECK(Cross.Help[1] == OptionsText::Fill(Text::ClearAndSwap, {Text::Jump.Label, Text::Menu.Label}));
-	CHECK(RowNamed(Page, Bindings, Text::Tilt.Label).Help[0] == Text::Tilt.Help[0]);
+	CHECK(RowNamed(Page, Bindings, Text::Tilt.Label).Help[0] == OptionsText::Fill(Text::Tilt.Help)[0]);
 
 	// The player touches a controller: its buttons, in its icons; the keyboard's are kept.
 	CHECK_FALSE(Page.Follow());
@@ -181,7 +180,7 @@ TEST_CASE("The Controls page shows two keys of each button and camera action, of
 	CHECK(Page.Family() == EInputFamily::Gamepad);
 	CHECK(Page.Rows(Bindings)[0].Value == Text::Controller);
 	CHECK(RowNamed(Page, Bindings, Text::Confirm.Label).Cells[0] == FButtonGlyph{EButtonIconSet::PlayStation, "Gamepad_FaceButton_Bottom", "Cross"});
-	CHECK(Page.Rows(Bindings).back().Label == Text::ResetButtons);
+	CHECK(Page.Rows(Bindings).back().Label == Text::ResetDevice[1]);
 	Keys.Icons = EButtonIconSet::Xbox;
 	REQUIRE(Page.Follow());
 	CHECK(RowNamed(Page, Bindings, Text::Confirm.Label).Cells[0].Icon == "A");
@@ -208,7 +207,7 @@ TEST_CASE("Confirm on a key listens for the one to put there, which leaves the a
 		const int32 Cross = RowOf(Page, Text::Confirm.Label);
 		REQUIRE(Page.Activate(Cross, Bindings));
 		CHECK(Keys.bListening);
-		CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[0] == OptionsText::Fill(Text::PressKey, {Text::KeyNoun}));
+		CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[0] == Text::PressKey[0]);
 		CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[1] == Text::StopListening);
 		// Nothing else is done while it listens, and the device shown stays.
 		CHECK_FALSE(Page.Activate(Cross, Bindings));
@@ -289,7 +288,7 @@ TEST_CASE("A PlayStation button keeps its last key of each device", "[Menu]")
 	CHECK_FALSE(Page.Clear(Cross, Bindings));
 	REQUIRE(Page.Step(Cross, -1, Bindings));
 	CHECK_FALSE(Page.Clear(Cross, Bindings));
-	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[2] == OptionsText::Fill(Text::CannotClear, {Text::KeyNoun}));
+	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[2] == Text::CannotClear[0]);
 
 	// Up has two; the camera's actions may have none.
 	CHECK(Page.Clear(RowOf(Page, Text::Up.Label), Bindings));
@@ -303,7 +302,7 @@ TEST_CASE("A PlayStation button keeps its last key of each device", "[Menu]")
 	Keys.Family = EInputFamily::Gamepad;
 	REQUIRE(Page.Follow());
 	CHECK_FALSE(Page.Clear(Cross, Bindings));
-	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[2] == OptionsText::Fill(Text::CannotClear, {Text::ButtonNoun}));
+	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Cross)].Help[2] == Text::CannotClear[1]);
 }
 
 TEST_CASE("The camera's axes take a stick or the mouse moved the way the page asks", "[Menu]")
@@ -311,7 +310,7 @@ TEST_CASE("The camera's axes take a stick or the mouse moved the way the page as
 	FPressedKeys Keys;
 	FMenuControlsPage Page(Keys);
 	FControlBindings Bindings = FControlBindings::Defaults();
-	CHECK(RowNamed(Page, Bindings, Text::Rotate.Label).Help[0] == Text::Rotate.Help[0]);
+	CHECK(RowNamed(Page, Bindings, Text::Rotate.Label).Help[0] == OptionsText::Fill(Text::Rotate.Help)[0]);
 
 	// A key is not an axis; an axis moved the other way round turns the camera the other way.
 	REQUIRE(Page.Activate(RowOf(Page, Text::Rotate.Label), Bindings));
@@ -332,15 +331,23 @@ TEST_CASE("The camera's axes take a stick or the mouse moved the way the page as
 	REQUIRE(Page.Activate(RowOf(Page, Text::Zoom.Label), Bindings));
 	CHECK(Page.Heard({"Gamepad_LeftTriggerAxis", 1}, Bindings) == EControlsHeard::Ignored);
 	CHECK(Page.Heard({"Gamepad_LeftStick_Up"}, Bindings) == EControlsHeard::Ignored);
-	// Pulled down to come nearer: the default zoom's way on a stick, not inverted.
-	CHECK(Page.Heard({"Gamepad_LeftY", -1}, Bindings) == EControlsHeard::Bound);
-	CHECK(Bindings.KeyAt(EControlAction::ViewZoom, EInputFamily::Gamepad, 0) == "-Gamepad_LeftY");
-	CHECK(RowNamed(Page, Bindings, Text::Zoom.Label).Help[2].empty());
-	REQUIRE(Page.Activate(RowOf(Page, Text::Zoom.Label), Bindings));
-	CHECK(RowNamed(Page, Bindings, Text::Zoom.Label).Help[0] == Text::PushStickDown);
+	// Pushed up to come nearer: the default zoom's way on a stick, not inverted.
 	CHECK(Page.Heard({"Gamepad_LeftY", 1}, Bindings) == EControlsHeard::Bound);
 	CHECK(Bindings.KeyAt(EControlAction::ViewZoom, EInputFamily::Gamepad, 0) == "Gamepad_LeftY");
+	CHECK(RowNamed(Page, Bindings, Text::Zoom.Label).Help[2].empty());
+	REQUIRE(Page.Activate(RowOf(Page, Text::Zoom.Label), Bindings));
+	CHECK(RowNamed(Page, Bindings, Text::Zoom.Label).Help[0] == Text::PushStickUp);
+	CHECK(Page.Heard({"Gamepad_LeftY", -1}, Bindings) == EControlsHeard::Bound);
+	CHECK(Bindings.KeyAt(EControlAction::ViewZoom, EInputFamily::Gamepad, 0) == "-Gamepad_LeftY");
 	CHECK(RowNamed(Page, Bindings, Text::Zoom.Label).Help[2] == Text::Inverted);
+
+	// The right stick's vertical values are the other way up: pushed up it gives the default's own binding, and looks up as the mouse does.
+	CHECK(BindOn(Page, Bindings, Text::Zoom.Label, {"Gamepad_RightY", 1}) == EControlsHeard::Bound);
+	CHECK(Bindings.Keys(EControlAction::ViewZoom) == FControlBindings::Defaults().Keys(EControlAction::ViewZoom));
+	CHECK(RowNamed(Page, Bindings, Text::Zoom.Label).Help[2].empty());
+	CHECK(BindOn(Page, Bindings, Text::Tilt.Label, {"Gamepad_RightY", 1}) == EControlsHeard::Bound);
+	CHECK(Bindings.KeyAt(EControlAction::ViewTilt, EInputFamily::Gamepad, 0) == "Gamepad_RightY");
+	CHECK(RowNamed(Page, Bindings, Text::Tilt.Label).Help[2].empty());
 }
 
 TEST_CASE("The last row puts the shown device's keys back as they start", "[Menu]")
@@ -351,9 +358,9 @@ TEST_CASE("The last row puts the shown device's keys back as they start", "[Menu
 	CHECK(BindOn(Page, Bindings, Text::Confirm.Label, {"Q"}) == EControlsHeard::Bound);
 	CHECK(BindOn(Page, Bindings, Text::Confirm.Label, {"Gamepad_FaceButton_Right"}) == EControlsHeard::Bound);
 	const int32 Reset = static_cast<int32>(Page.Rows(Bindings).size()) - 1;
-	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Reset)].Help[0] == OptionsText::Fill(Text::ResetHelp[0], {Text::ButtonNoun}));
+	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Reset)].Help[0] == OptionsText::Fill(Text::ResetHelp[1])[0]);
 	REQUIRE(Page.Activate(Reset, Bindings));
-	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Reset)].Help[2] == Text::ButtonsReset);
+	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Reset)].Help[2] == Text::DeviceReset[1]);
 	CHECK(Bindings.KeyAt(EControlAction::Cross, EInputFamily::Gamepad, 0) == "Gamepad_FaceButton_Bottom");
 	CHECK(Bindings.KeyAt(EControlAction::Cross, EInputFamily::KeyboardAndMouse, 0) == "Q");
 	CHECK_FALSE(Page.Activate(1, Bindings));
@@ -362,90 +369,80 @@ TEST_CASE("The last row puts the shown device's keys back as they start", "[Menu
 TEST_CASE("Every Controls row's words are in the game's font and fit beside its keys", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Text = Testing::LoadMesResident(*Disc);
-	// In pixels: a label from its place, a gap, then the arrow before the first key; a help line in its strip.
-	constexpr int32 LabelX = 0x28;
-	constexpr int32 FirstCursor = 0x128 - 12 - 44 - 12;
-	constexpr int32 ValueRight = 0x128;
-	constexpr int32 Gap = 8;
-	constexpr int32 HelpWidth = 0x3D * 4;
-	const auto Width = [&Text](std::string_view Words)
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		int32 Units = 0;
-		for (const char Character : Words)
+		// In pixels: a label from its place, a gap, then the arrow before the first key; a help line in its strip.
+		static constexpr int32 LabelX = 0x28;
+		static constexpr int32 FirstCursor = 0x128 - 12 - 44 - 12;
+		static constexpr int32 ValueRight = 0x128;
+		static constexpr int32 Gap = 8;
+		static constexpr int32 HelpWidth = 0x3D * 4;	const auto Fits = [&](const std::vector<FSettingsRow>& Rows)
 		{
-			const std::optional<FMesCode> Code = MesCodeOfCharacter(Character);
-			CHECK(Code.has_value());
-			Units += Code ? Text.Font.WidthUnits(*Code) : 0;
-		}
-		return Units * 4;
-	};
-	const auto Fits = [&](const std::vector<FSettingsRow>& Rows)
-	{
-		for (const FSettingsRow& Row : Rows)
-		{
-			INFO(Row.Label << " = " << Row.Value);
-			CHECK(LabelX + Width(Row.Label) + Gap <= (Row.Cells.empty() ? ValueRight - Width(Row.Value) : FirstCursor));
-			for (const std::string& Line : Row.Help)
+			for (const FSettingsRow& Row : Rows)
 			{
-				INFO(Line);
-				CHECK(Width(Line) <= HelpWidth);
-			}
-		}
-	};
-	CHECK(Width(FMenuControlsPage::Title()) <= ValueRight - LabelX);
-	for (const EButtonIconSet Icons : {EButtonIconSet::Xbox, EButtonIconSet::PlayStation, EButtonIconSet::Nintendo, EButtonIconSet::SteamDeck})
-	{
-		for (const EInputFamily Family : {EInputFamily::KeyboardAndMouse, EInputFamily::Gamepad})
-		{
-			FPressedKeys Keys;
-			Keys.Family = Family;
-			Keys.Icons = Icons;
-			FMenuControlsPage Page(Keys);
-			FControlBindings Bindings = FControlBindings::Defaults();
-			Fits(Page.Rows(Bindings));
-			for (const std::string_view Label : ActionLabels)
-			{
-				// Listening on each row, and each thing it can tell: a swap, a key moved, a refusal, a key a button needs.
-				const int32 Row = RowOf(Page, Label);
-				REQUIRE(Page.Activate(Row, Bindings));
-				Fits(Page.Rows(Bindings));
-				REQUIRE(Page.Heard({"Escape"}, Bindings) == EControlsHeard::Stopped);
-				for (int32 Cell = 0; Cell < ControlSlots; ++Cell)
+				INFO(Row.Label << " = " << Row.Value);
+				CHECK(LabelX + Testing::WordsWidth(Font, Row.Label) + Gap <= (Row.Cells.empty() ? ValueRight - Testing::WordsWidth(Font, Row.Value) : FirstCursor));
+				for (const std::string& Line : Row.Help)
 				{
-					while (Page.Cell() != Cell)
-					{
-						REQUIRE(Page.Step(Row, Cell > Page.Cell() ? 1 : -1, Bindings));
-					}
-					for (const std::string_view Other : ActionLabels)
-					{
-						FControlBindings Trial = FControlBindings::Defaults();
-						const FButtonGlyph From = Page.Rows(Trial)[static_cast<std::size_t>(RowOf(Page, Other))].Cells[0];
-						if (Other == Label || IsAxis(Other) != IsAxis(Label) || From.Key.empty())
-						{
-							continue;
-						}
-						REQUIRE(Page.Activate(Row, Trial));
-						CHECK(Page.Heard({std::string(BoundKeyName(From.Key)), IsAxis(Label) ? -1 : 0}, Trial) != EControlsHeard::Ignored);
-						Fits(Page.Rows(Trial));
-					}
+					INFO(Line);
+					CHECK(Testing::WordsWidth(Font, Line) <= HelpWidth);
 				}
-				Page.Clear(Row, Bindings);
-				Fits(Page.Rows(Bindings));
-				Page.CursorMoved();
 			}
-			REQUIRE(Page.Activate(static_cast<int32>(Page.Rows(Bindings).size()) - 1, Bindings));
-			Fits(Page.Rows(Bindings));
-			// Each layout, and what the row tells when the player's own buttons stay.
-			FControlBindings Own = FControlBindings::Defaults();
-			Own.Rebind(EControlAction::Cross, 0, "Gamepad_FaceButton_Right");
-			for (std::size_t Layout = 0; Layout < Text::ButtonLayoutValues.size(); ++Layout)
+		};
+		CHECK(Testing::WordsWidth(Font, FMenuControlsPage::Title()) <= ValueRight - LabelX);
+		for (const EButtonIconSet Icons : {EButtonIconSet::Xbox, EButtonIconSet::PlayStation, EButtonIconSet::Nintendo, EButtonIconSet::SteamDeck})
+		{
+			for (const EInputFamily Family : {EInputFamily::KeyboardAndMouse, EInputFamily::Gamepad})
 			{
-				REQUIRE(Page.Step(RowOf(Page, Text::ButtonLayout.Label), 1, Own));
-				Fits(Page.Rows(Own));
+				FPressedKeys Keys;
+				Keys.Family = Family;
+				Keys.Icons = Icons;
+				FMenuControlsPage Page(Keys);
+				FControlBindings Bindings = FControlBindings::Defaults();
+				Fits(Page.Rows(Bindings));
+				for (const std::string_view Label : ActionLabels)
+				{
+					// Listening on each row, and each thing it can tell: a swap, a key moved, a refusal, a key a button needs.
+					const int32 Row = RowOf(Page, Label);
+					REQUIRE(Page.Activate(Row, Bindings));
+					Fits(Page.Rows(Bindings));
+					REQUIRE(Page.Heard({"Escape"}, Bindings) == EControlsHeard::Stopped);
+					for (int32 Cell = 0; Cell < ControlSlots; ++Cell)
+					{
+						while (Page.Cell() != Cell)
+						{
+							REQUIRE(Page.Step(Row, Cell > Page.Cell() ? 1 : -1, Bindings));
+						}
+						for (const std::string_view Other : ActionLabels)
+						{
+							FControlBindings Trial = FControlBindings::Defaults();
+							const FButtonGlyph From = Page.Rows(Trial)[static_cast<std::size_t>(RowOf(Page, Other))].Cells[0];
+							if (Other == Label || IsAxis(Other) != IsAxis(Label) || From.Key.empty())
+							{
+								continue;
+							}
+							REQUIRE(Page.Activate(Row, Trial));
+							CHECK(Page.Heard({std::string(BoundKeyName(From.Key)), IsAxis(Label) ? -1 : 0}, Trial) != EControlsHeard::Ignored);
+							Fits(Page.Rows(Trial));
+						}
+					}
+					Page.Clear(Row, Bindings);
+					Fits(Page.Rows(Bindings));
+					Page.CursorMoved();
+				}
+				REQUIRE(Page.Activate(static_cast<int32>(Page.Rows(Bindings).size()) - 1, Bindings));
+				Fits(Page.Rows(Bindings));
+				// Each layout, and what the row tells when the player's own buttons stay.
+				FControlBindings Own = FControlBindings::Defaults();
+				Own.Rebind(EControlAction::Cross, 0, "Gamepad_FaceButton_Right");
+				for (std::size_t Layout = 0; Layout < Text::ButtonLayoutValues.size(); ++Layout)
+				{
+					REQUIRE(Page.Step(RowOf(Page, Text::ButtonLayout.Label), 1, Own));
+					Fits(Page.Rows(Own));
+				}
 			}
 		}
-	}
+	});
 }
 
 TEST_CASE("Every key's picture fits its place on the Controls page", "[Menu]")
@@ -497,7 +494,7 @@ TEST_CASE("The Controls page's Always run row switches whether the party runs by
 	const FSettingsRow On = Page.Rows(Bindings)[static_cast<std::size_t>(Row)];
 	CHECK(On.Value == OptionsText::On);
 	CHECK(On.Cells.empty());
-	CHECK(On.Help == OptionsText::Fill(Text::AlwaysRun.Help, {Text::KeyNoun, Text::Cancel.Label}));
+	CHECK(On.Help == OptionsText::Fill(Text::AlwaysRun.Help, {Text::Cancel.Label}));
 	REQUIRE(Page.Step(Row, 1, Bindings));
 	CHECK_FALSE(Bindings.bAlwaysRun);
 	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Row)].Value == OptionsText::Off);
@@ -671,7 +668,7 @@ TEST_CASE("The Controls page's sensitivity rows step the mouse's and the stick's
 	const int32 Mouse = RowOf(Page, Text::MouseSensitivity.Label);
 	const int32 Stick = RowOf(Page, Text::StickSensitivity.Label);
 	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Mouse)].Value == std::to_string(DefaultSensitivity));
-	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Stick)].Help[0] == Text::StickSensitivity.Help[0]);
+	CHECK(Page.Rows(Bindings)[static_cast<std::size_t>(Stick)].Help[0] == OptionsText::Fill(Text::StickSensitivity.Help)[0]);
 	REQUIRE(Page.Step(Mouse, 1, Bindings));
 	CHECK(Bindings.MouseSensitivity == DefaultSensitivity + 1);
 	CHECK(Bindings.StickSensitivity == DefaultSensitivity);
@@ -693,8 +690,8 @@ TEST_CASE("The Controls page's sensitivity rows step the mouse's and the stick's
 TEST_CASE("A sensitivity's level scales the view's speed by steps of one ratio, the middle level a new player's", "[Input]")
 {
 	// The mouse in the middle, and a third of that at its lowest level.
-	CHECK(MouseDegreesPerCount(DefaultSensitivity) == Catch::Approx(0.585f));
-	CHECK(MouseDegreesPerCount(LowestSensitivity) == Catch::Approx(0.195f));
+	CHECK(MouseDegreesPerCount(DefaultSensitivity) == Catch::Approx(0.04095f));
+	CHECK(MouseDegreesPerCount(LowestSensitivity) == Catch::Approx(0.01365f));
 	CHECK(MouseDegreesPerCount(HighestSensitivity) / MouseDegreesPerCount(HighestSensitivity - 1)
 		== Catch::Approx(MouseDegreesPerCount(LowestSensitivity + 1) / MouseDegreesPerCount(LowestSensitivity)));
 	// A stick at the standard rates in the middle, half of them at the lowest.

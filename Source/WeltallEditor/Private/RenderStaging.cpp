@@ -1,7 +1,7 @@
 #include "RenderStaging.h"
 
-#include "Foundation/LittleEndian.h"
 #include "Game/GameSession.h"
+#include "Game/GameStaging.h"
 #include "Game/GameState.h"
 #include "Game/GearPartTables.h"
 #include "Game/OriginalSave.h"
@@ -11,6 +11,7 @@
 #include "Game/FieldProgram.h"
 #include "Game/GameLoop.h"
 #include "HAL/FileManager.h"
+#include "Menu/MenuGameMenus.h"
 #include "Menu/MenuSaveCards.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -18,7 +19,6 @@
 
 #include <filesystem>
 #include <vector>
-#include <initializer_list>
 #include <span>
 #include <utility>
 
@@ -26,113 +26,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogRenderStaging, Log, All);
 
 namespace
 {
-	/**
-	 * Every character and gear far stronger than the story's battles ask for, as the story sweep makes them: full points
-	 * at their caps, attack, defense and ether well above any enemy's, a gear's armor, output and fuel likewise.
-	 */
-	void MakeMightyParty(Weltall::FGameState& State)
+	/** What -State=Strong gives everyone a turn. */
+	constexpr uint8 StrongPartyAp = 6;
+
+	/** The state the game plays, changed before its next frame; null where it could not start again. */
+	Weltall::FGameState* StateOf(FGameLoopScreen& Screen)
 	{
-		constexpr std::size_t Characters = 0x26C;
-		constexpr std::size_t Gears = 0x978;
-		constexpr std::size_t RecordSize = 0xA4;
-		constexpr std::size_t CharacterCount = 11;
-		constexpr std::size_t GearCount = 20;
-		const std::span<uint8> Block = State.Block();
-		const auto Put16 = [](std::span<uint8> Record, std::size_t At, uint16 Value) { Weltall::LittleEndian::WriteU16(Record, At, Value); };
-		const auto Put32 = [](std::span<uint8> Record, std::size_t At, uint32 Value) { Weltall::LittleEndian::WriteU32(Record, At, Value); };
-		for (std::size_t Character = 0; Character < CharacterCount; ++Character)
-		{
-			const std::span<uint8> Record = Block.subspan(Characters + Character * RecordSize, RecordSize);
-			Put16(Record, 0x4C, 999);
-			Put16(Record, 0x4E, 999);
-			Put16(Record, 0x50, 99);
-			Put16(Record, 0x52, 99);
-			// Attack, defense, agility as far as a battle counts it, ether, ether defense, hit, evade.
-			for (const auto& [At, Value] : {std::pair<std::size_t, uint8>{0x58, 150}, {0x59, 150}, {0x5A, 16}, {0x5B, 150}, {0x5C, 150}, {0x5E, 99}, {0x5F, 90}})
-			{
-				Record[At] = Value;
-			}
-		}
-		for (std::size_t Gear = 0; Gear < GearCount; ++Gear)
-		{
-			const std::span<uint8> Record = Block.subspan(Gears + Gear * RecordSize, RecordSize);
-			Put16(Record, 0x38, 30000);
-			Put16(Record, 0x3A, 30000);
-			Record[0x3C] = 250;
-			Put32(Record, 0x60, 60000);
-			Put32(Record, 0x64, 60000);
-			Put16(Record, 0x70, 20000);
-			Put16(Record, 0x72, 20000);
-		}
-		// Every gear Deathblow and the three Infinity attacks a pilot learns at levels 50, 60 and 70.
-		constexpr std::size_t LearnedGearDeathblows = 0x16C0 + 4;
-		constexpr std::size_t LearnedSize = 0x20;
-		constexpr uint16 EveryGearAttack = 0x1FFE;
-		for (std::size_t Character = 0; Character < CharacterCount; ++Character)
-		{
-			Put16(Block, LearnedGearDeathblows + Character * LearnedSize, EveryGearAttack);
-		}
-	}
-
-	/** The state block's places the state's accessors do not name. */
-	constexpr std::size_t CharacterRecords = 0x26C;
-	constexpr std::size_t CharacterRecordSize = 0xA4;
-	/** A character's counts toward the Deathblows each basic attack teaches: seven words. */
-	constexpr std::size_t DeathblowCounters = 0x90;
-	constexpr std::size_t GearRecords = 0x978;
-	constexpr std::size_t GearRecordSize = 0xA4;
-	constexpr std::size_t GearFuel = 0x38;
-	constexpr std::size_t GearMaxFuel = 0x3A;
-	constexpr std::size_t GearHp = 0x60;
-	constexpr std::size_t GearMaxHp = 0x64;
-	/** What each character has learned: its Deathblows' word, then its abilities', the first learned at bit 15. */
-	constexpr std::size_t LearnedSkills = 0x16C0;
-	constexpr std::size_t LearnedSkillsSize = 0x20;
-	constexpr std::size_t LearnedAbilities = 0x02;
-	constexpr std::size_t ApPerTurn = 0x17;
-	constexpr std::size_t ExpToNextLevel = 0x44;
-	constexpr std::size_t EtherExpToNextLevel = 0x48;
-	constexpr int32 Characters = 11;
-
-	/** The inventory's lists, as the scripts' item codes number them. */
-	enum EInventoryList : int32
-	{
-		Items = 0,
-		Weapons = 1,
-		Accessories = 2,
-		GearWeapons = 3,
-		GearParts = 4,
-	};
-
-	constexpr int32 Fei = 0;
-	constexpr int32 Elly = 1;
-	constexpr int32 Citan = 2;
-	constexpr uint8 WeltallGear = 0;
-
-	/** Fills a list's first slots with (item, count) entries. */
-	void Stock(Weltall::FGameState& State, int32 List, std::initializer_list<std::pair<uint8, uint8>> Entries)
-	{
-		const std::span<uint8> Counts = State.InventoryCounts(List);
-		const std::span<uint8> Ids = State.InventoryItems(List);
-		std::size_t Slot = 0;
-		for (const auto& [Item, Count] : Entries)
-		{
-			Ids[Slot] = Item;
-			Counts[Slot] = Count;
-			++Slot;
-		}
-	}
-
-	void SetWord(Weltall::FGameState& State, std::size_t At, uint16 Value)
-	{
-		Weltall::LittleEndian::WriteU16(State.Block(), At, Value);
-	}
-
-	void Hurt(Weltall::FGameState& State, int32 Character, int32 HpPercent, int32 EpPercent)
-	{
-		using EPoints = Weltall::FGameState::ECharacterPoints;
-		State.SetCharacterPoints(Character, EPoints::Hp, static_cast<uint16>(State.CharacterPoints(Character, EPoints::MaxHp) * HpPercent / 100));
-		State.SetCharacterPoints(Character, EPoints::Ep, static_cast<uint16>(State.CharacterPoints(Character, EPoints::MaxEp) * EpPercent / 100));
+		Weltall::FGameSession* Session = Screen.Run().Session();
+		return Session != nullptr ? &Session->Game() : nullptr;
 	}
 
 	/** Stands the field's leader at (X, Z) of a walkmesh layer, its followers with it and the view snapping to it (logged where there is no ground). */
@@ -217,9 +118,10 @@ bool FRenderStaging::Parse(const FString& Params, FRenderStaging& Staging)
 			UE_LOG(LogRenderStaging, Error, TEXT("-Party takes a,b,c and a -State or a save (-FieldCards)"));
 			return false;
 		}
-		for (const FString& Part : Parts)
+		Staging.Party.Members.emplace();
+		for (int32 Slot = 0; Slot < 3; ++Slot)
 		{
-			Staging.Party.Add(FCString::Atoi(*Part));
+			(*Staging.Party.Members)[static_cast<std::size_t>(Slot)] = static_cast<uint8>(FCString::Atoi(*Parts[Slot]));
 		}
 	}
 	FString Ride;
@@ -234,7 +136,7 @@ bool FRenderStaging::Parse(const FString& Params, FRenderStaging& Staging)
 		}
 		for (const FString& Part : Parts)
 		{
-			Staging.Ride.Add(FCString::Atoi(*Part));
+			Staging.Party.Ride.push_back(static_cast<uint8>(FCString::Atoi(*Part)));
 		}
 	}
 	FString GearOf;
@@ -251,8 +153,7 @@ bool FRenderStaging::Parse(const FString& Params, FRenderStaging& Staging)
 				UE_LOG(LogRenderStaging, Error, TEXT("-GearOf takes character:gear, or several with commas between"));
 				return false;
 			}
-			Staging.GearOf.Add(FCString::Atoi(*Parts[0]));
-			Staging.GearOf.Add(FCString::Atoi(*Parts[1]));
+			Staging.Party.Gears.emplace_back(static_cast<uint8>(FCString::Atoi(*Parts[0])), static_cast<uint8>(FCString::Atoi(*Parts[1])));
 		}
 	}
 	FString Looks;
@@ -262,7 +163,7 @@ bool FRenderStaging::Parse(const FString& Params, FRenderStaging& Staging)
 		Looks.ParseIntoArray(Parts, TEXT(","));
 		for (const FString& Part : Parts)
 		{
-			Staging.Looks.Add(FCString::Atoi(*Part));
+			Staging.Party.Looks.push_back(static_cast<uint8>(FCString::Atoi(*Part)));
 		}
 	}
 	FString Order;
@@ -423,6 +324,23 @@ bool FRenderStaging::Parse(const FString& Params, FRenderStaging& Staging)
 		Staging.Arena = Match;
 		FParse::Value(*Params, TEXT("-ArenaAt="), Staging.ArenaAt);
 	}
+	FString WorldMap;
+	if (FParse::Value(*Params, TEXT("-WorldMap="), WorldMap, false))
+	{
+		TArray<FString> Parts;
+		WorldMap.ParseIntoArray(Parts, TEXT(","));
+		if (Parts.Num() != 4)
+		{
+			UE_LOG(LogRenderStaging, Error, TEXT("-WorldMap takes Place,Entrance,Yaw,Scene"));
+			return false;
+		}
+		Staging.WorldMap.emplace();
+		for (int32 Word = 0; Word < 4; ++Word)
+		{
+			(*Staging.WorldMap)[static_cast<std::size_t>(Word)] = static_cast<uint16>(FCString::Atoi(*Parts[Word]));
+		}
+		FParse::Value(*Params, TEXT("-WorldMapAt="), Staging.WorldMapAt);
+	}
 	return true;
 }
 
@@ -431,68 +349,56 @@ void FRenderStaging::Begin(FGameLoopScreen& Screen)
 	Screen.SetMenuDrawingAreaWide(bWideMenuArea);
 	if (Saves)
 	{
-		Screen.SetSaves(&*Saves);
+		Screen.Run().SetSaves(&*Saves);
 	}
 	if (States)
 	{
-		Screen.SetSaveStates(&*States);
+		Screen.Run().SetSaveStates(&*States);
 	}
 	if (bIcons)
 	{
-		Screen.SetButtonGlyphs(&Glyphs);
+		Screen.Run().SetButtonGlyphs(&Glyphs);
 	}
 	if (bKeys)
 	{
 		Keys.Set = Glyphs.Set;
-		Screen.SetMenuKeys(&Keys);
+		Screen.Run().Menus().SetKeys(&Keys);
 	}
 	if (bMenuAssets)
 	{
-		Screen.SetMenuAssets(&Assets);
+		Screen.Run().Menus().SetAssets(&Assets);
 	}
-	if (Weltall::FGameState* State = Screen.GameState(); State != nullptr && bFullState)
+	Weltall::FGameState* State = StateOf(Screen);
+	if (State == nullptr)
 	{
-		MakeFullGameState(*State);
-		ApplyParty(*State);
-		for (int32 Character = 0; Character < Characters; ++Character)
-		{
-			if (bWeakParty)
-			{
-				State->SetCharacterPoints(Character, Weltall::FGameState::ECharacterPoints::Hp, 1);
-			}
-			if (bStrongParty)
-			{
-				State->Block()[LearnedSkills + Character * LearnedSkillsSize + ApPerTurn] = 6;
-			}
-			if (bRisingParty)
-			{
-				const std::size_t Record = CharacterRecords + Character * CharacterRecordSize;
-				Weltall::LittleEndian::WriteU32(State->Block(), Record + ExpToNextLevel, 1);
-				Weltall::LittleEndian::WriteU32(State->Block(), Record + EtherExpToNextLevel, 1);
-			}
-		}
-		if (bRisingParty)
-		{
-			SetWord(*State, LearnedSkills + Elly * LearnedSkillsSize + LearnedAbilities, 0);
-		}
+		return;
 	}
-	else if (Weltall::FGameState* Own = Screen.GameState(); Own != nullptr && (!Party.IsEmpty() || !Ride.IsEmpty() || !GearOf.IsEmpty() || !Looks.IsEmpty()))
+	if (bFullState)
 	{
-		// The game's own state, with what is staged of its party.
-		ApplyParty(*Own);
+		Weltall::MakeFullState(*State);
 	}
-	if (Weltall::FGameState* Mighty = Screen.GameState(); Mighty != nullptr && bMightyParty)
+	Party.Apply(*State);
+	if (bWeakParty)
 	{
-		MakeMightyParty(*Mighty);
+		Weltall::SetNearDeath(*State);
 	}
-	if (Weltall::FGameState* State = Screen.GameState(); State != nullptr && PartyAp != 0)
+	if (bStrongParty)
 	{
-		for (int32 Character = 0; Character < Characters; ++Character)
-		{
-			State->Block()[LearnedSkills + Character * LearnedSkillsSize + ApPerTurn] = static_cast<uint8>(PartyAp);
-		}
+		Weltall::SetTurnAp(*State, StrongPartyAp);
 	}
-	if (Weltall::FGameState* State = Screen.GameState(); State != nullptr && !Order.IsEmpty())
+	if (bRisingParty)
+	{
+		Weltall::SetNearNextLevel(*State);
+	}
+	if (bMightyParty)
+	{
+		Weltall::MakeMightyParty(*State);
+	}
+	if (PartyAp != 0)
+	{
+		Weltall::SetTurnAp(*State, static_cast<uint8>(PartyAp));
+	}
+	if (!Order.IsEmpty())
 	{
 		std::vector<uint8> Shown;
 		for (const int32 Character : Order)
@@ -502,40 +408,6 @@ void FRenderStaging::Begin(FGameLoopScreen& Screen)
 		Weltall::FPartyOrder Arranged;
 		Arranged.Arrange(State->Party(), Shown);
 		State->SetPartyOrder(Arranged);
-	}
-}
-
-void FRenderStaging::ApplyParty(Weltall::FGameState& State) const
-{
-	if (Party.Num() == 3)
-	{
-		State.SetParty({static_cast<uint8>(Party[0]), static_cast<uint8>(Party[1]), static_cast<uint8>(Party[2])});
-		// Joined and shown in the menus, as a map's scripts may have left only their own party so.
-		for (const int32 Character : Party)
-		{
-			if (Character >= 0 && Character < Characters)
-			{
-				State.SetJoinedCharacters(static_cast<uint16>(State.JoinedCharacters() | 1u << Character));
-				State.SetMenuCharacters(static_cast<uint16>(State.MenuCharacters() | 1u << Character));
-			}
-		}
-	}
-	for (int32 Slot = 0; Slot < Ride.Num(); ++Slot)
-	{
-		State.SetPartySlotInGear(Slot, static_cast<uint8>(Ride[Slot]));
-	}
-	for (int32 Pair = 0; Pair + 1 < GearOf.Num(); Pair += 2)
-	{
-		State.SetCharacterGear(GearOf[Pair], static_cast<uint8>(GearOf[Pair + 1]));
-	}
-	if (!Looks.IsEmpty())
-	{
-		Weltall::FCharacterLooks Switched;
-		for (const int32 Character : Looks)
-		{
-			Switched.Switch(static_cast<uint8>(Character));
-		}
-		State.SetCharacterLooks(Switched);
 	}
 }
 
@@ -563,30 +435,24 @@ void FRenderStaging::Advance(FGameLoopScreen& Screen, double Elapsed)
 	Keys.Advance(Elapsed);
 	if (MenuMode >= 0 && !bMenuAsked && Elapsed >= MenuAt)
 	{
-		if (Weltall::FGameState* State = Screen.GameState())
+		if (Weltall::FGameState* State = StateOf(Screen))
 		{
-			ApplyParty(*State);
+			Party.Apply(*State);
 		}
-		bMenuAsked = Screen.RequestMenu(static_cast<uint8>(MenuMode), static_cast<uint8>(MenuParameter));
+		bMenuAsked = Weltall::RequestMenu(Screen.Run().Loop(), static_cast<uint8>(MenuMode), static_cast<uint8>(MenuParameter));
 	}
 	if (BattleFormation >= 0 && (!bBattleAsked || BattleEvery > 0.0) && Elapsed >= BattleAt)
 	{
-		if (Weltall::FGameState* State = Screen.GameState())
+		if (Weltall::FGameState* State = StateOf(Screen))
 		{
-			ApplyParty(*State);
-			// The field writes its own party back every frame: the battle takes the staged one only if the field holds it too.
-			Weltall::FGameLoop* Loop = Screen.Loop();
-			if (Weltall::FFieldProgram* Field = Loop != nullptr ? Loop->Field() : nullptr; Field != nullptr && Party.Num() == 3)
-			{
-				Field->Runtime().Context().PartyCharacters = State->Party();
-			}
+			Party.Apply(*State, Screen.Run().Loop());
 			// A map's entry may have healed the party: a point from death again as the battle starts.
-			for (int32 Character = 0; bWeakParty && Character < Characters; ++Character)
+			if (bWeakParty)
 			{
-				State->SetCharacterPoints(Character, Weltall::FGameState::ECharacterPoints::Hp, 1);
+				Weltall::SetNearDeath(*State);
 			}
 		}
-		if (Screen.RequestBattle(static_cast<uint8>(BattleFormation), static_cast<uint8>(BattleKind)))
+		if (Weltall::RequestBattle(Screen.Run().Loop(), static_cast<uint8>(BattleFormation), static_cast<uint8>(BattleKind)))
 		{
 			bBattleAsked = true;
 			BattleAt = Elapsed + BattleEvery;
@@ -594,7 +460,7 @@ void FRenderStaging::Advance(FGameLoopScreen& Screen, double Elapsed)
 	}
 	if (!LeaderAt.IsEmpty() && !bLeaderPlaced && Elapsed >= LeaderAtTime)
 	{
-		Weltall::FGameLoop* Loop = Screen.Loop();
+		Weltall::FGameLoop* Loop = Screen.Run().Loop();
 		if (Weltall::FFieldProgram* Field = Loop != nullptr ? Loop->Field() : nullptr)
 		{
 			bLeaderPlaced = StandLeader(Field->Runtime().Context(), LeaderAt[0], LeaderAt[1], LeaderAt[2]);
@@ -602,11 +468,24 @@ void FRenderStaging::Advance(FGameLoopScreen& Screen, double Elapsed)
 	}
 	if (Arena && !bArenaAsked && Elapsed >= ArenaAt)
 	{
-		bArenaAsked = Screen.RequestArena(*Arena);
+		bArenaAsked = Weltall::RequestArena(Screen.Run().Loop(), *Arena);
+	}
+	if (WorldMap && !bWorldMapAsked && Elapsed >= WorldMapAt)
+	{
+		if (Weltall::FGameState* State = StateOf(Screen))
+		{
+			Party.Apply(*State, Screen.Run().Loop());
+			const auto& [Place, Entrance, Yaw, Scene] = *WorldMap;
+			bWorldMapAsked = Weltall::RequestWorldMap(Screen.Run().Loop(), *State, Place, Entrance, Yaw, Scene);
+		}
 	}
 	if (CardChapter > 0 && !bCardShown && Elapsed >= CardAt)
 	{
-		bCardShown = Screen.ShowChapterCard(CardChapter, CardSubtitle);
+		if (Weltall::FGameSession* Session = Screen.Run().Session())
+		{
+			Weltall::ShowChapterCard(*Session, CardChapter, CardSubtitle);
+			bCardShown = true;
+		}
 	}
 	for (FStateKey& Key : StateKeys)
 	{
@@ -672,35 +551,4 @@ bool LoadSaveOfStory(Weltall::FGameSession& Session, const FString& Folder, int3
 	UE_LOG(LogRenderStaging, Display, TEXT("Loaded the save made with the story at %d"), Chosen->StoryProgress());
 	Session.Game() = std::move(*Loaded);
 	return true;
-}
-
-void MakeFullGameState(Weltall::FGameState& State)
-{
-	State.SetJoinedCharacters(0x01FF);
-	State.SetMenuCharacters(0x07FF);
-	State.SetParty({Fei, Elly, Citan});
-	State.SetGold(123456);
-	Stock(State, Items, {{1, 5}, {6, 3}, {10, 2}, {50, 1}, {57, 12}, {51, 1}, {2, 1}, {3, 2}, {4, 1}, {7, 1}, {12, 3}, {13, 1}, {15, 1}, {19, 1},
-		{21, 1}, {25, 1}, {35, 1}, {44, 1}, {58, 2}, {5, 1}, {9, 1}, {8, 120}});
-	Stock(State, Weapons, {{1, 3}, {32, 1}, {33, 2}, {50, 2}, {51, 1}, {53, 3}, {54, 1}, {56, 1}, {67, 3}, {68, 1}, {57, 1}, {58, 2}});
-	Stock(State, Accessories, {{2, 1}, {3, 2}, {17, 3}, {18, 99}, {90, 5}, {91, 1}, {93, 1}, {94, 2}, {98, 1}, {99, 1}, {104, 1}, {116, 1}, {25, 1}});
-	Stock(State, GearParts, {{2, 1}, {5, 2}, {43, 1}, {45, 3}, {49, 1}, {10, 1}, {90, 3}});
-	Stock(State, GearWeapons, {{32, 1}, {33, 1}, {51, 3}, {54, 2}, {57, 1}, {61, 1}});
-	Hurt(State, Fei, 40, 100);
-	Hurt(State, Elly, 75, 50);
-	Hurt(State, Citan, 90, 20);
-	// Fei's first three Deathblows and abilities, Citan's first and fifth Deathblows and first ability.
-	SetWord(State, LearnedSkills + Fei * LearnedSkillsSize, 0xE000);
-	SetWord(State, LearnedSkills + Fei * LearnedSkillsSize + LearnedAbilities, 0xE000);
-	SetWord(State, LearnedSkills + Citan * LearnedSkillsSize, 0x8800);
-	SetWord(State, LearnedSkills + Citan * LearnedSkillsSize + LearnedAbilities, 0x8000);
-	for (std::size_t Attack = 0; Attack < 7; ++Attack)
-	{
-		SetWord(State, CharacterRecords + Fei * CharacterRecordSize + DeathblowCounters + 2 * Attack, static_cast<uint16>((Attack + 1) * 37 % 400));
-		SetWord(State, CharacterRecords + Citan * CharacterRecordSize + DeathblowCounters + 2 * Attack, static_cast<uint16>((Attack + 1) * 91 % 700));
-	}
-	const std::size_t Gear = GearRecords + WeltallGear * GearRecordSize;
-	const uint32 MaxHp = Weltall::LittleEndian::ReadU32(State.Block(), Gear + GearMaxHp);
-	Weltall::LittleEndian::WriteU32(State.Block(), Gear + GearHp, MaxHp * 2 / 3);
-	SetWord(State, Gear + GearFuel, static_cast<uint16>(Weltall::LittleEndian::ReadU16(State.Block(), Gear + GearMaxFuel) / 2));
 }

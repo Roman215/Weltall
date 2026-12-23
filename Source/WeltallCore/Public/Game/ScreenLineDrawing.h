@@ -15,13 +15,13 @@ namespace Weltall
 	/**
 	 * A line in the game's message font that the port draws over the 320 x 224 game screen: white letters over their
 	 * outlines, drawn with the GPU's blends so that they rise and fade with their strength (the outlines darken what is
-	 * behind them, the letters lighten it to white). Its pictures are two 15-bit rows of pages at VRAM's corner, the
-	 * line drawn into them the first time it is asked for.
+	 * behind them, the letters lighten it to white). Its picture is a 4-bit row of pages at VRAM's corner, read with a
+	 * palette for each of the two, the line drawn into it the first time it is asked for.
 	 */
 	class FScreenLineDrawing
 	{
 	public:
-		/** Line's width in pixels, as many letters as the screen's width holds, drawn into the pictures if it is new. */
+		/** Line's width in pixels, as many letters as the screen's width holds, drawn into the picture if it is new. */
 		WELTALLCORE_API int32 Prepare(std::string_view Line, const FMesFont& Font);
 
 		/** The prepared line at (X, Y) of the screen, at Strength (0 to 255), cut to Clip. */

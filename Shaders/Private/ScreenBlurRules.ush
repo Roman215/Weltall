@@ -1,0 +1,15 @@
+// The PlayStation's 2 x 2 means over a picture, shared by every frontend's shader of them: each pixel the mean of itself and
+// the pixels one of the original screen's pixels to its right, below it, and both, the taps kept inside the picture's area.
+// The shader declares Source, LinearClamp, SourceSize, AreaUv and Step before it.
+
+#pragma once
+
+float4 Tap(float2 Position)
+{
+	return Source.SampleLevel(LinearClamp, clamp(Position / SourceSize, AreaUv.xy, AreaUv.zw), 0);
+}
+
+float4 BlurredPixel(float2 At)
+{
+	return (Tap(At) + Tap(At + float2(Step, 0.0)) + Tap(At + float2(0.0, Step)) + Tap(At + float2(Step, Step))) * 0.25;
+}

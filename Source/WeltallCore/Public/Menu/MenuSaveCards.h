@@ -22,7 +22,8 @@ namespace Weltall
 	/**
 	 * The game's saves in a memory card image or a single save's file (ReadMemoryCardImage's kinds), each as the
 	 * Menu would load it and in the file's order; other games' files and saves whose checksum fails are left out.
-	 * An error when the file is no such image.
+	 * An error when the file is no such image. bJapanese reads the Japanese release's saves instead of the American one's,
+	 * numbered in their order where they hold no number of their own.
 	 */
-	WELTALLCORE_API TResult<std::vector<FOriginalSave>> ReadCardImageSaves(std::span<const uint8> File);
+	WELTALLCORE_API TResult<std::vector<FOriginalSave>> ReadCardImageSaves(std::span<const uint8> File, bool bJapanese = false);
 }

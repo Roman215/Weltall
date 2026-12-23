@@ -1,0 +1,93 @@
+# Builds the SDL frontend for macOS and iOS on GitHub's macOS runners, and runs the core's tests on Apple silicon.
+# Runs when the apple-build branch is pushed, or by hand from the Actions tab. A release takes its macOS app from here
+# (Scripts/release.py).
+name: Apple
+
+on:
+  push:
+    branches: [apple-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VULKAN_SDK_VERSION: 1.4.357.0
+
+# The builds name how many files they compile at once: without a number make starts them all, more than these Macs' memory holds.
+# With -k they go on past a file that fails, to show every error in one run.
+jobs:
+  core:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Core tests
+        run: |
+          cmake -S Tests -B out/tests/macos -DCMAKE_BUILD_TYPE=Release
+          cmake --build out/tests/macos --parallel "$(sysctl -n hw.ncpu)" -- -k
+          ctest --test-dir out/tests/macos --parallel "$(sysctl -n hw.ncpu)" --output-on-failure
+
+  apps:
+    runs-on: macos-15
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # The shader compilers (dxc and spirv-cross) come with the Vulkan SDK.
+      - name: Install the Vulkan SDK
+        run: |
+          curl -sSfL -o vulkansdk.zip "https://sdk.lunarg.com/sdk/download/${VULKAN_SDK_VERSION}/mac/vulkansdk-macos-${VULKAN_SDK_VERSION}.zip"
+          unzip -q vulkansdk.zip
+          sudo "./vulkansdk-macOS-${VULKAN_SDK_VERSION}.app/Contents/MacOS/vulkansdk-macOS-${VULKAN_SDK_VERSION}" \
+            --root "$HOME/VulkanSDK" --accept-licenses --default-answer --confirm-command install
+          echo "VULKAN_SDK=$HOME/VulkanSDK/macOS" >> "$GITHUB_ENV"
+          ls "$HOME/VulkanSDK/macOS/bin"
+
+      # The deployment targets are the first systems whose C++ library writes a float as text (std::to_chars).
+      - name: macOS frontend
+        run: |
+          cmake -S Source/WeltallSdl -B out/sdl/macos -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.3
+          cmake --build out/sdl/macos --parallel "$(sysctl -n hw.ncpu)" -- -k
+          ctest --test-dir out/sdl/macos --output-on-failure
+          codesign --force --deep --sign - out/sdl/macos/WeltallSdl.app
+          codesign --verify --deep --strict out/sdl/macos/WeltallSdl.app
+          plutil -lint out/sdl/macos/WeltallSdl.app/Contents/Info.plist
+          # Archives keep what may be run and the bundle's signature, which the runner's own upload does not.
+          mkdir -p out/apple out/package/Weltall/Games out/package/Weltall/Mods out/package/Weltall/Assets
+          cp -R Docs out/sdl/macos/WeltallSdl.app/Contents/Resources/NOTICES.txt out/package/Weltall/
+          ditto out/sdl/macos/WeltallSdl.app out/package/Weltall/WeltallSdl.app
+          ditto -c -k --keepParent out/package/Weltall out/apple/WeltallSdl-macOS.zip
+          ditto -c -k out/sdl/macos/WeltallSdlRender out/apple/WeltallSdlRender-macOS.zip
+
+      # Without discs the app opens its window, makes everything it draws with, and asks for them.
+      - name: The macOS app starts
+        run: |
+          log="$HOME/Library/Application Support/Weltall/Logs/Weltall.log"
+          SDL_AUDIODRIVER=dummy out/package/Weltall/WeltallSdl.app/Contents/MacOS/WeltallSdl &
+          app=$!
+          sleep 20
+          screencapture -x out/apple/window.png || true
+          running=true; kill -9 $app || running=false
+          cat "$log"
+          $running
+          grep -q "Drawing through metal" "$log"
+          ls out/package/Weltall/WeltallSdl.app/Contents/Resources/Story/*/*.txt
+          ! grep -qE "Error: |cannot be drawn" "$log"
+
+      # Built to see that it can be: an app made with Apple's iOS SDK is handed out through its Developer Program alone.
+      - name: iOS frontend
+        if: ${{ !cancelled() }}
+        run: |
+          cmake -S Source/WeltallSdl -B out/sdl/ios -DCMAKE_BUILD_TYPE=Release -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=16.3
+          cmake --build out/sdl/ios --parallel "$(sysctl -n hw.ncpu)" --target WeltallSdl -- -k
+          plutil -lint out/sdl/ios/WeltallSdl.app/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: weltall-sdl-apple
+          path: out/apple

@@ -1,5 +1,8 @@
 #include "Media/GameMovies.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace Weltall
 {
 	namespace
@@ -8,6 +11,25 @@ namespace Weltall
 		constexpr int32 MovieDirectory = 25;
 		/** A movie's recorded size is its sectors times the bytes of a raw sector after its header. */
 		constexpr uint32 MovieSectorBytes = 2336;
+
+		/**
+		 * The game streams a movie to the frame it wants, whatever its record's size, so a patcher that wrote another file's
+		 * size there goes unnoticed on a console. No movie has such a size; it then runs to the next file, as all of them do.
+		 */
+		uint32 SectorsOf(const FGameFileIndex& Index, const FIndexRecord& Movie)
+		{
+			const uint32 Size = static_cast<uint32>(Movie.Size);
+			if (Size % MovieSectorBytes == 0)
+			{
+				return Size / MovieSectorBytes;
+			}
+			uint32 Next = std::numeric_limits<uint32>::max();
+			for (const FIndexRecord& Record : Index.Records())
+			{
+				Next = Record.Lba > Movie.Lba ? std::min(Next, Record.Lba) : Next;
+			}
+			return Next == std::numeric_limits<uint32>::max() ? Size / MovieSectorBytes : Next - Movie.Lba;
+		}
 	}
 
 	std::optional<FMovieLocation> FindMovie(const FGameFileIndex& Index, int32 Number)
@@ -23,6 +45,6 @@ namespace Weltall
 		{
 			return std::nullopt;
 		}
-		return FMovieLocation{Movie->Lba, static_cast<uint32>(Movie->Size) / MovieSectorBytes};
+		return FMovieLocation{Movie->Lba, SectorsOf(Index, *Movie)};
 	}
 }

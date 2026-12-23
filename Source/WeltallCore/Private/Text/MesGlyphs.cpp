@@ -34,10 +34,38 @@ namespace Weltall
 		constexpr uint16 FullWidthDigits = 0x824F;
 		constexpr uint16 FullWidthCapitals = 0x8260;
 		constexpr uint16 FullWidthSmalls = 0x8281;
+
+		/** The Japanese font's narrow glyphs from code 10h, and from F8 00; those it lacks are at codes past its last (FMesFont). */
+		constexpr std::string_view JapaneseFirst = " ()+,-./0123456789=ACDEFGILMNOPRSTUVXYZ[]\x01" "abcdefgiklmnoprstuwxy";
+		constexpr std::string_view JapaneseSecond = "!\"$%&*:?BHJKWhjvz";
+		constexpr std::string_view JapaneseLacking = "Qq'";
+		constexpr FMesCode JapaneseNumberSign{0, 0x5D};
+
+		std::optional<FMesCode> JapaneseCodeOf(char Character)
+		{
+			if (const std::size_t Place = JapaneseFirst.find(Character); Place != std::string_view::npos && Character > 1)
+			{
+				return FMesCode{0, static_cast<uint8>(Space + Place)};
+			}
+			if (const std::size_t Place = JapaneseSecond.find(Character); Place != std::string_view::npos && Character > 1)
+			{
+				return FMesCode{FMesEncoding::Japanese().LeadByte, static_cast<uint8>(Place)};
+			}
+			if (const std::size_t Place = JapaneseLacking.find(Character); Place != std::string_view::npos)
+			{
+				const FMesCode First = FMesEncoding::Japanese().FirstAdded;
+				return FMesCode{First.Lead, static_cast<uint8>(First.Code + Place)};
+			}
+			return Character == '#' ? std::optional<FMesCode>(JapaneseNumberSign) : std::nullopt;
+		}
 	}
 
-	std::optional<FMesCode> MesCodeOfCharacter(char Character)
+	std::optional<FMesCode> MesCodeOfCharacter(char Character, const FMesEncoding& Encoding)
 	{
+		if (Encoding.IsJapanese())
+		{
+			return JapaneseCodeOf(Character);
+		}
 		if (Character == ' ')
 		{
 			return FMesCode{0, Space};

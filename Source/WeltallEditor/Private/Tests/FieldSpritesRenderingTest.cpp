@@ -95,12 +95,12 @@ namespace
 			FFieldRenderOptions Options;
 			Options.AntiAliasing = AntiAliasing;
 			Options.SpriteFilter = SpriteFilter;
-			FFieldSceneDraw Draw;
+			Weltall::FFieldSceneDraw Draw;
 			if (Previous != nullptr)
 			{
 				Frame.Tick = Previous->Frame.Tick + 1;
 			}
-			BuildFieldFrameDraw(Scene, Frame, Previous != nullptr ? &Previous->Frame : nullptr, Alpha, Mesh, Options, Draw);
+			Weltall::BuildFieldFrameDraw(Scene, Frame, Previous != nullptr ? &Previous->Frame : nullptr, Alpha, Mesh, Options, Draw);
 			return RenderFieldSceneOffscreen(Mesh, Vram, Draw, Size);
 		}
 

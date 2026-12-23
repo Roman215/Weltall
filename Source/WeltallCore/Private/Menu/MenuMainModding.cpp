@@ -43,7 +43,7 @@ namespace Weltall
 			std::size_t Expansion = 0;
 		};
 
-		std::string Shown(std::string_view Name, std::size_t Letters)
+		std::string Shown(std::string_view Name, int32 Letters)
 		{
 			return FFileBrowser::ShortDisplayName(Name, Letters);
 		}
@@ -162,7 +162,7 @@ namespace Weltall
 		FSettingsRow MakeShareableRow(const FMenuAssetProgress& Progress, const FMenuExpansion& Shares, bool bThere)
 		{
 			namespace Text = OptionsText::Modding;
-			constexpr std::size_t LineLetters = 30;
+			constexpr int32 LineLetters = 30;
 			const std::string Name = Shown(Shares.Info.Name, LineLetters);
 			const std::string Copy = Shown(Shares.Folder + std::string(FShareableExpansion::Suffix), LineLetters);
 			return ExportRow(Progress, EAssetExportKind::Shareable, Text::MakeShareable.Label, [&](EAssetExportState State)
@@ -178,9 +178,9 @@ namespace Weltall
 		/** Who made an expansion and its version, as its mod.txt gives them, on a line. */
 		std::string MadeBy(const FModInfo& Info)
 		{
-			constexpr std::size_t LineLetters = 30;
-			const std::string Author = Info.Author.empty() ? std::string() : "by " + Info.Author;
-			const std::string Version = Info.Version.empty() ? std::string() : "version " + Info.Version;
+			constexpr int32 LineLetters = 30;
+			const std::string Author = Info.Author.empty() ? std::string() : OptionsText::Fill(OptionsText::Modding::MadeBy, {Info.Author});
+			const std::string Version = Info.Version.empty() ? std::string() : OptionsText::Fill(OptionsText::Modding::VersionNumber, {Info.Version});
 			return Shown(Author + (Author.empty() || Version.empty() ? "" : ", ") + Version, LineLetters);
 		}
 	}
@@ -207,8 +207,8 @@ namespace Weltall
 	void FMenuMain::AddModdingRows()
 	{
 		namespace Text = OptionsText::Modding;
-		constexpr std::size_t ValueLetters = 16;
-		constexpr std::size_t LineLetters = 30;
+		constexpr int32 ValueLetters = 16;
+		constexpr int32 LineLetters = 30;
 		const FMenuMods Mods = Services.Settings->Mods();
 		for (const FModdingRow& Row : ModdingRows(*Services.Settings))
 		{
@@ -236,11 +236,8 @@ namespace Weltall
 			{
 				const std::string Version = Services.Settings->Mods().PerfectWorksVersion;
 				const bool bPicked = OptionsState.ModFiles != nullptr;
-				std::array<std::string, 3> Help = OptionsText::Fill(bPicked ? Text::PerfectWorksPicked : Text::PerfectWorks.Help, {Version});
-				if (Version.empty())
-				{
-					Help[0] = std::string(Text::PerfectWorksUnversioned);
-				}
+				const OptionsText::FHelpLines Help = Version.empty() ? OptionsText::Fill(bPicked ? Text::PerfectWorksPickedUnversioned : Text::PerfectWorksUnversioned)
+																	 : OptionsText::Fill(bPicked ? Text::PerfectWorksPicked : Text::PerfectWorks.Help, {Version});
 				const bool bOn = OptionsState.Settings.PerfectWorks.bEnabled;
 				OptionsState.Rows.push_back({std::string(Text::PerfectWorks.Label), std::string(bOn ? OptionsText::On : OptionsText::Off), Help});
 				break;
@@ -274,7 +271,8 @@ namespace Weltall
 			case EModdingRow::ForAnotherDisc:
 			{
 				const FMenuExpansion& Partial = Mods.Expansions[Row.Expansion];
-				const std::string HowMany = std::to_string(Partial.ForAnotherDisc) + (Partial.ForAnotherDisc == 1 ? " file" : " files");
+				const std::string HowMany = Partial.ForAnotherDisc == 1 ? std::string(OptionsText::Saves::OneFile)
+					: OptionsText::Fill(OptionsText::Saves::ManyFiles, {std::to_string(Partial.ForAnotherDisc)});
 				OptionsState.Rows.push_back({Shown(Partial.Info.Name, ValueLetters), std::string(Text::ForAnotherDisc),
 					OptionsText::Fill(Text::ForAnotherDiscHelp, {Shown(Partial.Info.Name, LineLetters), HowMany})});
 				break;
@@ -296,7 +294,7 @@ namespace Weltall
 			case EModdingRow::ExampleScenes:
 			{
 				const std::optional<EExampleScenesCopy> Told = OptionsState.ExampleScenesTold;
-				const std::array<std::string_view, 3>& Help = !Told ? Text::ExampleScenes.Help
+				const OptionsText::FHelp& Help = !Told ? Text::ExampleScenes.Help
 					: *Told == EExampleScenesCopy::Copied ? Text::ExampleScenesCopied
 					: *Told == EExampleScenesCopy::AlreadyThere ? Text::ExampleScenesThere : Text::ExampleScenesFailed;
 				OptionsState.Rows.push_back({std::string(Text::ExampleScenes.Label), {}, OptionsText::Fill(Help)});

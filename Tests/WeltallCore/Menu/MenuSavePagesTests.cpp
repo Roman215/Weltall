@@ -9,6 +9,7 @@
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameText.h"
+#include "Support/MenuWords.h"
 #include "Support/OptionsRows.h"
 
 #include <catch_amalgamated.hpp>
@@ -162,7 +163,7 @@ TEST_CASE("The file browser lists a folder's folders, then the card images and s
 	CHECK(Browser.Up());
 	CHECK(Browser.Folder() == Scratch.Path.parent_path());
 
-	CHECK(FFileBrowser::DisplayName(std::filesystem::path(u8"Caérd{1}")) == "Ca?rd?1?");
+	CHECK(FFileBrowser::DisplayName(std::filesystem::path(u8"Caérd{1}")) == "Caérd?1?");
 	CHECK(FFileBrowser::DisplayName("Xenogears_Perfect_Works_Edition_0.11.4") == "Xenogears Perfect Works Edition 0.11.4");
 	CHECK(FFileBrowser::IsOffered("card.Gme"));
 	CHECK_FALSE(FFileBrowser::IsOffered("card.zip"));
@@ -193,13 +194,13 @@ TEST_CASE("A card written out is read back by browsing to it, its saves copied i
 
 	FMenuSavePages Pages(Store, *Resources);
 	CHECK(Pages.Title() == OptionsText::Titles::Saves);
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	// Export: Right to Card 2, Confirm.
 	REQUIRE(Pages.Step(1, 1));
 	CHECK(Pages.Rows()[1].Value == "Card 2");
 	REQUIRE(Pages.Activate(1));
 	CHECK(Pages.Rows()[1].Help == OptionsText::Fill(Text::Exported, {"Card 2"}));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	CHECK(std::filesystem::file_size(Scratch.Path / "Saves" / "Cards" / "Card 2.mcr") == 0x20000);
 	Pages.CursorMoved();
 	CHECK(Pages.Rows()[1].Help == OptionsText::Fill(Text::Export.Help));
@@ -210,13 +211,13 @@ TEST_CASE("A card written out is read back by browsing to it, its saves copied i
 	REQUIRE(Pages.Page() == ESavesPage::Browse);
 	CHECK(Pages.Title() == "Cards");
 	std::vector<FSettingsRow> Rows = Pages.Rows();
-	CHECK(Testing::OptionsRowsFit(Rows, Resident.Font));
+	Testing::CheckOptionsRowsFit(Rows, Resident.Font);
 	const int32 Broken = RowNamed(Rows, "broken.mcr");
 	REQUIRE(Broken >= 0);
 	REQUIRE(Pages.Activate(Broken));
 	CHECK(Pages.Page() == ESavesPage::Browse);
 	CHECK(Pages.Rows()[static_cast<std::size_t>(Broken)].Help == OptionsText::Fill(Text::NotACard));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	REQUIRE(Pages.Activate(RowNamed(Rows, "Card 2.mcr")));
 	REQUIRE(Pages.Page() == ESavesPage::Import);
 
@@ -226,10 +227,10 @@ TEST_CASE("A card written out is read back by browsing to it, its saves copied i
 	CHECK(Rows[1].Label == OptionsText::Fill(Text::Copy.Label, {OptionsText::Fill(Text::ManySaves, {"2"})}));
 	CHECK(Rows[2].Label == "No.03");
 	CHECK(Rows[3].Label == "No.15");
-	CHECK(Testing::OptionsRowsFit(Rows, Resident.Font));
+	Testing::CheckOptionsRowsFit(Rows, Resident.Font);
 	REQUIRE(Pages.Activate(1));
 	CHECK(Pages.Rows()[1].Help == OptionsText::Fill(Text::Copied, {OptionsText::Fill(Text::ManySaves, {"2"}), "Card 1"}));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	for (const auto& [Slot, Save] : {std::pair{2, &Third}, std::pair{14, &Last}})
 	{
 		const auto Copied = Store.ReadBytes(Slot);
@@ -241,16 +242,13 @@ TEST_CASE("A card written out is read back by browsing to it, its saves copied i
 	// Into Card 2, where both numbers hold saves: a second Confirm replaces them.
 	REQUIRE(Pages.Step(0, 1));
 	CHECK(Pages.Rows()[1].Value == OptionsText::Fill(Text::Overwrites, {"2"}));
-	CHECK(Pages.Rows()[1].Help[0] == OptionsText::Fill(Text::OverwriteHelp[0], {"Card 2"}));
-	CHECK(Pages.Rows()[1].Help[1] == "No.03 No.15");
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	CHECK(Pages.Rows()[1].Help == OptionsText::Fill(Text::OverwriteHelp, {"Card 2", "No.03 No.15"}));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	REQUIRE_FALSE(Store.Remove(SecondCard + 2));
 	REQUIRE(Pages.Activate(1));
 	CHECK(Pages.Rows()[1].Value == OptionsText::Fill(Text::Overwrites, {"1"}));
-	CHECK(Pages.Rows()[1].Help[0] == Text::OverwriteAsked[0]);
-	CHECK(Pages.Rows()[1].Help[1] == "No.15");
-	CHECK(Pages.Rows()[1].Help[2] == OptionsText::Fill(Text::OverwriteAsked[2], {"Card 2"}));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	CHECK(Pages.Rows()[1].Help == OptionsText::Fill(Text::OverwriteAsked, {"Card 2", "No.15"}));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	const auto Untouched = Store.ReadBytes(SecondCard + 2);
 	REQUIRE(Untouched);
 	CHECK_FALSE(*Untouched);
@@ -291,14 +289,14 @@ TEST_CASE("Where files go through the device's picker, the Saves page adds discs
 	FMenuSavePages Pages(Store, *Resources, &Files);
 	std::vector<FSettingsRow> Rows = Pages.Rows();
 	REQUIRE(Rows.size() == 8);
-	CHECK(Rows[DeviceRow::Import].Help == OptionsText::Fill(Text::ImportPickedHelp));
+	CHECK(Rows[DeviceRow::Import].Help == OptionsText::Fill(Text::Import.Help));
 	CHECK(Rows[DeviceRow::Export].Help == OptionsText::Fill(Text::ExportPickedHelp));
 	CHECK(Rows[DeviceRow::Heading].bHeading);
 	CHECK(Rows[DeviceRow::Heading].Label == Text::DeviceHeading);
 	CHECK(Rows[DeviceRow::AddDiscs].Label == Text::AddDiscs.Label);
 	CHECK(Rows[DeviceRow::AddDiscFolder].Label == Text::AddDiscFolder.Label);
 	CHECK(Rows[DeviceRow::SaveLog].Label == Text::SaveLog.Label);
-	CHECK(Testing::OptionsRowsFit(Rows, Resident.Font));
+	Testing::CheckOptionsRowsFit(Rows, Resident.Font);
 	CHECK_FALSE(Pages.Refresh());
 
 	// Disc images: picked, copied a file at a time, then told until another transfer starts.
@@ -310,7 +308,7 @@ TEST_CASE("Where files go through the device's picker, the Saves page adds discs
 	CHECK(Pages.Refresh());
 	CHECK_FALSE(Pages.Refresh());
 	CHECK(Pages.Rows()[DeviceRow::AddDiscs].Help == OptionsText::Fill(Text::Copying, {"1", "2", "Xenogears (USA) (Disc 1).bin", "45"}));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	// One transfer at a time.
 	CHECK_FALSE(Pages.Activate(DeviceRow::SaveLog));
 	Files.Set(ETransferState::Done, "Xenogears (USA) (Disc 1).cue", 2, 2, 100, 100);
@@ -337,7 +335,7 @@ TEST_CASE("Where files go through the device's picker, the Saves page adds discs
 	Files.Set(ETransferState::Failed, "Photos");
 	CHECK(Pages.Refresh());
 	CHECK(Pages.Rows()[DeviceRow::AddDiscFolder].Help == OptionsText::Fill(Text::Failures[static_cast<std::size_t>(ETransferFailure::NoDiscImages) - 1]));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 
 	// A backup.
 	REQUIRE(Pages.Activate(DeviceRow::BackUp));
@@ -350,7 +348,7 @@ TEST_CASE("Where files go through the device's picker, the Saves page adds discs
 	REQUIRE(Pages.Activate(DeviceRow::Restore));
 	CHECK(Files.Started.size() == 4);
 	CHECK(Pages.Rows()[DeviceRow::Restore].Help == OptionsText::Fill(Text::RestoreAsked));
-	CHECK(Testing::OptionsRowsFit(Pages.Rows(), Resident.Font));
+	Testing::CheckOptionsRowsFit(Pages.Rows(), Resident.Font);
 	Pages.CursorMoved();
 	CHECK(Pages.Rows()[DeviceRow::Restore].Help == OptionsText::Fill(Text::Restore.Help));
 	REQUIRE(Pages.Activate(DeviceRow::Restore));
@@ -376,11 +374,11 @@ TEST_CASE("Where files go through the device's picker, the Saves page adds discs
 	Files.Set(ETransferState::Copying, "Perfect ART Works 1.8.zip", 1, 0, 5, 10);
 	CHECK(Pages.Refresh());
 	std::vector<FSettingsRow> Unchanged = Pages.Rows();
-	CHECK(Unchanged[DeviceRow::Import].Help == OptionsText::Fill(Text::ImportPickedHelp));
+	CHECK(Unchanged[DeviceRow::Import].Help == OptionsText::Fill(Text::Import.Help));
 	CHECK(Unchanged[DeviceRow::SaveLog].Help == OptionsText::Fill(Text::SaveLog.Help));
 	Files.Set(ETransferState::Done, "Perfect ART Works 1.8.zip", 1, 0, 10, 10);
 	CHECK(Pages.Refresh());
-	CHECK(Pages.Rows()[DeviceRow::Import].Help == OptionsText::Fill(Text::ImportPickedHelp));
+	CHECK(Pages.Rows()[DeviceRow::Import].Help == OptionsText::Fill(Text::Import.Help));
 
 	// A card exported is written into the Cards folder, then copied out where the player picks.
 	REQUIRE(Pages.Activate(DeviceRow::Export));
@@ -473,38 +471,41 @@ TEST_CASE("On a computer, the Saves page's Disc folder row opens the folder dial
 TEST_CASE("Everything the saves pages tell is in the game's font and fits the help", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Resident = Testing::LoadMesResident(*Disc);
-	std::vector<FSettingsRow> Told;
-	for (const std::array<std::string_view, 3>& Lines : {Text::Unreadable, Text::NotACard, Text::NoSaves, Text::CopyFailed, Text::DamagedCard, Text::WriteFailed})
+	Testing::InEachMenuLanguage([&](const FMesFont& Font)
 	{
-		Told.push_back({"", "", OptionsText::Fill(Lines)});
-	}
-	Told.push_back({"", "", OptionsText::Fill(Text::Copied, {OptionsText::Fill(Text::ManySaves, {"15"}), "Card 4"})});
-	Told.push_back({"", "", OptionsText::Fill(Text::Exported, {"Card 4"})});
-	Told.push_back({"", "", OptionsText::Fill(Text::SaveHelp, {"No.15", "99:59:59"})});
-	Told.push_back({OptionsText::Fill(Text::Copy.Label, {OptionsText::Fill(Text::ManySaves, {"15"})}), OptionsText::Fill(Text::Overwrites, {"15"}),
-		OptionsText::Fill(Text::OverwriteHelp, {"Card 4"})});
-	Told.push_back({std::string(Text::NoFolders), std::string(Text::Drive), OptionsText::Fill(Text::OverwriteAsked, {"Card 4"})});
+		const std::string Card = OptionsText::Fill(Text::Card, {"4"});
+		std::vector<FSettingsRow> Told;
+		for (const OptionsText::FHelp& Lines : {Text::Unreadable, Text::NotACard, Text::NoSaves, Text::CopyFailed, Text::DamagedCard, Text::WriteFailed})
+		{
+			Told.push_back({"", "", OptionsText::Fill(Lines)});
+		}
+		Told.push_back({"", "", OptionsText::Fill(Text::Copied, {OptionsText::Fill(Text::ManySaves, {"15"}), Card})});
+		Told.push_back({"", "", OptionsText::Fill(Text::Exported, {Card})});
+		Told.push_back({"", "", OptionsText::Fill(Text::SaveHelp, {"No.15", "99:59:59"})});
+		Told.push_back({OptionsText::Fill(Text::Copy.Label, {OptionsText::Fill(Text::ManySaves, {"15"})}), OptionsText::Fill(Text::Overwrites, {"15"}),
+			OptionsText::Fill(Text::OverwriteHelp, {Card, "No.01 No.02 No.03 No.04 +11"})});
+		Told.push_back({std::string(Text::NoFolders), std::string(Text::Drive), OptionsText::Fill(Text::OverwriteAsked, {Card, "No.01 No.02 No.03 No.04 +11"})});
 
-	// The device's transfers, a name as long as the page shows one.
-	const std::string Name = "Xenogears (USA undub) (Disc..";
-	for (const std::array<std::string_view, 3>& Lines : Text::Failures)
-	{
-		Told.push_back({"", "", OptionsText::Fill(Lines, {Name})});
-	}
-	for (const std::array<std::string_view, 3>& Lines : {Text::ImportPickedHelp, Text::ExportPickedHelp, Text::RestoreAsked, Text::Picking, Text::LogSaved})
-	{
-		Told.push_back({"", "", OptionsText::Fill(Lines)});
-	}
-	Told.push_back({"", "", OptionsText::Fill(Text::Copying, {"12", "12", Name, "100"})});
-	Told.push_back({"", "", OptionsText::Fill(Text::ScanningDiscs, {Name, "1234"})});
-	Told.push_back({std::string(Text::AddDiscFolder.Label), "", OptionsText::Fill(Text::AddDiscFolder.Help)});
-	Told.push_back({"", "", OptionsText::Fill(Text::DiscsCopied, {OptionsText::Fill(Text::ManyFiles, {"12"})})});
-	Told.push_back({"", "", OptionsText::Fill(Text::BackedUp, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
-	Told.push_back({"", "", OptionsText::Fill(Text::Restored, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
-	Told.push_back({"", "", OptionsText::Fill(Text::CardSaved, {"Card 8.mcr"})});
-	Told.push_back({std::string(Text::DiscFolder.Label), "Xenogears 12", OptionsText::Fill(Text::DiscFolder.Help)});
-	Told.push_back({std::string(Text::DiscFolder.Label), std::string(Text::NoDiscFolder), OptionsText::Fill(Text::ChoosingDiscFolder)});
-	Told.push_back({"", "", OptionsText::Fill(Text::NoFolderDialog)});
-	CHECK(Testing::OptionsRowsFit(Told, Resident.Font));
+		// The device's transfers, a name as long as the page shows one.
+		const std::string Name = "Xenogears (USA undub) (Disc..";
+		for (const OptionsText::FHelp& Lines : Text::Failures)
+		{
+			Told.push_back({"", "", OptionsText::Fill(Lines, {Name})});
+		}
+		for (const OptionsText::FHelp& Lines : {Text::Import.Help, Text::ExportPickedHelp, Text::RestoreAsked, Text::Picking, Text::LogSaved})
+		{
+			Told.push_back({"", "", OptionsText::Fill(Lines)});
+		}
+		Told.push_back({"", "", OptionsText::Fill(Text::Copying, {"12", "12", Name, "100"})});
+		Told.push_back({"", "", OptionsText::Fill(Text::ScanningDiscs, {Name, "1234"})});
+		Told.push_back({std::string(Text::AddDiscFolder.Label), "", OptionsText::Fill(Text::AddDiscFolder.Help)});
+		Told.push_back({"", "", OptionsText::Fill(Text::DiscsCopied, {OptionsText::Fill(Text::ManyFiles, {"12"})})});
+		Told.push_back({"", "", OptionsText::Fill(Text::BackedUp, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
+		Told.push_back({"", "", OptionsText::Fill(Text::Restored, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
+		Told.push_back({"", "", OptionsText::Fill(Text::CardSaved, {"Card 8.mcr"})});
+		Told.push_back({std::string(Text::DiscFolder.Label), "Xenogears 12", OptionsText::Fill(Text::DiscFolder.Help)});
+		Told.push_back({std::string(Text::DiscFolder.Label), std::string(Text::NoDiscFolder), OptionsText::Fill(Text::ChoosingDiscFolder)});
+		Told.push_back({"", "", OptionsText::Fill(Text::NoFolderDialog)});
+		Testing::CheckOptionsRowsFit(Told, Font);
+	});
 }

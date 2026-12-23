@@ -1,9 +1,8 @@
 #include "Battle/BattleProgram.h"
 
-#include "Formats/Lzss.h"
 #include "Foundation/LittleEndian.h"
 #include "Foundation/Sha1.h"
-#include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <algorithm>
 #include <array>
@@ -15,8 +14,6 @@ namespace Weltall
 {
 	namespace
 	{
-		constexpr int32 ProgramDirectory = 1;
-		constexpr int32 ProgramFile = 16;
 		/** Where the kernel loads the program. */
 		constexpr uint32 Base = 0x8006FAF0;
 		constexpr uint32 PatternPointersAddress = 0x800C3160;
@@ -128,24 +125,9 @@ namespace Weltall
 		return Tables;
 	}
 
-	TResult<std::vector<uint8>> ReadBattleProgram(const FCdImage& Image, const FGameFileIndex& Index)
-	{
-		const FIndexRecord* Record = Index.Find(ProgramDirectory, ProgramFile);
-		if (Record == nullptr)
-		{
-			return MakeError("the disc lacks the Battle program");
-		}
-		const TResult<std::vector<uint8>> Sectors = ReadFileSectors(Image, *Record);
-		if (!Sectors)
-		{
-			return Sectors.Error();
-		}
-		return UnpackLzss(*Sectors);
-	}
-
 	TResult<FBattleProgramTables> FBattleProgramTables::Load(const FCdImage& Image, const FGameFileIndex& Index)
 	{
-		const TResult<std::vector<uint8>> Program = ReadBattleProgram(Image, Index);
+		const TResult<std::vector<uint8>> Program = ReadProgramFile(Image, Index, EProgramFile::Battle);
 		if (!Program)
 		{
 			return Program.Error();

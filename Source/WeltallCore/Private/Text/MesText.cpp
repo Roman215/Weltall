@@ -15,11 +15,7 @@ namespace Weltall
 		constexpr uint8 NewPage = 0x02;
 		constexpr uint8 More = 0x03;
 		constexpr uint8 Extended = 0x0F;
-		/** Codes from here take a second byte. */
-		constexpr uint8 LeadByte = 0xFE;
 		constexpr uint8 BoxByte = 0xFF;
-		/** One-byte glyphs below this are 8 pixels wide, two units; every other glyph is 12, three. */
-		constexpr uint8 FirstWideGlyph = 0x61;
 		constexpr uint8 FirstGlyph = 0x10;
 		constexpr int32 NarrowUnits = 2;
 		constexpr int32 WideUnits = 3;
@@ -47,14 +43,28 @@ namespace Weltall
 			uint8 Count = 0;
 		};
 
-		constexpr std::array<FNamedCode, 7> NamedCodes = {{
-			{"page", {NewPage}, 1}, {"more", {More}, 1}, {"Circle", {0x6E}, 1}, {"Square", {0x6F}, 1},
-			{"Triangle", {0x70}, 1}, {"Cross", {0x7F}, 1}, {"box", {BoxByte, BoxByte}, 2},
-		}};
+		using FNamedCodes = std::array<FNamedCode, 7>;
 
-		const FNamedCode* NamedCodeOf(std::span<const uint8> Codes)
+		FNamedCodes MakeNamedCodes(const FMesEncoding& Encoding)
 		{
-			for (const FNamedCode& Named : NamedCodes)
+			const auto Button = [&Encoding](std::string_view Name, std::size_t Index) {
+				const FMesCode Code = Encoding.Buttons[Index];
+				return Code.Lead != 0 ? FNamedCode{Name, {Code.Lead, Code.Code}, 2} : FNamedCode{Name, {Code.Code}, 1};
+			};
+			return {{{"page", {NewPage}, 1}, {"more", {More}, 1}, Button("Circle", 0), Button("Square", 1), Button("Triangle", 2),
+				Button("Cross", 3), {"box", {BoxByte, BoxByte}, 2}}};
+		}
+
+		const FNamedCodes& NamedCodes(const FMesEncoding& Encoding)
+		{
+			static const FNamedCodes Usa = MakeNamedCodes(FMesEncoding::Usa());
+			static const FNamedCodes Japanese = MakeNamedCodes(FMesEncoding::Japanese());
+			return Encoding.IsJapanese() ? Japanese : Usa;
+		}
+
+		const FNamedCode* NamedCodeOf(std::span<const uint8> Codes, const FMesEncoding& Encoding)
+		{
+			for (const FNamedCode& Named : NamedCodes(Encoding))
 			{
 				if (Codes.size() >= Named.Count && std::equal(Named.Bytes.begin(), Named.Bytes.begin() + Named.Count, Codes.begin()))
 				{
@@ -93,12 +103,12 @@ namespace Weltall
 		}
 
 		/** The codes a mark's words (what stands between its braces) spell; false where they are no mark. */
-		bool AppendCodesOfMark(std::string_view Words, std::vector<uint8>& Codes)
+		bool AppendCodesOfMark(std::string_view Words, std::vector<uint8>& Codes, const FMesEncoding& Encoding)
 		{
 			const std::size_t Space = Words.find(' ');
 			const std::string_view Name = Words.substr(0, Space);
 			std::string_view Rest = Space == std::string_view::npos ? std::string_view() : Words.substr(Space + 1);
-			for (const FNamedCode& Named : NamedCodes)
+			for (const FNamedCode& Named : NamedCodes(Encoding))
 			{
 				if (Words == Named.Name)
 				{
@@ -138,7 +148,7 @@ namespace Weltall
 			}
 			const std::optional<uint32> Raw = Words.size() == 2 || Words.size() == 4 ? NumberText::Hex(Words) : std::nullopt;
 			// A byte as it is: no 00, which ends the message, and two bytes only for a glyph of two.
-			if (!Raw || (Words.size() == 2 && *Raw == End) || (Words.size() == 4 && *Raw >> 8 < LeadByte))
+			if (!Raw || (Words.size() == 2 && *Raw == End) || (Words.size() == 4 && *Raw >> 8 < Encoding.LeadByte))
 			{
 				return false;
 			}
@@ -161,14 +171,14 @@ namespace Weltall
 		return MesCodesOfText(Text, FMesCharacters::Plain());
 	}
 
-	std::size_t MesMessageSize(std::span<const uint8> Codes)
+	std::size_t MesMessageSize(std::span<const uint8> Codes, const FMesEncoding& Encoding)
 	{
 		std::size_t At = 0;
 		while (At < Codes.size() && Codes[At] != End)
 		{
 			const std::span<const uint8> Rest = Codes.subspan(At);
 			std::size_t Taken = 1;
-			if (const FNamedCode* Named = NamedCodeOf(Rest))
+			if (const FNamedCode* Named = NamedCodeOf(Rest, Encoding))
 			{
 				Taken = Named->Count;
 			}
@@ -176,7 +186,7 @@ namespace Weltall
 			{
 				Taken = 1 + ExtendedBytes(Rest[1]);
 			}
-			else if (Rest[0] >= LeadByte && Rest.size() > 1)
+			else if (Rest[0] >= Encoding.LeadByte && Rest.size() > 1)
 			{
 				Taken = 2;
 			}
@@ -185,10 +195,10 @@ namespace Weltall
 		return std::min(At + 1, Codes.size());
 	}
 
-	std::vector<FMesCode> MesGlyphsOfCodes(std::span<const uint8> Codes)
+	std::vector<FMesCode> MesGlyphsOfCodes(std::span<const uint8> Codes, const FMesEncoding& Encoding)
 	{
 		std::vector<FMesCode> Glyphs;
-		Codes = Codes.first(MesMessageSize(Codes));
+		Codes = Codes.first(MesMessageSize(Codes, Encoding));
 		while (!Codes.empty() && Codes.front() != End)
 		{
 			const uint8 Code = Codes.front();
@@ -197,7 +207,7 @@ namespace Weltall
 			{
 				Taken = 1 + ExtendedBytes(Codes[1]);
 			}
-			else if (Code >= LeadByte && Codes.size() > 1)
+			else if (Code >= Encoding.LeadByte && Codes.size() > 1)
 			{
 				Glyphs.push_back({Code, Codes[1]});
 				Taken = 2;
@@ -213,6 +223,7 @@ namespace Weltall
 
 	std::string MesTextOfCodes(std::span<const uint8> Codes, const FMesCharacters& Characters)
 	{
+		const FMesEncoding& Encoding = Characters.Encoding();
 		std::string Text;
 		while (!Codes.empty() && Codes.front() != End)
 		{
@@ -222,7 +233,7 @@ namespace Weltall
 			{
 				Text += '\n';
 			}
-			else if (const FNamedCode* Named = NamedCodeOf(Codes))
+			else if (const FNamedCode* Named = NamedCodeOf(Codes, Encoding))
 			{
 				AppendMark(Text, Named->Name);
 				Taken = Named->Count;
@@ -241,7 +252,7 @@ namespace Weltall
 					Text += '}';
 				}
 			}
-			else if (Code >= LeadByte && Codes.size() > 1)
+			else if (Code >= Encoding.LeadByte && Codes.size() > 1)
 			{
 				if (const std::string_view Character = Characters.CharacterOf({Code, Codes[1]}); !Character.empty())
 				{
@@ -274,7 +285,7 @@ namespace Weltall
 			if (Text.front() == '{')
 			{
 				const std::size_t Close = Text.find('}');
-				if (Close == std::string_view::npos || !AppendCodesOfMark(Text.substr(1, Close - 1), Codes))
+				if (Close == std::string_view::npos || !AppendCodesOfMark(Text.substr(1, Close - 1), Codes, Characters.Encoding()))
 				{
 					return std::nullopt;
 				}
@@ -303,13 +314,13 @@ namespace Weltall
 		return Codes;
 	}
 
-	FMesExtent MesExtentOfCodes(std::span<const uint8> Codes)
+	FMesExtent MesExtentOfCodes(std::span<const uint8> Codes, const FMesEncoding& Encoding)
 	{
 		static const FMesGlyphWidths GamesOwn;
-		return MesExtentOfCodes(Codes, GamesOwn);
+		return MesExtentOfCodes(Codes, GamesOwn, Encoding);
 	}
 
-	FMesExtent MesExtentOfCodes(std::span<const uint8> Codes, const FMesGlyphWidths& Widths)
+	FMesExtent MesExtentOfCodes(std::span<const uint8> Codes, const FMesGlyphWidths& Widths, const FMesEncoding& Encoding)
 	{
 		FMesExtent Extent{0, 1};
 		int32 LineUnits = 0;
@@ -334,9 +345,10 @@ namespace Weltall
 			}
 			else if (Code >= FirstGlyph)
 			{
-				Taken = Code >= LeadByte && Codes.size() > 1 ? 2 : 1;
+				Taken = Code >= Encoding.LeadByte && Codes.size() > 1 ? 2 : 1;
+				const bool bNarrow = Taken == 2 ? Code == Encoding.LeadByte && Codes[1] < Encoding.SecondNarrow : Code < Encoding.FirstWideGlyph;
 				const auto Own = Widths.empty() ? Widths.end() : Widths.find(static_cast<uint16>(Taken == 2 ? Code << 8 | Codes[1] : Code));
-				LineUnits += Own != Widths.end() ? Own->second : Code < FirstWideGlyph ? NarrowUnits : WideUnits;
+				LineUnits += Own != Widths.end() ? Own->second : bNarrow ? NarrowUnits : WideUnits;
 			}
 			Extent.WidthUnits = std::max(Extent.WidthUnits, LineUnits);
 			Extent.Lines = std::max(Extent.Lines, PageLines);
@@ -345,7 +357,7 @@ namespace Weltall
 		return Extent;
 	}
 
-	std::optional<std::vector<uint8>> MesPagesOfCodes(std::span<const uint8> Codes, int32 From, int32 To)
+	std::optional<std::vector<uint8>> MesPagesOfCodes(std::span<const uint8> Codes, int32 From, int32 To, const FMesEncoding& Encoding)
 	{
 		std::vector<uint8> Pages;
 		int32 Page = 1;
@@ -366,7 +378,7 @@ namespace Weltall
 				bKept = Page >= From && Page < To;
 				++Page;
 			}
-			else if (Code >= LeadByte && Codes.size() > 1)
+			else if (Code >= Encoding.LeadByte && Codes.size() > 1)
 			{
 				Taken = 2;
 			}
@@ -384,16 +396,40 @@ namespace Weltall
 		return Pages;
 	}
 
-	std::vector<uint8> MesPagesJoined(std::span<const uint8> First, std::span<const uint8> Second)
+	std::vector<uint8> MesPagesJoined(std::span<const uint8> First, std::span<const uint8> Second, const FMesEncoding& Encoding)
 	{
 		constexpr int32 EveryPage = std::numeric_limits<int32>::max();
-		std::vector<uint8> Joined = MesPagesOfCodes(First, 1, EveryPage).value_or(std::vector<uint8>{End});
+		std::vector<uint8> Joined = MesPagesOfCodes(First, 1, EveryPage, Encoding).value_or(std::vector<uint8>{End});
 		// The first's end becomes the page's mark, with the line break the game's pages begin with.
 		Joined.back() = NewPage;
 		Joined.push_back(NewLine);
-		const std::vector<uint8> Rest = MesPagesOfCodes(Second, 1, EveryPage).value_or(std::vector<uint8>{End});
+		const std::vector<uint8> Rest = MesPagesOfCodes(Second, 1, EveryPage, Encoding).value_or(std::vector<uint8>{End});
 		Joined.insert(Joined.end(), Rest.begin(), Rest.end());
 		return Joined;
+	}
+
+	std::vector<uint8> MesCodesFor(std::span<const uint8> Codes, const FMesEncoding& Encoding)
+	{
+		if (!Encoding.IsJapanese())
+		{
+			return std::vector<uint8>(Codes.begin(), Codes.end());
+		}
+		const FMesCharacters& Theirs = FMesCharacters::Of(Encoding);
+		std::string Text = MesTextOfCodes(Codes, FMesCharacters::Font());
+		std::optional<std::vector<uint8>> Changed = MesCodesOfText(Text, Theirs);
+		if (!Changed)
+		{
+			std::string Kept;
+			for (std::string_view Rest = Text; !Rest.empty();)
+			{
+				// A mark whole, a character the font holds, or a space for one it does not.
+				const std::size_t Length = Rest.front() == '{' ? std::min(Rest.find('}'), Rest.size() - 1) + 1 : std::max<std::size_t>(Utf8SequenceLength(Rest), 1);
+				Kept += Rest.front() == '\n' || MesCodesOfText(Rest.substr(0, Length), Theirs) ? Rest.substr(0, Length) : std::string_view(" ");
+				Rest.remove_prefix(Length);
+			}
+			Changed = MesCodesOfText(Kept, Theirs);
+		}
+		return Changed.value_or(std::vector<uint8>{End});
 	}
 
 	std::optional<FAddedMessage> MesMessageOfText(std::string_view Text)
@@ -422,7 +458,7 @@ namespace Weltall
 		return Table;
 	}
 
-	std::optional<std::vector<uint8>> ReplaceMessages(std::span<const uint8> Table, std::span<const std::pair<int32, FAddedMessage>> Replacements)
+	std::optional<std::vector<uint8>> ReplaceMessages(std::span<const uint8> Table, std::span<const std::pair<int32, FAddedMessage>> Replacements, const FMesEncoding& Encoding)
 	{
 		const TResult<FMessageTable> Parsed = FMessageTable::Parse(Table);
 		if (!Parsed || std::ranges::any_of(Replacements, [&Parsed](const auto& Replacement) { return Replacement.first < 0 || Replacement.first >= Parsed->Count(); }))
@@ -440,7 +476,7 @@ namespace Weltall
 			}
 			// String is empty for a message past the table's bytes, which an added message without codes stays.
 			const std::span<const uint8> String = Parsed->String(Index);
-			const std::span<const uint8> Codes = String.first(MesMessageSize(String));
+			const std::span<const uint8> Codes = String.first(MesMessageSize(String, Encoding));
 			Messages.push_back({std::vector<uint8>(Codes.begin(), Codes.end()), static_cast<uint8>(Parsed->WidthUnits(Index)), static_cast<uint8>(Parsed->Lines(Index))});
 		}
 		return BuildMessageTable(Messages);

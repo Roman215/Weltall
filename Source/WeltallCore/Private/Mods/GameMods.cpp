@@ -4,6 +4,7 @@
 #include "Media/DiscIdentification.h"
 #include "Media/GameFileIndex.h"
 #include "Media/GameLibrary.h"
+#include "Media/GameMovies.h"
 #include "Media/PsxExecutable.h"
 
 #include <algorithm>
@@ -12,25 +13,14 @@ namespace Weltall
 {
 	namespace
 	{
-		/** The movies' sectors, which a movie patch writes into: the files of the index's first group (record 0 heads it). */
+		/** The movies' sectors, which a movie patch writes into, from the first's to the last's end. */
 		std::pair<uint32, uint32> MovieSectors(const FGameFileIndex& Index)
 		{
-			constexpr uint32 MovieSectorBytes = 2336;
-			const std::vector<FIndexRecord>& Records = Index.Records();
 			std::pair<uint32, uint32> Sectors{0, 0};
-			if (Records.empty() || Records.front().Size >= 0)
+			for (int32 Number = 0; const auto Movie = FindMovie(Index, Number); ++Number)
 			{
-				return Sectors;
-			}
-			const std::size_t Count = std::min<std::size_t>(static_cast<std::size_t>(-static_cast<int64>(Records.front().Size)), Records.size() - 1);
-			for (std::size_t Movie = 1; Movie <= Count; ++Movie)
-			{
-				const FIndexRecord& Record = Records[Movie];
-				if (Record.IsFile())
-				{
-					Sectors.first = Sectors.second == 0 ? Record.Lba : std::min(Sectors.first, Record.Lba);
-					Sectors.second = std::max(Sectors.second, Record.Lba + static_cast<uint32>(Record.Size) / MovieSectorBytes);
-				}
+				Sectors.first = Number == 0 ? Movie->FirstLba : std::min(Sectors.first, Movie->FirstLba);
+				Sectors.second = std::max(Sectors.second, Movie->FirstLba + Movie->SectorCount);
 			}
 			return Sectors;
 		}
@@ -98,7 +88,7 @@ namespace Weltall
 	{
 		for (const EDiscRelease Release : Library.Releases())
 		{
-			if (Release == EDiscRelease::JapanDisc1 || Release == EDiscRelease::JapanDisc2)
+			if (IsJapaneseRelease(Release))
 			{
 				continue;
 			}

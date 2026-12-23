@@ -3,6 +3,7 @@
 #include "Foundation/AssetKey.h"
 #include "Foundation/FileByteSource.h"
 #include "Foundation/HiddenFiles.h"
+#include "Foundation/PathText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -15,7 +16,7 @@ namespace Weltall
 
 		bool IsWave(const std::filesystem::path& Path)
 		{
-			std::string Extension = Path.extension().string();
+			std::string Extension = PathText(Path.extension());
 			std::transform(Extension.begin(), Extension.end(), Extension.begin(), [](unsigned char Character) { return static_cast<char>(std::tolower(Character)); });
 			return Extension == ".wav";
 		}
@@ -56,7 +57,7 @@ namespace Weltall
 		std::sort(Waves.begin(), Waves.end());
 		for (const std::filesystem::path& Wave : Waves)
 		{
-			if (const std::optional<uint64> Key = AssetKeyOfName(Wave.stem().string()))
+			if (const std::optional<uint64> Key = AssetKeyOfName(PathText(Wave.stem())))
 			{
 				Found->Files.emplace(*Key, Wave);
 			}
@@ -78,12 +79,12 @@ namespace Weltall
 		}
 		if ((*File)->Size() == 0 || (*File)->Size() > MostBytes)
 		{
-			return MakeError("music replacement has an invalid size: " + Found->second.string());
+			return MakeError("music replacement has an invalid size: " + PathText(Found->second));
 		}
 		std::vector<uint8> Bytes(static_cast<std::size_t>((*File)->Size()));
 		if (!(*File)->Read(0, Bytes))
 		{
-			return MakeError("cannot read music replacement: " + Found->second.string());
+			return MakeError("cannot read music replacement: " + PathText(Found->second));
 		}
 		return std::optional{std::move(Bytes)};
 	}

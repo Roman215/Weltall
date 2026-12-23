@@ -13,8 +13,6 @@ namespace Weltall
 		constexpr uint8 Free = FMenuFileScreen::Free;
 		constexpr int32 PerCard = FMenuFileScreen::PerCard;
 		constexpr int32 CellsPerCard = FMenuFileScreen::CellsPerCard;
-		/** Every save of the game is named for the first disc's product code and its slot's character from '0'. */
-		constexpr std::string_view SaveName = "BASLUS-00664";
 
 		/** A card file's header: the icon's kind and the blocks the file takes. */
 		namespace Header
@@ -86,7 +84,7 @@ namespace Weltall
 				continue;
 			}
 			FMenuStoreFile& File = Files.Files[static_cast<std::size_t>(Card * PerCard + Count)];
-			File.Name = std::string(SaveName) + static_cast<char>('0' + Slot);
+			File.Name = FOriginalSave::FileName(Resources.IsJapanese(), Slot, 0);
 			File.Slot = Slot;
 			File.Data = std::move(**Bytes);
 			++Count;
@@ -171,7 +169,8 @@ namespace Weltall
 		for (int32 Cell = Card * PerCard; Cell < Card * PerCard + CellsPerCard; ++Cell)
 		{
 			const uint8 Number = Files.Cells[static_cast<std::size_t>(Cell)];
-			if (Number == Free || !Files.Files[Number].Name.starts_with(SaveName))
+			// A store holds the game's own saves alone, where a card may hold other games' files.
+			if (Number == Free)
 			{
 				continue;
 			}

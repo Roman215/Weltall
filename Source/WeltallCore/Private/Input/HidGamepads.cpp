@@ -32,6 +32,14 @@ namespace Weltall
 			return GamepadControlBit(Control);
 		}
 
+		/** In EGamepadControl's order. */
+		constexpr std::array<std::string_view, GamepadControlCount> ControlNames{"Gamepad_FaceButton_Bottom", "Gamepad_FaceButton_Right",
+			"Gamepad_FaceButton_Left", "Gamepad_FaceButton_Top", "Gamepad_LeftShoulder", "Gamepad_RightShoulder", "Gamepad_Special_Right",
+			"Gamepad_Special_Left", "Gamepad_LeftThumbstick", "Gamepad_RightThumbstick", "Gamepad_LeftTrigger", "Gamepad_RightTrigger",
+			"Gamepad_DPad_Up", "Gamepad_DPad_Down", "Gamepad_DPad_Left", "Gamepad_DPad_Right", "Gamepad_LeftStick_Up", "Gamepad_LeftStick_Down",
+			"Gamepad_LeftStick_Left", "Gamepad_LeftStick_Right", "Gamepad_RightStick_Up", "Gamepad_RightStick_Down", "Gamepad_RightStick_Left",
+			"Gamepad_RightStick_Right"};
+
 		constexpr uint32 Up = Bit(EGamepadControl::DPadUp);
 		constexpr uint32 Down = Bit(EGamepadControl::DPadDown);
 		constexpr uint32 Left = Bit(EGamepadControl::DPadLeft);
@@ -110,6 +118,17 @@ namespace Weltall
 				Report[Report.size() - 4 + Byte] = static_cast<uint8>(Crc >> (Byte * 8));
 			}
 		}
+	}
+
+	std::string_view GamepadControlName(EGamepadControl Control)
+	{
+		return ControlNames[static_cast<std::size_t>(Control)];
+	}
+
+	std::optional<EGamepadControl> GamepadControlNamed(std::string_view Key)
+	{
+		const auto Named = std::find(ControlNames.begin(), ControlNames.end(), Key);
+		return Named != ControlNames.end() ? std::optional(static_cast<EGamepadControl>(Named - ControlNames.begin())) : std::nullopt;
 	}
 
 	uint32 HeldGamepadControls(const FGamepadReading& Reading)

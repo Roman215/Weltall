@@ -5,6 +5,7 @@
 #include "Formats/Tim.h"
 #include "Foundation/LittleEndian.h"
 #include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <algorithm>
 #include <string>
@@ -144,7 +145,7 @@ namespace Weltall
 		{
 			return MakeError("no Battling drawing tables are known for this release");
 		}
-		const TResult<std::vector<uint8>> Unpacked = BattlingFiles::ReadPacked(Image, Index, BattlingFiles::ProgramDirectory, BattlingFiles::ProgramFile);
+		const TResult<std::vector<uint8>> Unpacked = ReadProgramFile(Image, Index, EProgramFile::Battling);
 		if (!Unpacked)
 		{
 			return Unpacked.Error();

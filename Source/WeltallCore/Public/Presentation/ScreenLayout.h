@@ -67,6 +67,12 @@ namespace Weltall
 		/** Where Screen lies, relative to Rect's corner. */
 		WELTALLCORE_API FScreenLayout Layout(FScreenSize Screen) const;
 
+		/** The display pixels the whole of Screen covers, counted from the display's corner. */
+		WELTALLCORE_API FDisplayRect ScreenRect(FScreenSize Screen) const;
+
+		/** Screen's rows across the area's whole width, laid out as this area lays out screens: where a 3D scene of it is drawn. */
+		WELTALLCORE_API FPictureArea Rows(FScreenSize Screen) const;
+
 		bool operator==(const FPictureArea&) const = default;
 	};
 
@@ -77,4 +83,10 @@ namespace Weltall
 	 * many); FitAspect's where not one fits.
 	 */
 	WELTALLCORE_API FPictureArea PictureArea(int32 DisplayWidth, int32 DisplayHeight, const FDisplayOptions& Options, FScreenSize Screen);
+
+	/**
+	 * The picture a frame of Screen is composed in, from its own corner, before it is brought to Shown: as large as that,
+	 * but for 4:3 without integer scaling, where the rows keep their own proportions and are then mapped onto all of it.
+	 */
+	WELTALLCORE_API FPictureArea ComposedArea(const FPictureArea& Shown, const FDisplayOptions& Options, FScreenSize Screen);
 }

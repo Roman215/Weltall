@@ -200,6 +200,9 @@ namespace Weltall
 			std::vector<uint8> DressShown;
 			int8 StanceRecord = 0;
 			float StanceWeight = 0.0f;
+			/** These limbs as LimbsRecord's first tick holds them. */
+			std::array<int16, 2> StanceLimbs{FFieldGearSprite::NoArm, FFieldGearSprite::NoArm};
+			int8 LimbsRecord = 0;
 			std::array<int16, 2> RaisedArms{FFieldGearSprite::NoArm, FFieldGearSprite::NoArm};
 			int16 ArmTurn = 0;
 			int8 GestureRecord = 0;

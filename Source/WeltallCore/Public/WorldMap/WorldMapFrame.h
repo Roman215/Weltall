@@ -3,6 +3,7 @@
 #include "Foundation/Types.h"
 #include "Graphics/AffineBlend.h"
 #include "Graphics/GteMatrix.h"
+#include "Graphics/SpriteDrawing.h"
 #include "Graphics/TexturePictures.h"
 #include "Presentation/DrawList.h"
 #include "WorldMap/WorldMapPlayerCamera.h"
@@ -125,8 +126,19 @@ namespace Weltall
 		uint16 Bucket = 0;
 		/** The frame's anchor it moves with (FWorldMapFrame::Anchors), NoAnchor for none. */
 		uint16 Anchor = NoAnchor;
+		/** The part of a sprite it draws (FWorldMapFrame::SpriteParts), NoSpritePart for any other. */
+		uint16 SpritePart = NoSpritePart;
+		/**
+		 * The block of the world's terrain it is a triangle of, NoGround for any other; there, where its corners lie on the
+		 * block (cells from its north-west corner, 0 to 16 east and south), and the fog's level its palette holds, of 32.
+		 */
+		uint16 GroundBlock = NoGround;
+		std::array<std::array<uint8, 2>, 3> GroundPlaces{};
+		uint8 FogLevel = 0;
 
 		static constexpr uint16 NoAnchor = 0xFFFF;
+		static constexpr uint16 NoSpritePart = 0xFFFF;
+		static constexpr uint16 NoGround = 0xFFFF;
 	};
 
 	/** What a world map anchor holds its polygons to. */
@@ -201,6 +213,8 @@ namespace Weltall
 		int16 Yaw = 0;
 		int32 WorldUnitsX = 0;
 		int32 WorldUnitsZ = 0;
+		/** The colour the ground fades into with distance (red, green, blue). */
+		std::array<uint8, 3> FogColor{};
 		/**
 		 * Where the player's view applies (the game's camera on its orbit: not in a cutscene, nor while a script has
 		 * it): the game's camera this tick and the player's offsets the frame shows over it, which a display between
@@ -221,6 +235,8 @@ namespace Weltall
 		bool bGearsUnderGround = false;
 		std::vector<FWorldMapPolygon> Polygons;
 		std::vector<FWorldMapAnchor> Anchors;
+		/** The sprites' parts as the kernel gives them, those of one sprite with one anchor. */
+		std::vector<FSpriteQuad> SpriteParts;
 		/** The texture regions of the gears' models drawn for the party's sprites, with their loads' colours (FGearModel::TextureSeeds). */
 		std::vector<FTexturePictureSeed> TextureSeeds;
 		/** The minimap over the scene when it is shown, on the 320 x 216 screen, drawn before the 2D layer. */

@@ -1,0 +1,74 @@
+// What a field scene's drawing holds, as every frontend's shader declares it (Weltall::FFieldSceneDraw): its corners and
+// polygons, their flags, and the passes and filters it is drawn with. The core's Scene/FieldSceneDraw.h has the same values.
+
+#pragma once
+
+#define FLAG_RAW 1
+// The characters' and the effects' pixel art, filtered as the sprites are.
+#define FLAG_SPRITE 4
+// Its texels wrap within a texture window, as a draw mode sets one: TexelMin holds the window's offset and TexelMax the
+// bits of a texel coordinate the window replaces.
+#define FLAG_WINDOW 8
+// A gear's floor shadow, broader than a character's.
+#define FLAG_BROAD_SHADOW 16
+// Drawn only where its corners wind clockwise on the screen: a triangle of it that faces away is given no area.
+#define FLAG_ONE_SIDED 32
+// A whole surface's picture that fades into the distance: TexelMin holds the fog's colour, and in its top byte the fog's level.
+#define FLAG_FOGGED 64
+#define FOG_LEVELS 32.0
+// From this bit, a sprite's or particle's ordering-table entry plus one: against the depth buffer
+// it stands at the far edge of that entry, all its quads alike.
+#define FLAG_ENTRY_SHIFT 8
+// A shadow is tested no nearer than this share of its own depth, however low the eye.
+#define MIN_SHADOW_SHARE 0.1
+
+// The view depth of one ordering-table entry.
+#define ENTRY_DEPTH 16.0
+
+// A margin across a triangle's plane grows along the eye's ray as the triangle turns edge-on, to this many times at most.
+#define MAX_SLOPE_MARGIN 8.0
+
+// In the top byte of a polygon's first colour: this frame modulates its texels even when its packet draws them raw.
+#define COLOR_MODULATED (1u << 24)
+
+// Which texels a draw keeps.
+#define PASS_OPAQUE 0
+#define PASS_PLAIN_TEXELS 1
+#define PASS_SEMI_TRANSPARENT_TEXELS 2
+#define PASS_BLEND_ALL 3
+
+// Weltall::EFieldTextureFilter's.
+#define FILTER_NEAREST 0
+#define FILTER_CRISP 1
+#define FILTER_BILINEAR 2
+// Crisp over the texels upscaled (Upscaled4, Upscaled8).
+#define FILTER_UPSCALED 3
+
+// Vulkan's buffer layout puts a float2 on 8 bytes, Direct3D's packs it: the uint between the float3 and the float2
+// keeps every member at the offset FFieldSceneCorner gives it on both.
+struct FFieldCorner
+{
+	// Model space, as the model stores its vertices; view space for the characters' quads.
+	float3 Position;
+	uint Polygon;
+	// Texel units within the page.
+	float2 TexCoord;
+	uint Object;
+	// Which of the polygon's corner colors it takes.
+	uint Corner;
+};
+
+struct FFieldPolygon
+{
+	// The texture page and CLUT, packed; PSX_NO_TEXTURE for an untextured polygon.
+	uint Texture;
+	uint Flags;
+	// The corners' smallest and largest texel coordinates: u in the low byte, v in the next.
+	uint TexelMin;
+	uint TexelMax;
+};
+
+float3 UnpackColor(uint Color)
+{
+	return float3(Color & 0xFF, (Color >> 8) & 0xFF, (Color >> 16) & 0xFF) / 255.0;
+}

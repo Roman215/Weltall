@@ -2,6 +2,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <string>
 
 using namespace Weltall;
@@ -47,6 +48,8 @@ namespace
 		Settings.Display.Crt = ECrtFilter::Custom;
 		Settings.Display.CustomCrt = FCrtLook::Television();
 		Settings.Display.CustomCrt.Glow = 10;
+		Settings.Display.WindowMouse = EWindowMouse::Free;
+		Settings.Display.Graphics = EGraphicsApi::DirectX11;
 		Settings.Camera = {1.5f, -7.25f, 135.0f};
 		Settings.WorldMapCamera = {0.75f, 12.5f, -90.0f};
 		Settings.Controls.Bind(EControlAction::Cross, 0, "SpaceBar");
@@ -59,7 +62,11 @@ namespace
 		Settings.Controls.ChangeButtonLayout(EButtonLayout::Japan);
 		Settings.TextSpeed = EMesTextSpeed::Quadruple;
 		Settings.BattleSpeed = EBattleSpeed::Quadruple;
-		Settings.Balance = {ERewardRate::OneAndAHalf, ERewardRate::Quadruple, EEncounterRate::Quarter, true, false, EBattleRules::Rebalanced, EArenaRules::Expert};
+		Settings.WeightUnit = EWeightUnit::Kilograms;
+		Settings.BattleMessageBoxes = EBattleMessageBoxes::Fitted;
+		Settings.bNewGamePlusAnyTime = true;
+		Settings.Balance = {ERewardRate::OneAndAHalf, ERewardRate::Quadruple, EEncounterRate::Quarter, true, false, EDeathblowPractice::Quadruple,
+			EBattleRules::Rebalanced, EArenaRules::Expert, false, true};
 		Settings.PerfectWorks = {true, false, EPerfectWorksPortraits::Resized, true, false, false, true, false, true, true};
 		Settings.Expansions = {false, "Elly's errand"};
 		return Settings;
@@ -80,6 +87,8 @@ namespace
 		CHECK(A.bCaptureTextures == B.bCaptureTextures);
 		CHECK(A.TextSpeed == B.TextSpeed);
 		CHECK(A.BattleSpeed == B.BattleSpeed);
+		CHECK(A.WeightUnit == B.WeightUnit);
+		CHECK(A.BattleMessageBoxes == B.BattleMessageBoxes);
 		CHECK(A.Balance == B.Balance);
 		CHECK(A.PerfectWorks == B.PerfectWorks);
 		CHECK(A.Expansions == B.Expansions);
@@ -132,7 +141,10 @@ TEST_CASE("The settings' defaults are the fixes on and the sharp presentation", 
 	CHECK(Settings.Fixes.Menu.bShopPointerBesideWords);
 	CHECK(Settings.Fixes.Field.bShipSoundsAtTheirVolume);
 	CHECK(Settings.Fixes.Field.bMemoryAmbienceFades);
+	CHECK(Settings.Fixes.Field.bScenesEndInTheDark);
+	CHECK(Settings.Fixes.Field.bTownSlips);
 	CHECK(Settings.Fixes.BattleEvents.bWaitedStartNamesActor);
+	CHECK(Settings.Fixes.BattleEvents.bMessageArrowTurned);
 	CHECK(Settings.Fixes.WorldMap.bStoryObjectBackAfterBattle);
 	CHECK(Settings.Field.Sorting == EFieldSorting::DepthBufferWithScenery);
 	CHECK(Settings.Field.Filter == EFieldTextureFilter::Nearest);
@@ -187,6 +199,7 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(Crt.CustomCrt.Mask == ECrtMask::SlotMask);
 	CHECK(Crt.CustomCrt.Vignette == 0);
 	CHECK(ValueOf(Defaults, "display.pause_in_background") == "true");
+	CHECK(ValueOf(Defaults, "game.check_for_updates") == "true");
 	CHECK(ValueOf(Defaults, "sound.in_background") == "false");
 	CHECK(ReadPlayerSettings("sound.in_background = true\ndisplay.pause_in_background = false\n").Display
 		== FDisplayOptions{{}, EDisplayAspect::Window, false, true});
@@ -254,6 +267,7 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Defaults, "balance.deathblow_levels") == "true");
 	CHECK(ValueOf(Defaults, "balance.battle_rules") == "original");
 	CHECK(ValueOf(Defaults, "balance.arena_rules") == "original");
+	CHECK(ValueOf(Defaults, "balance.damage_cap") == "true");
 	CHECK(ReadPlayerSettings("balance.arena_rules = basic\n").Balance.ArenaRules == EArenaRules::Basic);
 	CHECK(ReadPlayerSettings("balance.experience = 3x\n").Balance.Experience == ERewardRate::Triple);
 	CHECK(ReadPlayerSettings("balance.experience = 0x\n").Balance.Experience == ERewardRate::None);
@@ -313,6 +327,7 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Text, "balance.deathblow_levels") == "false");
 	CHECK(ValueOf(Text, "balance.battle_rules") == "rebalanced");
 	CHECK(ValueOf(Text, "balance.arena_rules") == "expert");
+	CHECK(ValueOf(Text, "balance.damage_cap") == "false");
 	CHECK(ValueOf(Text, "mods.perfect_works") == "true");
 	CHECK(ValueOf(Text, "mods.perfect_works.portraits") == "resized");
 	CHECK(ValueOf(Text, "mods.perfect_works.title_screen") == "false");
@@ -367,6 +382,24 @@ TEST_CASE("The save/load animation is a choice of time, its earlier on and off r
 	Settings.CardAnimation = ECardAnimation::ThreeSeconds;
 	CHECK(ValueOf(WritePlayerSettings(Settings), "game.card_animation") == "3s");
 	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).CardAnimation == ECardAnimation::ThreeSeconds);
+}
+
+TEST_CASE("The game's and the menus' languages are kept by name", "[Settings][Language]")
+{
+	CHECK(ValueOf(WritePlayerSettings({}), "discs.language") == "auto");
+	CHECK(ValueOf(WritePlayerSettings({}), "menu.language") == "auto");
+	for (int32 Index = 0; Index <= static_cast<int32>(EDiscLanguage::Other); ++Index)
+	{
+		FPlayerSettings Settings;
+		Settings.GameLanguage = static_cast<EDiscLanguage>(Index);
+		Settings.MenuLanguage = static_cast<EMenuLanguageChoice>(std::min(Index, MenuLanguageCount));
+		const FPlayerSettings Read = ReadPlayerSettings(WritePlayerSettings(Settings));
+		CHECK(Read.GameLanguage == Settings.GameLanguage);
+		CHECK(Read.MenuLanguage == Settings.MenuLanguage);
+	}
+	CHECK(ReadPlayerSettings("discs.language = japanese\nmenu.language = portuguese\n").GameLanguage == EDiscLanguage::Japanese);
+	CHECK(ReadPlayerSettings("discs.language = japanese\nmenu.language = portuguese\n").MenuLanguage == EMenuLanguageChoice::Portuguese);
+	CHECK(ReadPlayerSettings("discs.language = klingon\n").GameLanguage == EDiscLanguage::Automatic);
 }
 
 TEST_CASE("The disc folder is kept as written, and read as a launcher's settings editor writes it", "[Settings]")

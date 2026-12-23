@@ -24,9 +24,13 @@ namespace Weltall
 		constexpr int32 ProgramFile = 18;
 		constexpr std::string_view CircleSkippingProgram = "657b2b8037bbd0b5f1eee346d608064b99654295";
 
-		/** Whether the disc's Movie program is the one a Circle skips (FMoviePlayback::bCircleSkips). */
+		/** Whether the disc's Movie program is one a Circle skips (FMoviePlayback::bCircleSkips): the Japanese release's, and that translation's. */
 		TResult<bool> SkipsOnCircle(const FGameSession& Session)
 		{
+			if (IsJapaneseRelease(Session.Release()))
+			{
+				return true;
+			}
 			const FIndexRecord* Record = Session.Index().Find(ProgramDirectory, ProgramFile);
 			if (Record == nullptr)
 			{

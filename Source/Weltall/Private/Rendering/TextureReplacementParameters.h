@@ -11,6 +11,8 @@ BEGIN_SHADER_PARAMETER_STRUCT(FTextureReplacementParameters, )
 	SHADER_PARAMETER_TEXTURE(Texture2D<uint4>, ReplacementRegions)
 	SHADER_PARAMETER_TEXTURE(Texture2D<uint>, ReplacementPalettes)
 	SHADER_PARAMETER_TEXTURE(Texture2D, ReplacementAtlas)
+	SHADER_PARAMETER_TEXTURE(Texture2D, ReplacementBlocks)
+	SHADER_PARAMETER(uint32, ReplacementBlocksAcross)
 	SHADER_PARAMETER(uint32, ReplacementMask)
 	SHADER_PARAMETER(uint32, ReplacementCount)
 END_SHADER_PARAMETER_STRUCT()
@@ -23,7 +25,9 @@ inline FTextureReplacementParameters TextureReplacementParameters(const FTexture
 	Parameters.ReplacementRegionMaps = Resources.RegionMaps;
 	Parameters.ReplacementRegions = Resources.Regions;
 	Parameters.ReplacementPalettes = Resources.Palettes;
-	Parameters.ReplacementAtlas = Resources.Atlas;
+	Parameters.ReplacementAtlas = Resources.Atlases[0];
+	Parameters.ReplacementBlocks = Resources.Atlases[1];
+	Parameters.ReplacementBlocksAcross = Weltall::ReplacementTextures::AtlasColumns[1];
 	Parameters.ReplacementMask = Resources.ViewMask;
 	Parameters.ReplacementCount = Resources.ViewCount;
 	return Parameters;

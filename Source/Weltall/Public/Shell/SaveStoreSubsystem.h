@@ -18,6 +18,9 @@ class WELTALL_API USaveStoreSubsystem : public UGameInstanceSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
+	/** The stores and states of the edition played from now on: each edition has its own. */
+	void Open(Weltall::EDiscEdition Edition);
+
 	Weltall::FSaveStore& Store() { return *Saves; }
 	Weltall::FSaveStateSlots& States() { return *StateSlots; }
 

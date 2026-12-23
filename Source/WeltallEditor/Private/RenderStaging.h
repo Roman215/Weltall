@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Game/GameStagedState.h"
 #include "Game/SaveStateSlots.h"
 #include "Game/SaveStore.h"
 #include "Input/ButtonGlyphs.h"
@@ -15,12 +16,11 @@ class FGameLoopScreen;
 namespace Weltall
 {
 	class FGameSession;
-	class FGameState;
 }
 
 /**
  * What a render stages in the game before and while it plays, so a screen shows what it is made to
- * show: -State=Full, a state that fills the menus (see MakeFullGameState), -State=Weak, the same with
+ * show: -State=Full, a state that fills the menus (Weltall::MakeFullState), -State=Weak, the same with
  * every character a point from death (a battle soon lost), -State=Strong, Full with six AP a turn, or
  * -State=Rising, Strong with everyone a point of EXP from the next level and Elly's abilities to learn again
  * (a result screen with its level-ups); -Party=a,b,c, the staged state's party, set again as -Menu's menu or -Battle's
@@ -37,6 +37,7 @@ namespace Weltall
  * into play (0: at once), and with -BattleEvery=S again each time the field runs S seconds or more after the last;
  * -LeaderAt=X,Z,Layer, the field's leader stood at that ground point of a walkmesh layer, its followers with it and the
  * view snapping to it, -LeaderAtTime=S seconds into play (1 by default: the map's entry over);
+ * -WorldMap=Place,Entrance,Yaw,Scene, the world map entered from the field, -WorldMapAt=S seconds into play (0: at once);
  * -Icons=Keyboard|Xbox|PlayStation|Nintendo|SteamDeck, the player's buttons shown with a set's icons
  * under the bindings the game has (without it, the game's own pictures);
  * -Saves=Folder, the folder the game keeps its saves in (without it the game has no save stores);
@@ -113,14 +114,8 @@ struct FRenderStaging
 	bool bMightyParty = false;
 	/** -PartyAp=N: every character's AP per turn, after the rest of the staged state; 0 leaves it. */
 	int32 PartyAp = 0;
-	/** -Party: the characters of the staged state's party; empty for Fei, Elly and Citan. */
-	TArray<int32> Party;
-	/** -Ride: per party slot, whether it rides its gear into the battle; empty for the map's own state. */
-	TArray<int32> Ride;
-	/** -GearOf=character:gear[,...]: the gear each character named is given with the staged state, as a story script gives one; pairs. */
-	TArray<int32> GearOf;
-	/** -Looks: the characters switched to their other look with the party; empty for the state's own looks. */
-	TArray<int32> Looks;
+	/** -Party, -Ride, -GearOf=character:gear[,...] and -Looks: the staged state's party; what is not given stays as the state has it. */
+	Weltall::FStagedParty Party;
 	/** -Order: the characters the player shows the party in, the first first; empty for the story's order. A screen of its own state (the world map's) reads it too. */
 	TArray<int32> Order;
 	/** -MenuArea=Wide: the menus drawn past the 320 x 224 screen's edges (Screen, the original's clip, by default). */
@@ -142,6 +137,10 @@ struct FRenderStaging
 	std::optional<std::array<uint8, 6>> Arena;
 	double ArenaAt = 0.0;
 	bool bArenaAsked = false;
+	/** -WorldMap=Place,Entrance,Yaw,Scene: the world map entered from the field as a script leaves for it, -WorldMapAt seconds into play. */
+	std::optional<std::array<uint16, 4>> WorldMap;
+	double WorldMapAt = 0.0;
+	bool bWorldMapAsked = false;
 	/** -Card=N[,S]: a chapter's title card begun -CardAt seconds into play, wherever the story is, with the subtitle of first value S under it. */
 	int32 CardChapter = 0;
 	int32 CardSubtitle = 0;
@@ -171,16 +170,13 @@ struct FRenderStaging
 	/** The staging a command line asks for; false, logged, when it is malformed. */
 	static bool Parse(const FString& Params, FRenderStaging& Staging);
 
-	bool IsEmpty() const { return !bFullState && !bMightyParty && PartyAp == 0 && Looks.IsEmpty() && GearOf.IsEmpty() && MenuMode < 0 && BattleFormation < 0 && LeaderAt.IsEmpty() && !Arena && CardChapter <= 0 && !bWideMenuArea && !bIcons && !Saves && !States && StateKeys.IsEmpty() && !bKeys && !bMenuAssets; }
+	bool IsEmpty() const { return !bFullState && !bMightyParty && PartyAp == 0 && Party.Looks.empty() && Party.Gears.empty() && MenuMode < 0 && BattleFormation < 0 && LeaderAt.IsEmpty() && !Arena && !WorldMap && CardChapter <= 0 && !bWideMenuArea && !bIcons && !Saves && !States && StateKeys.IsEmpty() && !bKeys && !bMenuAssets; }
 
 	/** Before the game's first frame. */
 	void Begin(FGameLoopScreen& Screen);
 
 	/** Before the frame Elapsed seconds into play. */
 	void Advance(FGameLoopScreen& Screen, double Elapsed);
-
-private:
-	void ApplyParty(Weltall::FGameState& State) const;
 };
 
 /**
@@ -188,11 +184,3 @@ private:
  * with the story no further than Story is loaded as the Menu loads it. False, logged, when there is none to load.
  */
 bool LoadSaveOfStory(Weltall::FGameSession& Session, const FString& Folder, int32 Story);
-
-/**
- * A state that fills every menu: everyone the gear shop can offer at once (all but the second Citan
- * and the grown Emeralda) joined, Fei, Elly and Citan in the party and hurt, gold, items, weapons,
- * accessories, gear parts and gear weapons in the inventory, Deathblows and abilities learned and
- * under way, Weltall damaged and short of fuel.
- */
-void MakeFullGameState(Weltall::FGameState& State);

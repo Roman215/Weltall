@@ -44,6 +44,7 @@ namespace
 	/** A new game's Fei rides Weltall. */
 	constexpr int32 FeisGear = 0;
 	constexpr int32 ChuChusGear = 7;
+	constexpr int32 Crescens = 9;
 	constexpr uint32 BlendKeyShift = 3;
 
 	struct FExtent
@@ -418,11 +419,50 @@ namespace
 		return Skeleton;
 	}
 
+	/** Crescens posed: its chest over its hips, where a stance bends it forward, and its wings hanging down beside it. */
+	void CheckCrescensStandsUpright(const FGearModel& Model)
+	{
+		constexpr int32 Hips = 2;
+		constexpr int32 Chest = 4;
+		constexpr std::array<int32, 2> Wings{5, 6};
+		const std::vector<FGearSkeletonEntry> Skeleton = SkeletonOf(Model);
+		// The middle of a bone's part, y down.
+		const auto MiddleOf = [&Model](std::size_t Bone)
+		{
+			std::array<float, 3> Middle{};
+			const std::vector<FGteVector>& Vertices = Model.Parts->Parts[Model.Bones[Bone].Part].Vertices;
+			for (const FGteVector& Vertex : Vertices)
+			{
+				const FGteLongVector Place = RotTrans(Model.Bones[Bone].World, Vertex);
+				for (std::size_t Axis = 0; Axis < 3; ++Axis)
+				{
+					Middle[Axis] += static_cast<float>(Place[Axis]) / static_cast<float>(Vertices.size());
+				}
+			}
+			return Middle;
+		};
+		const std::array<float, 3> Hip = MiddleOf(Hips);
+		const std::array<float, 3> Breast = MiddleOf(Chest);
+		CHECK(std::hypot(Breast[0] - Hip[0], Breast[2] - Hip[2]) < 0.15f * (Hip[1] - Breast[1]));
+		for (const int32 Wing : Wings)
+		{
+			float Lowest = std::numeric_limits<float>::lowest();
+			for (std::size_t Bone = 1; Bone < Model.Bones.size(); ++Bone)
+			{
+				if (IsGearBoneBelow(Skeleton, static_cast<int32>(Bone), Wing) && Model.Bones[Bone].Part != FGearBone::NoPart)
+				{
+					Lowest = std::max(Lowest, MiddleOf(Bone)[1]);
+				}
+			}
+			CHECK(Lowest > Hip[1]);
+		}
+	}
+
 	/**
 	 * How far above the floor each of a posed model's legs reaches, as parts of its height: its legs the bones that reach
-	 * the floor in its rest pose (record 0, as its files build it), on either side of its middle.
+	 * the floor as FeetRecord begins (0 is its rest pose, as its files build it), on either side of its middle.
 	 */
-	std::array<float, 2> LegsAboveFloor(const FGearModel& Model)
+	std::array<float, 2> LegsAboveFloor(const FGearModel& Model, int32 FeetRecord)
 	{
 		struct FReach
 		{
@@ -463,9 +503,9 @@ namespace
 
 		const std::vector<FGearSkeletonEntry> Skeleton = SkeletonOf(Model);
 		std::vector<FGearBone> Rest = Model.Bones;
-		const TResult<FGearPose> RestPose = ReadGearPose(Skeleton, *Model.Motion, 0);
-		REQUIRE(RestPose);
-		ApplyGearPose(*RestPose, Rest);
+		const TResult<FGearPoseTrack> OnItsFeet = BakeGearRecord(Skeleton, *Model.Motion, FeetRecord, 0);
+		REQUIRE(OnItsFeet);
+		ApplyGearPose(OnItsFeet->Ticks.front(), Rest);
 		ComputeGearBones(Rest, Model.Scale);
 		const std::vector<FReach> AtRest = ReachesOf(Rest);
 		const std::array<int32, 2> RestSpan = Floor(AtRest);
@@ -488,7 +528,7 @@ namespace
 	}
 }
 
-TEST_CASE("In gears, every party gear's model stands on both its legs", "[Field][Content]")
+TEST_CASE("In gears, every party gear's model stands on both its legs, Crescens upright with its wings folded", "[Field][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	// Fei, Elly and Citan board their gears in the hangar and stand, three of the seventeen gears at a time.
@@ -527,10 +567,15 @@ TEST_CASE("In gears, every party gear's model stands on both its legs", "[Field]
 			}
 			const FGearModel* Model = StandIns->LoadedModelOf(Actor);
 			REQUIRE(Model != nullptr);
-			const std::array<float, 2> Legs = LegsAboveFloor(*Model);
+			// Built, Xenogears rests on its two lower quills; its battle stance has it on its feet.
+			const std::array<float, 2> Legs = LegsAboveFloor(*Model, Gear == FCharacterLooks::Xenogears ? 1 : 0);
 			INFO("gear " << Gear << ": its legs " << Legs[0] << " and " << Legs[1] << " of its height above the floor");
 			// One may stand a little off it, as some sprites hold a foot.
 			CHECK(std::max(Legs[0], Legs[1]) < 0.05f);
+			if (Gear == Crescens)
+			{
+				CheckCrescensStandsUpright(*Model);
+			}
 			Measured[static_cast<std::size_t>(Gear)] = true;
 		}
 	}
@@ -1305,7 +1350,7 @@ TEST_CASE("In gears with Citan's sword put away, the second Heimdal stands in as
 			REQUIRE(Of);
 			Stood.ModelNumber = (*Of)[1];
 			Stood.Bones = Model->Bones.size();
-			Stood.Legs = LegsAboveFloor(*Model);
+			Stood.Legs = LegsAboveFloor(*Model, 0);
 			if (Stood.Bones > OpenHand)
 			{
 				Stood.Hands = {Model->Bones[SwordStrip].bShown, Model->Bones[Fist].bShown, Model->Bones[OpenHand].bShown};
@@ -1390,7 +1435,7 @@ TEST_CASE("In gears with Fei drawn as Id, his gear stands in as Id's red gear of
 			REQUIRE(Model->Placement);
 			Stood.Model = *Of;
 			Stood.Bones = Model->Bones.size();
-			Stood.Legs = LegsAboveFloor(*Model);
+			Stood.Legs = LegsAboveFloor(*Model, 0);
 			const std::array<float, 3>& Across = {Model->Placement->M[0][0], Model->Placement->M[1][0], Model->Placement->M[2][0]};
 			Stood.Scale = std::sqrt(Across[0] * Across[0] + Across[1] * Across[1] + Across[2] * Across[2]);
 		}

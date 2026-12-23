@@ -1,0 +1,18 @@
+// Pixels of a picture of the screen as the PlayStation's copies leave them in VRAM, shared by every frontend's shader of them:
+// 16-bit units, each the 15-bit colour of one pixel of the 320 x 224 screen (its mask bit clear), drawn at the brightness
+// the screen was drawn at (the GPU's modulation of each 5-bit channel).
+
+#pragma once
+
+static const uint2 FieldScreenSize = uint2(320, 224);
+
+bool IsOnFieldScreen(int2 Pixel)
+{
+	return all(Pixel >= 0) && all(uint2(Pixel) < FieldScreenSize);
+}
+
+uint FieldScreenUnit(float3 Shown, uint Brightness)
+{
+	const uint3 Channels = min((uint3(round(saturate(Shown) * 255.0)) >> 3) * Brightness >> 7, 31u);
+	return Channels.r | Channels.g << 5 | Channels.b << 10;
+}

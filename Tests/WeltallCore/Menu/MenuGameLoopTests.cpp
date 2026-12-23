@@ -12,8 +12,7 @@
 #include "Menu/OptionsText.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameLoopSession.h"
-#include "Support/GameText.h"
-#include "Text/MesGlyphs.h"
+#include "Support/MenuWords.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -491,23 +490,18 @@ TEST_CASE("Where discs come through the device's picker, INSERT DISC 2's Confirm
 TEST_CASE("The disc prompts' own lines fit under the message", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
-	const FMesResident Text = Testing::LoadMesResident(*Disc);
 	// The message window's inside, from its lines' start to its frame, in pixels.
 	constexpr int32 LinesRoom = 0x7A + 0xBC - 0x84 - 8;
 	namespace Discs = OptionsText::Discs;
-	for (const std::string& Line : {std::string(Discs::NotFound), OptionsText::Fill(Discs::PromptCopying, {"100"}), std::string(Discs::PromptNotPicked),
-			 std::string(Discs::PromptNotCopied), std::string(Discs::PromptPickAgain)})
+	Testing::InEachMenuLanguage([](const FMesFont& Font)
 	{
-		INFO(Line);
-		int32 Units = 0;
-		for (const char Character : Line)
+		for (const std::string& Line : {std::string(Discs::NotFound), OptionsText::Fill(Discs::PromptCopying, {"100"}), std::string(Discs::PromptNotPicked),
+				 std::string(Discs::PromptNotCopied), std::string(Discs::PromptPickAgain)})
 		{
-			const std::optional<FMesCode> Code = MesCodeOfCharacter(Character);
-			REQUIRE(Code);
-			Units += Text.Font.WidthUnits(*Code);
+			INFO(Line);
+			CHECK(Testing::WordsWidth(Font, Line) <= LinesRoom);
 		}
-		CHECK(Units * 4 <= LinesRoom);
-	}
+	});
 }
 
 TEST_CASE("Powered on with disc 2 alone, New Game asks for disc 1 and the game goes on from disc 1's files", "[Menu][Content]")

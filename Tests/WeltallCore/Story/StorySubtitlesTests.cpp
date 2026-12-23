@@ -2,6 +2,7 @@
 #include "Game/ChapterCardDrawing.h"
 #include "Game/ChapterTitles.h"
 #include "Game/FieldProgram.h"
+#include "Graphics/Texture.h"
 #include "Story/StoryPacks.h"
 #include "Story/StorySubtitles.h"
 #include "Support/GameDiscs.h"
@@ -142,7 +143,7 @@ TEST_CASE("A subtitle's card is one line, its chapter's number lettered, as wide
 	CHECK(First.Texture->Page.Blend == EBlendMode::Add);
 	CHECK(First.Corners[1].X - First.Corners[0].X == 256.0f);
 	CHECK(Second.Corners[0].X == First.Corners[1].X);
-	CHECK(Second.Texture->Page.X == 256);
+	CHECK(Second.Texture->Page.X == First.Texture->Page.X + 64);
 	CHECK(First.Corners[0].X >= 0.0f);
 	CHECK(Second.Corners[1].X <= 320.0f);
 	CHECK((First.Corners[0].X + Second.Corners[1].X) / 2 == Catch::Approx(166.0f).margin(1.0f));
@@ -150,9 +151,9 @@ TEST_CASE("A subtitle's card is one line, its chapter's number lettered, as wide
 	int32 Ink = 0;
 	for (int32 Row = 0; Row < FMesFont::CellHeight; ++Row)
 	{
-		for (int32 Column = 256; Column < 256 + static_cast<int32>(Second.Corners[1].X - Second.Corners[0].X); ++Column)
+		for (int32 Column = 0; Column < static_cast<int32>(Second.Corners[1].X - Second.Corners[0].X); ++Column)
 		{
-			Ink += Drawing.Pictures().At(Column, static_cast<int32>(Second.Corners[0].V) + Row) != 0 ? 1 : 0;
+			Ink += FetchTexel(Drawing.Pictures(), Second.Texture->Page, Second.Texture->Clut, static_cast<uint8>(Column), static_cast<uint8>(Row)) != 0 ? 1 : 0;
 		}
 	}
 	CHECK(Ink > 20);

@@ -4,8 +4,8 @@
 #include "Battle/Show/BattleHudGpu.h"
 #include "Battle/Show/BattleHudLists.h"
 #include "Battle/Show/BattleShowHud.h"
-#include "Text/MesGlyphs.h"
 #include "Text/MesRender.h"
+#include "Text/MesText.h"
 
 #include <algorithm>
 #include <string_view>
@@ -34,25 +34,12 @@ namespace Weltall
 		constexpr uint32 MostCostShown = 9999;
 		constexpr int16 SpecialRow = 16;
 
-		/** "True Id" in the message encoding, ended by 0: Xenogears' Infinity as Fei drawn as Id has it. */
-		std::span<const uint8> TrueIdName()
+		/** "True Id" in a release's text codes, ended by 0: Xenogears' Infinity as Fei drawn as Id has it. */
+		std::span<const uint8> TrueIdName(const FMesEncoding& Encoding)
 		{
-			static const std::vector<uint8> Text = []
-			{
-				std::vector<uint8> Bytes;
-				for (const char Letter : std::string_view("True Id"))
-				{
-					const FMesCode Code = MesCodeOfCharacter(Letter).value_or(FMesCode{});
-					if (Code.Lead != 0)
-					{
-						Bytes.push_back(Code.Lead);
-					}
-					Bytes.push_back(Code.Code);
-				}
-				Bytes.push_back(0);
-				return Bytes;
-			}();
-			return Text;
+			static const std::vector<uint8> English = MesCodesOfText("True Id").value_or(std::vector<uint8>{0});
+			static const std::vector<uint8> Japanese = MesCodesOfText("真イド", FMesCharacters::Japanese()).value_or(std::vector<uint8>{0});
+			return Encoding.IsJapanese() ? Japanese : English;
 		}
 	}
 
@@ -109,7 +96,7 @@ namespace Weltall
 			if (bOffered)
 			{
 				FVramImage Name = BlankImage(NarrowUnits);
-				const std::span<const uint8> Named = Battle->IsTrueId(Slot, Special) ? TrueIdName()
+				const std::span<const uint8> Named = Battle->IsTrueId(Slot, Special) ? TrueIdName(Text.Font->Encoding())
 																					  : TableString(SpecialNameTable, Battle->Combatants[Slot].Gear * Specials + Special);
 				RenderMesString(Text, ListTyping, Named, Name, 0);
 				Place(Name, 0x380, TextY, NarrowUnits, TextRows);

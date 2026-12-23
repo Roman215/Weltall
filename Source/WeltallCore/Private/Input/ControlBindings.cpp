@@ -53,7 +53,7 @@ namespace Weltall
 	{
 		// Each level a step of the same ratio, four of them a tripling: the lowest a third of the middle, the highest some
 		// four times it.
-		constexpr float AtDefault = 0.585f;
+		constexpr float AtDefault = 0.04095f;
 		constexpr float StepsToTriple = 4.0f;
 		return AtDefault * std::pow(3.0f, static_cast<float>(std::clamp(Level, LowestSensitivity, HighestSensitivity) - DefaultSensitivity) / StepsToTriple);
 	}
@@ -102,6 +102,11 @@ namespace Weltall
 	bool IsNegatedBinding(std::string_view Binding)
 	{
 		return !Binding.empty() && Binding.front() == Negated;
+	}
+
+	int32 AxisWay(std::string_view Binding)
+	{
+		return BoundKeyName(Binding) == "Gamepad_RightY" ? -1 : 1;
 	}
 
 	EInputFamily FamilyOfKey(std::string_view Binding)
@@ -160,7 +165,7 @@ namespace Weltall
 		Set(EControlAction::R2, {"Four", "Gamepad_RightTrigger"});
 		Set(EControlAction::Start, {"P", "Gamepad_Special_Right"});
 		Set(EControlAction::Select, {"BackSpace", "Gamepad_Special_Left"});
-		// The mouse moved right turns the view as R1 does; the wheel turned forward and the stick pulled back
+		// The mouse moved right turns the view as R1 does; the wheel turned forward and the stick pushed forward
 		// bring it nearer. Nothing tilts it: the tilt is the Camera page's setting (the player may bind it).
 		Set(EControlAction::ViewTurn, {"MouseX", "Gamepad_RightX"});
 		Set(EControlAction::ViewTilt, {});

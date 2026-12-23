@@ -1,5 +1,7 @@
 #include "Foundation/WholeFiles.h"
 
+#include "Foundation/PathText.h"
+
 #include <cerrno>
 #include <cstdio>
 #include <fstream>
@@ -38,7 +40,7 @@ namespace Weltall
 			std::error_code InspectError;
 			const auto Status = std::filesystem::symlink_status(Target, InspectError);
 			if (!InspectError && std::filesystem::exists(Status)) return false;
-			return MakeError("cannot publish " + Target.string() + ": " + std::error_code(Failure, std::generic_category()).message());
+			return MakeError("cannot publish " + PathText(Target) + ": " + std::error_code(Failure, std::generic_category()).message());
 #endif
 		}
 	}
@@ -54,7 +56,7 @@ namespace Weltall
 		std::vector<uint8> Bytes{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
 		if (!File.good() && !File.eof())
 		{
-			return MakeError("the file " + Path.string() + " cannot be read");
+			return MakeError("the file " + PathText(Path) + " cannot be read");
 		}
 		return std::optional<std::vector<uint8>>(std::move(Bytes));
 	}
@@ -65,7 +67,7 @@ namespace Weltall
 		std::filesystem::create_directories(Path.parent_path(), Error);
 		if (Error)
 		{
-			return MakeError("the folder " + Path.parent_path().string() + " cannot be made: " + Error.message());
+			return MakeError("the folder " + PathText(Path.parent_path()) + " cannot be made: " + Error.message());
 		}
 		std::filesystem::path Written = Path;
 		Written += NewSuffix;
@@ -75,14 +77,14 @@ namespace Weltall
 			File.close();
 			if (!File)
 			{
-				return MakeError("the file " + Written.string() + " cannot be written");
+				return MakeError("the file " + PathText(Written) + " cannot be written");
 			}
 		}
 		// Renaming over the old file replaces it in one step on every platform.
 		std::filesystem::rename(Written, Path, Error);
 		if (Error)
 		{
-			return MakeError("the file " + Path.string() + " cannot be put in place: " + Error.message());
+			return MakeError("the file " + PathText(Path) + " cannot be put in place: " + Error.message());
 		}
 		return std::nullopt;
 	}
@@ -99,7 +101,7 @@ namespace Weltall
 			if (!Renamed || *Renamed) return Renamed;
 		}
 		std::filesystem::remove(Prepared, Error);
-		if (Error) return MakeError("cannot remove " + Prepared.string() + ": " + Error.message());
+		if (Error) return MakeError("cannot remove " + PathText(Prepared) + ": " + Error.message());
 		return bCreated;
 	}
 }

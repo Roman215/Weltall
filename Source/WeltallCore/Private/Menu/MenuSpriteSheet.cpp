@@ -3,8 +3,8 @@
 #include "Foundation/LittleEndian.h"
 #include "Graphics/TextureRegion.h"
 #include "Menu/MenuButtonIcons.h"
+#include "Text/MesCharacters.h"
 #include "Text/MesFont.h"
-#include "Text/MesGlyphs.h"
 
 #include <algorithm>
 
@@ -127,9 +127,10 @@ namespace Weltall
 		std::vector<FGlyph> Glyphs;
 		int32 Width = 0;
 		bool bInked = false;
-		for (const char Character : Word)
+		while (!Word.empty())
 		{
-			const FMesCode Code = MesCodeOfCharacter(Character).value_or(*MesCodeOfCharacter(' '));
+			const auto [Code, Bytes] = PlainCodeAt(Font, Word);
+			Word.remove_prefix(Bytes);
 			FGlyph& Glyph = Glyphs.emplace_back();
 			Glyph.Cell = Font.Cell(Code);
 			for (int32 Column = 0; Column < FMesFont::CellWidth; ++Column)

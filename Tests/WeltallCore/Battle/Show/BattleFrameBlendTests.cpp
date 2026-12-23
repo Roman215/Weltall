@@ -158,6 +158,13 @@ TEST_CASE("The battle's camera moves the world's points between frames", "[battl
 	PreviousSpark.Drawers.push_back({9, EBattleShowDrawer::Tile, World});
 	LatestSpark.Drawers.push_back({9, EBattleShowDrawer::Tile, World});
 	CheckNear(MoveViewPoint(Blend(LatestSpark, PreviousSpark, 0.0f).Moves[0], Now), Then);
+	// Whatever part of the way, and one the frame before did not draw too: it stands on the stage as drawn.
+	for (const float Alpha : {0.25f, 0.5f, 0.75f})
+	{
+		const FBattleFrameBlend Between = Blend(LatestSpark, PreviousSpark, Alpha);
+		CheckNear(MoveViewPoint(Between.Moves[0], Now), MoveViewPoint(Between.View, Now));
+		CHECK(Blend(LatestSpark, Previous, Alpha).Moves[0] == Between.View);
+	}
 }
 
 TEST_CASE("A battle object's parts and shadow blend by slot and bone, its cloth's points by their keys", "[battle][blend]")

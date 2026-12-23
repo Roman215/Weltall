@@ -1,0 +1,24 @@
+// How a picture already drawn at the display's resolution is drawn again over triangles, shared by every frontend's shader
+// of it (Weltall::FFieldPictureDraw): positions and the places of the picture they show are in one space each, which
+// Placement and SourcePlacement map to target pixels and to the picture's UV (scale xy, offset zw).
+
+#pragma once
+
+float4 FieldPicturePosition(float2 Position, float4 Placement, float2 TargetSize)
+{
+	const float2 Pixel = Position * Placement.xy + Placement.zw;
+	const float2 Ndc = Pixel / TargetSize * 2.0 - 1.0;
+	return float4(Ndc.x, -Ndc.y, 0.0, 1.0);
+}
+
+float2 FieldPictureUv(float2 Shown, float4 SourcePlacement)
+{
+	return Shown * SourcePlacement.xy + SourcePlacement.zw;
+}
+
+// Whether a texel lets what is behind through, as the GPU does its texel 0: the frame buffer's 5 bits a channel round it
+// down to black.
+bool IsPictureBlack(float3 Texel)
+{
+	return all(Texel < 8.0 / 255.0);
+}

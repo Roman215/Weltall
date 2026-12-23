@@ -39,7 +39,7 @@ namespace Weltall
 		struct FControlsRow
 		{
 			ERowKind Kind = ERowKind::Action;
-			std::string_view Label{};
+			OptionsText::FWords Label = "";
 			const OptionsText::FRow* Words = nullptr;
 			EControlAction Action = EControlAction::Up;
 		};
@@ -121,22 +121,21 @@ namespace Weltall
 		/**
 		 * How the page asks for a camera axis: the way the action takes the movement asked for (the mouse moved right
 		 * turns the camera as its default does; moved up, it looks up as the default tilt's minus does; the wheel
-		 * turned up and the stick pulled down come nearer), the words asking for it on each device, and the side of
-		 * its axis the stick's movement is on, which tells a push the other way.
+		 * turned up and a stick pushed up come nearer), and the words asking for it on each device. The way is by the
+		 * axis's own values, which the right stick has the other way up (AxisWay).
 		 */
 		struct FAxisAsked
 		{
 			EControlAction Action = EControlAction::ViewTurn;
 			int32 Way = 1;
-			std::string_view Mouse{};
-			std::string_view Stick{};
-			int32 StickSide = 1;
+			OptionsText::FWords Mouse;
+			OptionsText::FWords Stick;
 		};
 
 		constexpr std::array<FAxisAsked, 3> AxesAsked{{
 			{EControlAction::ViewTurn, 1, Text::MoveMouseRight, Text::PushStickRight},
 			{EControlAction::ViewTilt, -1, Text::MoveMouseUp, Text::PushStickUp},
-			{EControlAction::ViewZoom, 1, Text::TurnWheelUp, Text::PushStickDown, -1},
+			{EControlAction::ViewZoom, 1, Text::TurnWheelUp, Text::PushStickUp},
 		}};
 
 		const FAxisAsked& AxisAsked(EControlAction Action)
@@ -208,6 +207,11 @@ namespace Weltall
 		StopListening();
 	}
 
+	std::string_view FMenuControlsPage::Title()
+	{
+		return OptionsText::Titles::Controls;
+	}
+
 	std::vector<FSettingsRow> FMenuControlsPage::Rows(const FControlBindings& Bindings) const
 	{
 		std::vector<FSettingsRow> Rows;
@@ -274,7 +278,7 @@ namespace Weltall
 				Made.Value = std::string(Bindings.bTouchVibration ? OptionsText::On : OptionsText::Off);
 				break;
 			case ERowKind::Reset:
-				Made.Label = std::string(bKeyboard ? Text::ResetKeys : Text::ResetButtons);
+				Made.Label = std::string(Text::ResetDevice[DeviceWords()]);
 				break;
 			}
 			Made.Help = Help(Row);
@@ -285,7 +289,6 @@ namespace Weltall
 	std::array<std::string, 3> FMenuControlsPage::Help(int32 Row) const
 	{
 		const bool bKeyboard = Shown == EInputFamily::KeyboardAndMouse;
-		const std::string_view Noun = KeyNoun();
 		std::array<std::string, 3> Lines;
 		const FControlsRow* At = RowAt(Row);
 		if (At == nullptr)
@@ -295,7 +298,7 @@ namespace Weltall
 		if (bListening && Row == ListenRow)
 		{
 			const std::string Asked = IsViewAxis(At->Action) ? std::string(bKeyboard ? AxisAsked(At->Action).Mouse : AxisAsked(At->Action).Stick)
-															 : OptionsText::Fill(Text::PressKey, {Noun});
+															 : std::string(Text::PressKey[DeviceWords()]);
 			if (IsPortAction(At->Action))
 			{
 				return {std::string(Text::PressShortcut), std::string(Text::PressChord), std::string(Text::StopListening)};
@@ -318,7 +321,7 @@ namespace Weltall
 			Lines[1] = OptionsText::Fill(Text::ClearAndSwap, {NameOf(ClearRole), NameOf(SwapRole)});
 			break;
 		case ERowKind::AlwaysRun:
-			Lines = OptionsText::Fill(At->Words->Help, {Noun, NameOf(RunRole)});
+			Lines = OptionsText::Fill(At->Words->Help, {NameOf(RunRole)});
 			break;
 		case ERowKind::WalkIntoDoors:
 			Lines = OptionsText::Fill(At->Words->Help, {NameOf(ConfirmRole)});
@@ -337,7 +340,7 @@ namespace Weltall
 			Lines = OptionsText::Fill(At->Words->Help);
 			break;
 		case ERowKind::Reset:
-			Lines = OptionsText::Fill(Text::ResetHelp, {Noun});
+			Lines = OptionsText::Fill(Text::ResetHelp[DeviceWords()]);
 			break;
 		}
 		if (Row == ToldRow)
@@ -502,7 +505,7 @@ namespace Weltall
 			return true;
 		case ERowKind::Reset:
 			Bindings.ResetFamily(Shown);
-			Tell(Row, std::string(Shown == EInputFamily::KeyboardAndMouse ? Text::KeysReset : Text::ButtonsReset));
+			Tell(Row, std::string(Text::DeviceReset[DeviceWords()]));
 			return true;
 		}
 		return false;
@@ -517,7 +520,7 @@ namespace Weltall
 		}
 		if (IsButton(At->Action) && Bindings.Count(At->Action, Shown) == 1)
 		{
-			Tell(Row, OptionsText::Fill(Text::CannotClear, {KeyNoun()}));
+			Tell(Row, std::string(Text::CannotClear[DeviceWords()]));
 			return false;
 		}
 		Bindings.Clear(At->Action, Shown, Slot);
@@ -545,11 +548,11 @@ namespace Weltall
 		}
 		// A key of either device goes among that device's keys, which the rows show from now.
 		Shown = FamilyOfKey(Pressed.Key);
-		// Whichever way the player moved is the one that does what the page asked for: a stick pushed up for the zoom
+		// Whichever way the player moved is the one that does what the page asked for: a stick pulled down for the zoom
 		// is then the way nearer, against the page's own.
 		const FAxisAsked& Asked = AxisAsked(At->Action);
-		const bool bInverted = bAxisRow && Pressed.Axis != (Shown == EInputFamily::Gamepad ? Asked.StickSide : 1);
-		const std::string Binding = (bAxisRow && Pressed.Axis != Asked.Way ? "-" : "") + Pressed.Key;
+		const bool bInverted = bAxisRow && Pressed.Axis != 1;
+		const std::string Binding = (bAxisRow && Pressed.Axis * AxisWay(Pressed.Key) != Asked.Way ? "-" : "") + Pressed.Key;
 		const int32 Row = ListenRow;
 		StopListening();
 		const std::optional<FBoundPlace> Was = Bindings.Find(Binding);
@@ -597,11 +600,6 @@ namespace Weltall
 	EButtonIconSet FMenuControlsPage::IconSet(EInputFamily Family, const FControlBindings& Bindings) const
 	{
 		return Family == EInputFamily::KeyboardAndMouse ? EButtonIconSet::Keyboard : ControllerIconSet(Bindings.ControllerIcons, PadIcons);
-	}
-
-	std::string_view FMenuControlsPage::KeyNoun() const
-	{
-		return Shown == EInputFamily::KeyboardAndMouse ? Text::KeyNoun : Text::ButtonNoun;
 	}
 
 	void FMenuControlsPage::Tell(int32 Row, std::string Line)

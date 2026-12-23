@@ -26,16 +26,6 @@ namespace Weltall
 			return Turn <= -HalfTurnDegrees ? Turn + 2.0f * HalfTurnDegrees : Turn;
 		}
 
-		FAffine AffineOf(const FViewMove& Move)
-		{
-			FAffine Affine;
-			for (std::size_t Row = 0; Row < 3; ++Row)
-			{
-				Affine.M[Row] = {Move[Row][0], Move[Row][1], Move[Row][2]};
-				Affine.T[Row] = Move[Row][3];
-			}
-			return Affine;
-		}
 
 		float Lerp(float From, float To, float Alpha)
 		{
@@ -121,6 +111,7 @@ namespace Weltall
 	{
 		Blend.Moves.assign(Latest.Anchors.size(), UnmovedView);
 		Blend.Paired.assign(Latest.Anchors.size(), 0);
+		Blend.View = UnmovedView;
 		Blend.ProjectionDistance = static_cast<float>(Latest.ProjectionDistance);
 		Blend.ScreenCenterY = static_cast<float>(Latest.ScreenCenterY);
 		Blend.HorizonScroll = 0.0f;
@@ -129,26 +120,35 @@ namespace Weltall
 		{
 			return;
 		}
+		// The world is drawn about the target: the tick before's view, which had it about where the target was then, about where it is now.
+		const std::array<float, 3> TargetMoved = TargetMove(Latest, *Previous);
+		const FAffine LatestView = FAffine::From(Latest.Camera);
+		FAffine PreviousView = FAffine::From(Previous->Camera);
+		PreviousView.T = PreviousView.Place(TargetMoved);
 		FAffine LatestInverse;
-		FAffine PreviousInverse;
-		if (!FAffine::From(Latest.Camera).Invert(LatestInverse) || !FAffine::From(Previous->Camera).Invert(PreviousInverse))
+		if (!LatestView.Invert(LatestInverse))
 		{
 			return;
 		}
+		const FViewBlend Views = FViewBlend::Make(PreviousView, {-TargetMoved[0], -TargetMoved[1], -TargetMoved[2]}, LatestView, {}, Alpha);
 		Blend.bBlended = true;
+		Blend.View = Views.Between.ToMove();
 		Blend.ProjectionDistance = Lerp(static_cast<float>(Previous->ProjectionDistance), Blend.ProjectionDistance, Alpha);
 		Blend.ScreenCenterY = Lerp(static_cast<float>(Previous->ScreenCenterY), Blend.ScreenCenterY, Alpha);
 		const int32 Turned = ((Latest.Yaw - Previous->Yaw + YawTurn / 2) % YawTurn + YawTurn) % YawTurn - YawTurn / 2;
 		Blend.HorizonScroll = (Alpha - 1.0f) * static_cast<float>(Turned) / YawPerTexel;
-		const std::array<float, 3> TargetMoved = TargetMove(Latest, *Previous);
 		for (std::size_t Index = 0; Index < Latest.Anchors.size(); ++Index)
 		{
+			const FWorldMapAnchor& Now = Latest.Anchors[Index];
+			if (Now.Kind() != EWorldMapAnchorKind::Sky)
+			{
+				Blend.Moves[Index] = Blend.View;
+			}
 			const int32 Match = Matches[Index];
 			if (Match < 0 || static_cast<std::size_t>(Match) >= Previous->Anchors.size())
 			{
 				continue;
 			}
-			const FWorldMapAnchor& Now = Latest.Anchors[Index];
 			const FWorldMapAnchor& Earlier = Previous->Anchors[static_cast<std::size_t>(Match)];
 			// An anchor placed finer than the GTE's numbers blends as it was placed.
 			const bool bFine = Now.bFine && Earlier.bFine;
@@ -162,36 +162,25 @@ namespace Weltall
 			switch (Now.Kind())
 			{
 			case EWorldMapAnchorKind::World:
-			{
-				// The world is drawn about the target: the tick before's about where the target was then.
-				const std::array<float, 3> Moved = From.Turn(TargetMoved);
-				for (std::size_t Axis = 0; Axis < 3; ++Axis)
-				{
-					From.T[Axis] += Moved[Axis];
-				}
+				From.T = From.Place(TargetMoved);
 				break;
-			}
 			case EWorldMapAnchorKind::Sky:
-				break;
+				Blend.Moves[Index] = BlendedViewMove(From, To, Alpha);
+				Blend.Paired[Index] = 1;
+				continue;
 			default:
 			{
-				// Where its space starts in the world each tick, about the latest tick's target.
-				const std::array<float, 3> Here = LatestInverse.Turn(To.T);
-				const std::array<float, 3> There = PreviousInverse.Turn(From.T);
-				bool bJumped = false;
-				for (std::size_t Axis = 0; Axis < 3; ++Axis)
-				{
-					const float Then = There[Axis] + PreviousInverse.T[Axis] - TargetMoved[Axis];
-					bJumped = bJumped || std::fabs(Here[Axis] + LatestInverse.T[Axis] - Then) > JumpDistance;
-				}
-				if (bJumped)
+				// How far its space's start moved in the world.
+				const std::array<float, 3> There = Views.Carry.Place(From.T);
+				const std::array<float, 3> Moved = LatestInverse.Turn({To.T[0] - There[0], To.T[1] - There[1], To.T[2] - There[2]});
+				if (std::any_of(Moved.begin(), Moved.end(), [](float Distance) { return std::fabs(Distance) > JumpDistance; }))
 				{
 					continue;
 				}
 				break;
 			}
 			}
-			Blend.Moves[Index] = BlendedViewMove(From, To, Alpha);
+			Blend.Moves[Index] = Views.Move(From, To);
 			Blend.Paired[Index] = 1;
 		}
 	}
@@ -221,14 +210,13 @@ namespace Weltall
 				Between = *Now;
 			}
 		}
+		Blend.View = Between.After(FAffine::From(Blend.View)).ToMove();
 		for (std::size_t Index = 0; Index < Latest.Anchors.size(); ++Index)
 		{
-			if (Latest.Anchors[Index].Kind() == EWorldMapAnchorKind::Sky)
+			if (Latest.Anchors[Index].Kind() != EWorldMapAnchorKind::Sky)
 			{
-				continue;
+				Blend.Moves[Index] = Between.After(FAffine::From(Blend.Moves[Index])).ToMove();
 			}
-			const FAffine& Move = Index < Blend.Paired.size() && Blend.Paired[Index] != 0 ? Between : *Now;
-			Blend.Moves[Index] = Move.After(AffineOf(Blend.Moves[Index])).ToMove();
 		}
 	}
 
@@ -251,7 +239,7 @@ namespace Weltall
 		{
 			return;
 		}
-		// From the offsets a blended anchor shows, or for one drawn as the latest tick has it (new, or jumped) from the latest's.
+		// From the offsets the blend shows, or for a sky the tick before did not draw, shown as the latest tick has it, from the latest's.
 		struct FToLive
 		{
 			FAffine World;
@@ -273,11 +261,13 @@ namespace Weltall
 		{
 			return;
 		}
+		Blend.View = FromShown->World.After(FAffine::From(Blend.View)).ToMove();
 		for (std::size_t Index = 0; Index < Latest.Anchors.size(); ++Index)
 		{
-			const FToLive& Moves = Index < Blend.Paired.size() && Blend.Paired[Index] != 0 ? *FromShown : *FromLatest;
-			const FAffine& Move = Latest.Anchors[Index].Kind() == EWorldMapAnchorKind::Sky ? Moves.Sky : Moves.World;
-			Blend.Moves[Index] = Move.After(AffineOf(Blend.Moves[Index])).ToMove();
+			const bool bSky = Latest.Anchors[Index].Kind() == EWorldMapAnchorKind::Sky;
+			const bool bPaired = Index < Blend.Paired.size() && Blend.Paired[Index] != 0;
+			const FAffine& Move = !bSky ? FromShown->World : bPaired ? FromShown->Sky : FromLatest->Sky;
+			Blend.Moves[Index] = Move.After(FAffine::From(Blend.Moves[Index])).ToMove();
 		}
 		Blend.HorizonScroll += ShorterTurn(Live.Turn - Shown.Turn) * YawPerDegree / YawPerTexel;
 	}

@@ -767,6 +767,10 @@ namespace Weltall
 		FBattleEventRun& Run = Context.Event.Run;
 		Run = FBattleEventRun{};
 		Run.Routine = EBattleEventRoutine::Run;
+		for (FBattleEventRecord& Record : Context.Event.Records)
+		{
+			Record.bPerformOutlasts = Context.EventOptions.bMovesOutlastScenes && Record.PerformState != 0;
+		}
 	}
 
 	void BeginBattleEventShutdown(FBattleContext& Context)
@@ -840,7 +844,17 @@ namespace Weltall
 	{
 		if (Slot < FBattleEventWork::RecordCount)
 		{
-			Context.Event.Records[Slot].PerformState = 1;
+			Context.Event.Records[Slot].PerformState = BattleEventSteps::PerformEnded;
+		}
+	}
+
+	void CutBattleEventPerform(FBattleContext& Context, uint8 Slot)
+	{
+		// While the event runs, what it starts over its own moves is its script's affair.
+		if (Context.EventOptions.bMovesOutlastScenes && Slot < FBattleEventWork::RecordCount && Context.Event.Run.Routine == EBattleEventRoutine::None
+			&& Context.Event.Records[Slot].PerformState == BattleEventSteps::PerformPlaying)
+		{
+			Context.Event.Records[Slot].PerformState = BattleEventSteps::PerformEnded;
 		}
 	}
 

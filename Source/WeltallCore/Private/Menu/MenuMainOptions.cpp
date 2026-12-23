@@ -279,7 +279,13 @@ namespace Weltall
 	{
 		OptionsState = {};
 		OptionsState.Settings = Services.Settings->Settings();
-		OptionsState.Context = {Services.Settings->DisplayModes(), Services.Settings->SoundSources(), Services.Settings->DeviceFiles() != nullptr};
+		OptionsState.Context = {Services.Settings->DisplayModes(), Services.Settings->SoundSources(), Services.Settings->DeviceFiles() != nullptr,
+			Resources.WeighsInKilograms()};
+		if (IMenuUpdates* Updates = Services.Settings->Updates())
+		{
+			OptionsState.Context.Updates = Updates->News();
+			OptionsState.Context.bUpdateFirst = OptionsState.Context.Updates->State == EUpdateState::Newer;
+		}
 		if (Services.Saves != nullptr)
 		{
 			OptionsState.SavePages = std::make_unique<FMenuSavePages>(*Services.Saves, Resources, Services.Settings->DeviceFiles(), Services.Settings->DiscFolder());
@@ -340,6 +346,12 @@ namespace Weltall
 			{
 				// Discs added while the screen is open give the Sound page their voices and subtitles.
 				State.Context.Sound = Sources;
+				ShowOptionsPage(false);
+				bChanged = true;
+			}
+			if (IMenuUpdates* Updates = Services.Settings->Updates(); Updates != nullptr && Updates->News() != State.Context.Updates)
+			{
+				State.Context.Updates = Updates->News();
 				ShowOptionsPage(false);
 				bChanged = true;
 			}
@@ -598,6 +610,14 @@ namespace Weltall
 			Services.Settings->Change(State.Settings);
 			FillOptionsRows();
 			return true;
+		case ESettingsAction::Updates:
+		{
+			IMenuUpdates& Updates = *Services.Settings->Updates();
+			const bool bDone = Updates.News().State == EUpdateState::Newer ? Updates.OpenPage() : Updates.Check();
+			State.Context.Updates = Updates.News();
+			FillOptionsRows();
+			return bDone;
+		}
 		case ESettingsAction::None:
 			break;
 		}
@@ -715,7 +735,7 @@ namespace Weltall
 	void FMenuMain::TypeStripPair(int32 Strip, std::string_view FirstText, std::string_view SecondText, FMenuLabel& First, FMenuLabel& Second)
 	{
 		const int32 V = StripY + Strip * RowHeight;
-		std::fill(OptionsImage.Units.begin(), OptionsImage.Units.end(), uint16{0});
+		OptionsImage.Blank();
 		First.Width = static_cast<uint8>(RenderPlain(OptionsTyping, OptionsImage, FirstText, 0));
 		Second.Width = static_cast<uint8>(RenderPlain(OptionsTyping, OptionsImage, SecondText, 1));
 		OptionsImage.Rect.Y = static_cast<int16>(V);
@@ -730,7 +750,7 @@ namespace Weltall
 	{
 		const FMenuOptionsState& State = OptionsState;
 		// The title, typed into the first strip with the rows' labels after it.
-		std::fill(OptionsImage.Units.begin(), OptionsImage.Units.end(), uint16{0});
+		OptionsImage.Blank();
 		Options.Title.Width = static_cast<uint8>(RenderPlain(OptionsTyping, OptionsImage, State.Title, 0));
 		OptionsImage.Rect.Y = StripY;
 		Upload(OptionsImage);
@@ -795,7 +815,7 @@ namespace Weltall
 			if (Plane == 0 && Index > 0)
 			{
 				Upload(Strip);
-				std::fill(Strip.Units.begin(), Strip.Units.end(), uint16{0});
+				Strip.Blank();
 				Strip.Rect.Y = static_cast<int16>(Strip.Rect.Y + RowHeight);
 			}
 			Help.Width = static_cast<uint8>(RenderPlain(OptionsTyping, Strip, Shown.Help[Line], Plane));

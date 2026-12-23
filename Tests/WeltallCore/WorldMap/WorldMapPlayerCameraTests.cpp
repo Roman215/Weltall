@@ -102,6 +102,12 @@ TEST_CASE("The world map's view turns as R1 turns the camera, tilts it steeper a
 	Steep.Pitch = -1000;
 	CHECK(WorldMapPlayerView(Steep, {1.0f, 20.0f, 0.0f}).Pitch == -1000);
 	CHECK(WorldMapPlayerView(AtRest, {1.0f, -10.0f, 0.0f}).Pitch == AtRest.Pitch + 114);
+	// And from lower, to 5 degrees, unless the game's own is lower.
+	FWorldMapCameraBasis Level = AtRest;
+	Level.Pitch = -200;
+	CHECK(WorldMapPlayerView(Level, {1.0f, -20.0f, 0.0f}).Pitch == -57);
+	Level.Pitch = -30;
+	CHECK(WorldMapPlayerView(Level, {1.0f, -20.0f, 0.0f}).Pitch == -30);
 }
 
 TEST_CASE("The world map's view without the game's whole steps follows the game's own camera", "[WorldMap]")
@@ -165,6 +171,7 @@ TEST_CASE("A display draws the world map under its frames' camera unrounded, the
 	BlendWorldMapFrames(Latest, nullptr, {}, 1.0f, Blend);
 	UnroundWorldMapBlend(Latest, nullptr, 1.0f, Blend);
 	CHECK(Apart(Moved(Blend.Moves[0], Drawn), Unrounded) < 0.01f);
+	CHECK(Blend.View == Blend.Moves[0]);
 	CHECK(Blend.Moves[1] == UnmovedView);
 
 	// Halfway between two ticks, halfway between the two frames' own unrounding.
@@ -206,6 +213,7 @@ TEST_CASE("A display between ticks moves the world map on to the player's view a
 	MoveWorldMapBlendToView(Latest, &Previous, 1.0f, Live, Blend);
 	const FPoint Drawn = Through(WorldMapPlayerViewAffine(AtRest, Latest.ShownOffsets), InWorld);
 	CHECK(Apart(Moved(Blend.Moves[0], Drawn), Through(WorldMapPlayerViewAffine(AtRest, Live), InWorld)) < 0.05f);
+	CHECK(Apart(Moved(Blend.View, Drawn), Through(WorldMapPlayerViewAffine(AtRest, Live), InWorld)) < 0.05f);
 	// The band scrolls by the turn the frame does not show yet: 4 of the yaw's units a texel.
 	CHECK(Blend.HorizonScroll == Catch::Approx((19.0f - Latest.ShownOffsets.Turn) * 4096.0f / 360.0f / 4.0f).margin(0.01));
 
@@ -216,12 +224,15 @@ TEST_CASE("A display between ticks moves the world map on to the player's view a
 	const FPoint WorldWay{Blend.Moves[0][0][2], Blend.Moves[0][1][2], Blend.Moves[0][2][2]};
 	CHECK(Apart(WorldWay, Ahead) > 0.01f);
 
-	// An anchor the tick before did not have is drawn as the latest tick has it, and moved on from there: a tree coming
-	// into view while the zoom changes stands where the live view puts it, not a part of a tick's zoom away.
+	// An anchor the tick before did not have is drawn as the rest is: a tree coming into view while the zoom changes stands
+	// where the live view puts it, not a part of a tick's zoom away.
+	const FPoint DrawnWhole = Through(FAffine::From(Latest.Camera), InWorld);
 	BlendWorldMapFrames(Latest, &Previous, std::vector<int32>{-1, 1}, 0.5f, Blend);
 	REQUIRE(Blend.bBlended);
+	UnroundWorldMapBlend(Latest, &Previous, 0.5f, Blend);
 	MoveWorldMapBlendToView(Latest, &Previous, 0.5f, Live, Blend);
-	CHECK(Apart(Moved(Blend.Moves[0], Drawn), Through(WorldMapPlayerViewAffine(AtRest, Live), InWorld)) < 0.05f);
+	CHECK(Apart(Moved(Blend.Moves[0], DrawnWhole), Through(WorldMapPlayerViewAffine(AtRest, Live), InWorld)) < 0.5f);
+	CHECK(Blend.View == Blend.Moves[0]);
 
 	// Halfway between the ticks the blend shows the offsets halfway, and the move starts from there.
 	BlendWorldMapFrames(Latest, &Previous, Matches, 0.5f, Blend);

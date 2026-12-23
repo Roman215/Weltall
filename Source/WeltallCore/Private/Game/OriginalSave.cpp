@@ -15,7 +15,9 @@ namespace Weltall
 	namespace
 	{
 		/** Every save of the game names itself with the first disc's product code, disc 2's too. */
-		constexpr std::string_view FileNamePrefix = "BASLUS-00664";
+		constexpr std::string_view UsaFileName = "BASLUS-00664";
+		constexpr std::string_view JapaneseFileName = "BISLPS-01160";
+		constexpr uint32 VblanksPerSecond = 60;
 		constexpr std::size_t ChecksumOffset = FOriginalSave::DataSize - 1;
 
 		/** The low byte of the sum of every byte before it. */
@@ -25,9 +27,9 @@ namespace Weltall
 		}
 	}
 
-	TResult<FOriginalSave> FOriginalSave::FromCard(const FCardSave& Save)
+	TResult<FOriginalSave> FOriginalSave::FromCard(const FCardSave& Save, bool bJapanese)
 	{
-		if (!Save.FileName.starts_with(FileNamePrefix))
+		if (!Save.FileName.starts_with(bJapanese ? JapaneseFileName : UsaFileName))
 		{
 			return MakeError("the save " + Save.FileName + " is not one of this game's");
 		}
@@ -41,6 +43,30 @@ namespace Weltall
 			return MakeError("the save " + Save.FileName + " is damaged: " + Result.Error().Message);
 		}
 		return Result;
+	}
+
+	std::string FOriginalSave::FileName(bool bJapanese, int32 Slot, uint32 PlayTime)
+	{
+		if (!bJapanese)
+		{
+			return std::string(UsaFileName) + static_cast<char>('0' + Slot);
+		}
+		std::string Name(JapaneseFileName);
+		for (const uint8 Digit : PlayTimeDigits(PlayTime))
+		{
+			Name.push_back(static_cast<char>('0' + Digit));
+		}
+		Name.push_back(static_cast<char>('0' + Slot % 10));
+		return Name;
+	}
+
+	std::array<uint8, 7> FOriginalSave::PlayTimeDigits(uint32 PlayTime)
+	{
+		const uint32 Seconds = PlayTime / VblanksPerSecond;
+		const uint32 Minutes = Seconds / 60;
+		const uint32 Hours = Minutes / 60;
+		const auto Digit = [](uint32 Value) { return static_cast<uint8>(Value % 10); };
+		return {Digit(Hours / 100), Digit(Hours / 10), Digit(Hours), Digit(Minutes % 60 / 10), Digit(Minutes), Digit(Seconds % 60 / 10), Digit(Seconds)};
 	}
 
 	TResult<FOriginalSave> FOriginalSave::FromData(std::span<const uint8> Data)
@@ -64,6 +90,12 @@ namespace Weltall
 		Result.Bytes = std::move(Data);
 		Result.Bytes[ChecksumOffset] = Checksum(Result.Bytes);
 		return Result;
+	}
+
+	void FOriginalSave::SetCardSlot(int32 Slot)
+	{
+		Bytes[SaveLayout::Summary::CardSlot] = static_cast<uint8>(Slot);
+		Bytes[ChecksumOffset] = Checksum(Bytes);
 	}
 
 	uint32 FOriginalSave::PlayTime() const

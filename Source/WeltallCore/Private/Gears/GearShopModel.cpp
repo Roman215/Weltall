@@ -1,7 +1,7 @@
 #include "Gears/GearShopModel.h"
 
 #include "Foundation/LittleEndian.h"
-#include "Media/GameFileIndex.h"
+#include "Media/ProgramFiles.h"
 
 #include <string>
 #include <utility>
@@ -10,9 +10,7 @@ namespace Weltall
 {
 	namespace
 	{
-		/** The shop's overlay, and where it is loaded. */
-		constexpr int32 ShopDirectory = 16;
-		constexpr int32 ShopFile = 10;
+		/** Where the shop's program is loaded. */
 		constexpr uint32 ShopBase = 0x801C5000;
 		/** Its tables, by gear: the first of the gear's two files (u16), the animation (u8), the height and the scale (s16). */
 		constexpr uint32 FilesTable = 0x801D6D7C;
@@ -27,12 +25,7 @@ namespace Weltall
 
 	TResult<FGearShopTable> ReadGearShopTable(const FCdImage& Image, const FGameFileIndex& Index)
 	{
-		const FIndexRecord* Record = Index.Find(ShopDirectory, ShopFile);
-		if (Record == nullptr)
-		{
-			return MakeError("the gear shop's code is not on the disc");
-		}
-		auto Bytes = ReadFileSectors(Image, *Record);
+		const TResult<std::vector<uint8>> Bytes = ReadProgramFile(Image, Index, EProgramFile::MenuGear);
 		if (!Bytes)
 		{
 			return Bytes.Error();

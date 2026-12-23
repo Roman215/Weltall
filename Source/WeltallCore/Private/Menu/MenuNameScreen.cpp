@@ -26,7 +26,6 @@ namespace Weltall
 		constexpr int16 NameStripWidth = 0x28;
 		constexpr int32 NameX = 0x50;
 		constexpr int32 NameY = 0xB6;
-		constexpr int32 GlyphWidth = 8;
 		/** The buttons' pictures, their labels and "End". */
 		constexpr int32 AcceptFrame = 0xF9;
 		constexpr int32 BackFrame = 0xFC;
@@ -40,19 +39,13 @@ namespace Weltall
 		constexpr int16 StripColumn = 0x20;
 		constexpr int16 StripWidth = 0x1C;
 		constexpr int32 StripTexels = 0x3C;
-		constexpr int32 BlockX = 0x30;
-		constexpr int32 GridX = 0x44;
-		constexpr int32 GridY = 0x2E;
 		constexpr int32 CellHeight = 0x10;
 		constexpr int32 NamePageX = 0x180;
 		/** The cursor's pointer above its cell, the box around it, the underline under the insertion place. */
 		constexpr int32 PointerFrame = 0x108;
-		constexpr int32 PointerX = 0x48;
-		constexpr int32 PointerY = 0x36;
-		constexpr int32 BoxLeft = 0x44;
-		constexpr int32 BoxRight = 0x4C;
-		constexpr int32 BoxTopY = 0x2E;
-		constexpr int32 BoxBottomY = 0x3A;
+		constexpr int32 PointerRight = 4;
+		constexpr int32 PointerDown = 8;
+		constexpr int32 BoxHeight = 12;
 		constexpr int16 UnderlineY = 0xC6;
 		/** The French translation's: a bar at the insertion place, from the name's line's top, a pixel left of its next glyph. */
 		constexpr int16 BarTop = 0xB6;
@@ -110,7 +103,7 @@ namespace Weltall
 		BackIcon.clear();
 		Sheet.Draw(BackFrame, 0xE0, 0xC6, FullScale, BackIcon);
 		EndMark.clear();
-		Sheet.Draw(EndFrame, 0xF4, 0x6E, FullScale, EndMark);
+		Sheet.Draw(EndFrame, Places.EndX, Places.EndY, FullScale, EndMark);
 		// The buttons' labels beside their pictures: "Accept" placed in the copy this buffer draws, "Cancel" made drawn from it.
 		FMenuLabel& Accept = Labels[0];
 		SetCorners(Accept.Buffer == Buffer ? Accept.Quad : Accept.Other, 0xF8, 0xB6, Accept.Width, RowHeight);
@@ -146,7 +139,7 @@ namespace Weltall
 				Cells[static_cast<std::size_t>(Cell)] = Grid[static_cast<std::size_t>(Strip * GridRowBytes + Cell)];
 			}
 			GlyphText(Cells, GlyphScratch);
-			std::fill(LabelImage.Units.begin(), LabelImage.Units.end(), uint16{0});
+			LabelImage.Blank();
 			// The French translation's program types the grid 8 pixels a letter, its cells' own width.
 			Services.Text.bFixedAdvance = Resources.IsFrench();
 			RenderString(LabelTyping, LabelImage, GlyphScratch, 0);
@@ -157,11 +150,11 @@ namespace Weltall
 			MakeStrip(Quad);
 			SetTexelRect(Quad, Strip % 2 * 0x80, Strip / 2 * RowHeight, StripTexels, RowHeight);
 			// A pixel further right in the French translation's program.
-			SetCorners(Quad, Strip / StripRows * BlockX + GridX + (Resources.IsFrench() ? 1 : 0), Strip % StripRows * CellHeight + GridY, StripTexels, RowHeight);
+			SetCorners(Quad, Strip / StripRows * Places.BlockX + Places.GridX + (Resources.IsFrench() ? 1 : 0), Strip % StripRows * CellHeight + Places.GridY, StripTexels, RowHeight);
 		}
 		MakeStrip(NameQuad);
-		SetTexelRect(NameQuad, 0, NameStripY, MaxLength * GlyphWidth, RowHeight);
-		SetLayerQuad(NameQuad.Points, NameX, NameY, MaxLength * GlyphWidth, RowHeight);
+		SetTexelRect(NameQuad, 0, NameStripY, MaxLength * Places.GlyphWidth, RowHeight);
+		SetLayerQuad(NameQuad.Points, NameX, NameY, MaxLength * Places.GlyphWidth, RowHeight);
 		MakeLine(BoxTop, MenuGpu::FlatPolyline, 3, BoxGreen);
 		MakeLine(BoxBottom, MenuGpu::FlatPolyline, 3, BoxGreen);
 		MakeLine(Underline, MenuGpu::FlatLine, 2, UnderlineGreen);
@@ -169,7 +162,7 @@ namespace Weltall
 
 	void FMenuName::RenderName()
 	{
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		RenderString(NameTyping, NameImage, Text, 0);
 		NameImage.Rect = {NameStripX, NameStripY, NameStripWidth, RowHeight};
 		Upload(NameImage);
@@ -178,12 +171,12 @@ namespace Weltall
 	void FMenuName::PlaceCursor(int32 Column, int32 Row)
 	{
 		GridPointer.clear();
-		Resources.Sheet().Draw(PointerFrame, Column * 8 + PointerX, Row * CellHeight + PointerY, HalfScale, GridPointer);
+		Resources.Sheet().Draw(PointerFrame, Column * Places.GlyphWidth + Places.GridX + PointerRight, Row * CellHeight + Places.GridY + PointerDown, HalfScale, GridPointer);
 		bPointerShown = true;
-		const int16 Left = static_cast<int16>(Column * 8 + BoxLeft);
-		const int16 Right = static_cast<int16>(Column * 8 + BoxRight);
-		const int16 Top = static_cast<int16>(Row * CellHeight + BoxTopY);
-		const int16 Bottom = static_cast<int16>(Row * CellHeight + BoxBottomY);
+		const int16 Left = static_cast<int16>(Column * Places.GlyphWidth + Places.GridX);
+		const int16 Right = static_cast<int16>(Left + Places.GlyphWidth);
+		const int16 Top = static_cast<int16>(Row * CellHeight + Places.GridY);
+		const int16 Bottom = static_cast<int16>(Top + BoxHeight);
 		BoxTop.Corners[0].X = Left;
 		BoxTop.Corners[0].Y = Top;
 		BoxTop.Corners[1].X = Right;
@@ -260,10 +253,10 @@ namespace Weltall
 			}
 			else
 			{
-				const int16 Left = static_cast<int16>(Position * GlyphWidth + NameX);
+				const int16 Left = static_cast<int16>(Position * Places.GlyphWidth + NameX);
 				Underline.Corners[0].X = Left;
 				Underline.Corners[0].Y = UnderlineY;
-				Underline.Corners[1].X = static_cast<int16>(Left + GlyphWidth);
+				Underline.Corners[1].X = static_cast<int16>(Left + Places.GlyphWidth);
 				Underline.Corners[1].Y = UnderlineY;
 			}
 			Table.Add(PiecesEntry, Underline);

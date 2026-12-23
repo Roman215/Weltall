@@ -100,9 +100,16 @@ namespace Weltall
 			Files.bRescan = false;
 			if (SubCommand != DrawnSubCommand)
 			{
-				if (SubCommand < static_cast<int32>(Resources.Main().FileLabelOffsets.size()))
+				const FMenuMainTables& Tables = Resources.Main();
+				if (bNamesCommands && SubCommand == TopLoadCommand)
 				{
-					PlaceArcLabel(FileLabels, Resources.Main().FileLabelOffsets, MenuFlag::FileLabels, FileLabelCount, SubCommand, FileArcOffset);
+					// The port's Load over Save, named as the title's.
+					const std::array<int32, TopLoadCommand + 1> Offsets = {0, 0, 0, Tables.FileLabelOffsets[LoadSaveCommand]};
+					PlaceArcLabel(FileLabels, Offsets, MenuFlag::FileLabels, FileLabelCount, SubCommand, FileArcOffset);
+				}
+				else if (SubCommand < static_cast<int32>(Tables.FileLabelOffsets.size()))
+				{
+					PlaceArcLabel(FileLabels, Tables.FileLabelOffsets, MenuFlag::FileLabels, FileLabelCount, SubCommand, FileArcOffset);
 				}
 				else
 				{
@@ -187,7 +194,16 @@ namespace Weltall
 	void FMenuMain::RenderFileLabels()
 	{
 		const FMenuMainTables& Tables = Resources.Main();
-		RenderLabels(FileLabels, Tables.FileLabels[Request.Mode == EMenuMode::LoadGame ? 1 : 0], 4);
+		std::array<uint8, FileLabelCount> Names = Tables.FileLabels[Request.Mode == EMenuMode::LoadGame ? 1 : 0];
+		if (bNamesCommands)
+		{
+			if (FileArcRow(true) == TitleFileRow)
+			{
+				Names = Tables.FileLabels[1];
+			}
+			Names[TopLoadCommand] = Tables.FileLabels[1][LoadSaveCommand];
+		}
+		RenderLabels(FileLabels, Names, 4);
 	}
 
 	TMenuTask<> FMenuMain::OpenStores()

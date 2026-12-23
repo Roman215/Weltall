@@ -114,6 +114,10 @@ namespace Weltall
 					}
 				}
 			}
+			if (LandsInStoryMode(Context))
+			{
+				return 1;
+			}
 			if (((Gear.Buffs | Gear.PermanentBuffs) & 0x800) != 0)
 			{
 				Hit = Hit + SignedHalf(Hit);
@@ -342,7 +346,7 @@ namespace Weltall
 				Action.Results[Action.TargetSlot] = BattleResults::Miss;
 				break;
 			case 4:
-				Action.Results[Action.TargetSlot] = BattleResults::HpHeal;
+				Action.Results[Action.TargetSlot] = LandsInStoryMode(Context) ? BattleResults::HpDamage : BattleResults::HpHeal;
 				break;
 			default:
 				break;
@@ -352,7 +356,7 @@ namespace Weltall
 				// The rebalance: Elly's critical hit doubles it.
 				Damage = bRebalance ? Damage * 2 : Damage / 3;
 			}
-			Action.Amounts[Action.TargetSlot] = static_cast<uint32>(std::clamp(Damage, 0, 9999));
+			Action.Amounts[Action.TargetSlot] = RecordedDamage(Context, Damage);
 		}
 	}
 }

@@ -1,21 +1,26 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Graphics/TexturePictures.h"
 #include "Graphics/Vram.h"
 #include "RenderGraphFwd.h"
 #include "RenderResource.h"
 #include "RendererInterface.h"
 #include "RHIResources.h"
 
+#include <optional>
+
 namespace Weltall
 {
 	struct FTexturePage;
 	struct FClutPosition;
-	struct FTextureRegion;
-	struct FTexturePictureSeed;
+	struct FTextureReplacementUploads;
+	struct FDisplayTextureUses;
+	struct FDrawnPicture;
+	class FTextureReplacements;
 }
 
-class FTextureReplacementBindings;
+class FFineGlyphTexture;
 class FTextureReplacementGpu;
 struct FTextureReplacementResources;
 
@@ -53,9 +58,12 @@ public:
 	/**
 	 * Also binds the texture regions the frame draws, in order of precedence, to their replacements and captures (an empty
 	 * set releases the previous scene's); Follow alone keeps those bound. Seeds teach replacements their colours beside
-	 * the pictures VRAM holds (FTextureReplacementBindings).
+	 * the pictures VRAM holds (Weltall::FTextureReplacements). Pictures are those the frame draws through views of their own.
 	 */
-	bool Follow(const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions, std::span<const Weltall::FTexturePictureSeed> Seeds = {});
+	bool Follow(const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions, std::span<const Weltall::FTexturePictureSeed> Seeds = {},
+		std::span<const Weltall::FDrawnPicture> Pictures = {});
+	/** The same for all a frame draws. */
+	bool FollowPictures(const Weltall::FVram& Vram, const Weltall::FDisplayTextureUses& Uses);
 	/** Regions written from rendered pictures rather than CPU VRAM cannot identify a disc texture. Game thread. */
 	void SetReplacementExclusions(std::span<const Weltall::FVramRect> Rectangles);
 
@@ -67,6 +75,17 @@ public:
 
 	/** The units, which passes may also draw into (a render target). */
 	FRHITexture* Texture() const { return Units; }
+
+	/** The text VRAM holds in a finer font (FineGlyphs.ush): its glyphs' marks, the font's sheet and that sheet's scale, 0 with none. */
+	struct FGlyphs
+	{
+		FRHITexture* Marks = nullptr;
+		FRHITexture* Sheet = nullptr;
+		uint32 Scale = 0;
+	};
+
+	/** Rendering thread. */
+	FGlyphs Glyphs() const;
 
 	/** VRAM read as 4-bit and as 8-bit indices, each TextureUpscale::Factor times finer. */
 	struct FUpscaled
@@ -82,23 +101,27 @@ public:
 	FUpscaled Upscaled(FRDGBuilder& GraphBuilder) const;
 
 private:
-	void FollowReplacements(const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions, std::span<const Weltall::FTexturePictureSeed> Seeds);
-	/** Whether the units of Region's picture, or unless bOwnColours its CLUT, overlap a region written from rendered pictures. */
-	bool IsReplacementExcluded(const Weltall::FTextureRegion& Region, bool bOwnColours) const;
+	/** Lets go of what was bound once nothing is replaced or captured any more. */
+	void ReleaseUnusedReplacements(const Weltall::FVram& Vram);
+	void SendReplacements(std::optional<Weltall::FTextureReplacementUploads> Uploads);
 	/** A copy of the VRAM on its way to the rendering thread, and which tiles changed since the one before. */
 	struct FCopy
 	{
 		TArray<uint16> Units;
 		TArray<uint8> Edges;
+		/** The glyphs' marks and their font; none while no text of a finer font is there. */
+		TArray<uint32> Marks;
+		TSharedPtr<FFineGlyphTexture> Font;
 		Weltall::FVramTiles Changed{};
 	};
 
 	FTextureRHIRef Units;
 	FTextureRHIRef Edges;
-	TUniquePtr<FTextureReplacementBindings> ReplacementBindings;
+	/** The rendering thread's: made with the first text of a finer font, whose glyphs GlyphFont holds while any is there. */
+	FTextureRHIRef GlyphMarks;
+	TSharedPtr<FFineGlyphTexture> GlyphFont;
+	TUniquePtr<Weltall::FTextureReplacements> BoundReplacements;
 	TUniquePtr<FTextureReplacementGpu> ReplacementGpu;
-	std::vector<Weltall::FVramRect> ReplacementExclusions;
-	bool bReplacementsBound = false;
 	uint32 SentRevision = 0;
 	uint32 SentLineage = 0;
 	bool bSent = false;

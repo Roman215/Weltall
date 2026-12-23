@@ -1,0 +1,12 @@
+; The Aveh desert, Fei in his cockpit as Maitreya's Gears move off (map 186). The scene fades out over 8 ticks to cut to
+; the view of him from the front, but the figures of the one view go and those of the other come as the fade starts, and
+; the camera with them: the new view is seen for a few pictures before the dark. The fade is waited for first.
+map 186
+option fix.scenes_end_in_the_dark
+
+detour @0x0252 to Dark FadeOut #8
+
+Dark:
+    FadeOut #8
+    Wait #8
+    Jump @0x0255

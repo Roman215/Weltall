@@ -1,0 +1,241 @@
+// Draws a picture as a CRT shows it. The game screen's rows become the beam's lines: each row's light is a Gaussian
+// across its line, wider where it is brighter, averaged over each display pixel so the lines stay clean at any size. The
+// signal's bandwidth softens each row along its line (a television's colour more than its brightness), the phosphors'
+// mask tints the display's own pixels, light diffuses in the glass, and a television's glass bulges, its corners rounded.
+//
+// Each pass, an entry point here, draws its whole target. What they read is declared by each frontend's shader before them,
+// the pictures' samplers bilinear and clamped: Crt.usf says what each is.
+
+#pragma once
+
+// Lines: the signal rows recovered from the raster used to compose the frame.
+float4 LinesPS(float4 SvPosition : SV_POSITION) : SV_Target0
+{
+	const int X = int(SvPosition.x);
+	const float Row = floor(SvPosition.y);
+	float Top = FirstSourceLineTop + Row * SourceLinePitch;
+	float Bottom = FirstSourceLineTop + (Row + 1.0) * SourceLinePitch;
+	// The 2D renderer snaps row boundaries to whole pixels. Use the same bands when each row has room for a pixel.
+	if (SourceLinePitch >= 1.0)
+	{
+		Top = floor(Top + 0.5);
+		Bottom = floor(Bottom + 0.5);
+	}
+	const int First = max(int(floor(Top)), 0);
+	const int Last = min(int(ceil(Bottom)), SourceSize.y) - 1;
+	float3 Sum = 0.0;
+	for (int Y = First; Y <= Last; ++Y)
+	{
+		const float Cover = min(Bottom, Y + 1.0) - max(Top, float(Y));
+		Sum += Picture.Load(int3(X, Y, 0)).rgb * Cover;
+	}
+	return float4(Sum / (Bottom - Top), 1.0);
+}
+
+// A Gaussian's weights for the offsets From, From + 1, ... in turn without an exponential each: each weight is the one
+// before times a ratio, and each ratio the one before times a constant.
+struct FGaussianWeights
+{
+	float Weight;
+	float Ratio;
+	float Shrink;
+};
+
+FGaussianWeights GaussianFrom(float Sigma, int From)
+{
+	const float Falloff = 0.5 / (Sigma * Sigma);
+	FGaussianWeights Weights;
+	Weights.Weight = exp(-Falloff * From * From);
+	Weights.Ratio = exp(-Falloff * (2 * From + 1));
+	Weights.Shrink = exp(-2.0 * Falloff);
+	return Weights;
+}
+
+float NextWeight(inout FGaussianWeights Weights)
+{
+	const float Weight = Weights.Weight;
+	Weights.Weight *= Weights.Ratio;
+	Weights.Ratio *= Weights.Shrink;
+	return Weight;
+}
+
+// Signal: each line low-passed along itself, then made linear light by the tube's gamma.
+float3 FilterLine(float2 Position, float3 Centre, float Sigma)
+{
+	if (Sigma <= 0.25)
+	{
+		return Centre;
+	}
+	const float2 Texel = 1.0 / float2(LinesSize);
+	const int Reach = int(ceil(3.0 * Sigma));
+	FGaussianWeights Steps = GaussianFrom(Sigma, 1);
+	float Weight = 1.0;
+	float3 Sum = Centre;
+	for (int Offset = 1; Offset <= Reach; Offset += 2)
+	{
+		// A bilinear lookup combines two adjacent Gaussian taps on each side.
+		const float First = NextWeight(Steps);
+		const float Second = NextWeight(Steps);
+		const float Pair = First + Second;
+		const float2 Shift = float2(Offset + Second / max(Pair, 1.0e-30), 0.0);
+		Sum += Pair * (Lines.SampleLevel(LinesSampler, (Position - Shift) * Texel, 0).rgb +
+			Lines.SampleLevel(LinesSampler, (Position + Shift) * Texel, 0).rgb);
+		Weight += 2.0 * Pair;
+	}
+	return Sum / Weight;
+}
+
+float4 SignalPS(float4 SvPosition : SV_POSITION) : SV_Target0
+{
+	const float3 Centre = Lines.Load(int3(int2(SvPosition.xy), 0)).rgb;
+	const float3 Luma = FilterLine(SvPosition.xy, Centre, LumaSigma);
+	if (ChromaSigma == LumaSigma)
+	{
+		return float4(pow(saturate(Luma), TubeGamma), 1.0);
+	}
+	// NTSC's YIQ separates brightness from the wider colour blur.
+	const float3 ToY = float3(0.299, 0.587, 0.114);
+	const float3 ToI = float3(0.596, -0.274, -0.322);
+	const float3 ToQ = float3(0.211, -0.523, 0.312);
+	const float3 Chroma = FilterLine(SvPosition.xy, Centre, ChromaSigma);
+	const float Y = dot(Luma, ToY);
+	const float2 IQ = float2(dot(Chroma, ToI), dot(Chroma, ToQ));
+	const float3 Rgb = float3(Y + 0.956 * IQ.x + 0.621 * IQ.y, Y - 0.272 * IQ.x - 0.647 * IQ.y, Y - 1.106 * IQ.x + 1.703 * IQ.y);
+	return float4(pow(saturate(Rgb), TubeGamma), 1.0);
+}
+
+// Glow: the signal's light gathered into cells a line square, blurred across by GlowSigma cells, then down by as many lines.
+float4 GlowAcrossPS(float4 SvPosition : SV_POSITION) : SV_Target0
+{
+	const float Centre = SvPosition.x * SourceLinePitch;
+	const float V = SvPosition.y / LinesSize.y;
+	// Two taps a cell, each sampled bilinearly: the blur that follows hides what the taps skip.
+	const int Reach = int(ceil(6.0 * GlowSigma));
+	FGaussianWeights Steps = GaussianFrom(2.0 * GlowSigma, -Reach);
+	float Weights = 0.0;
+	float3 Sum = 0.0;
+	for (int I = -Reach; I <= Reach; ++I)
+	{
+		const float Weight = NextWeight(Steps);
+		Weights += Weight;
+		const float X = Centre + I * 0.5 * SourceLinePitch;
+		if (X >= 0.0 && X < LinesSize.x)
+		{
+			Sum += Weight * Signal.SampleLevel(SignalSampler, float2(X / LinesSize.x, V), 0).rgb;
+		}
+	}
+	return float4(Sum / Weights, 1.0);
+}
+
+float4 GlowDownPS(float4 SvPosition : SV_POSITION) : SV_Target0
+{
+	const int2 At = int2(SvPosition.xy);
+	const int Reach = int(ceil(3.0 * GlowSigma));
+	FGaussianWeights Steps = GaussianFrom(GlowSigma, -Reach);
+	float Weights = 0.0;
+	float3 Sum = 0.0;
+	for (int I = -Reach; I <= Reach; ++I)
+	{
+		const float Weight = NextWeight(Steps);
+		Weights += Weight;
+		const int Y = At.y + I;
+		if (Y >= 0 && Y < GlowSize.y)
+		{
+			Sum += Weight * GlowAcross.Load(int3(At.x, Y, 0)).rgb;
+		}
+	}
+	return float4(Sum / Weights, 1.0);
+}
+
+// Screen: the tube's face over the output's area.
+float Erf(float X)
+{
+	// Abramowitz and Stegun 7.1.26: within 1.5e-7.
+	const float A = abs(X);
+	const float T = 1.0 / (1.0 + 0.3275911 * A);
+	const float Tail = ((((1.061405429 * T - 1.453152027) * T + 1.421413741) * T - 0.284496736) * T + 0.254829592) * T * exp(-A * A);
+	return sign(X) * (1.0 - Tail);
+}
+
+// The mask over a pixel whose brightest channel's light is Brightest. Its phosphors gather the light the pixel would spread
+// evenly, so it neither makes nor loses light; where gathering would take a channel past full, as much less of it shows as
+// keeps the brightest one within (the mask fades from highlights, keeping their light and colour).
+float3 Mask(float X, float Line, float Strength, float Brightest)
+{
+	if (MaskKind == 0 || Strength <= 0.0)
+	{
+		return 1.0;
+	}
+	// Each phosphor's stripe a third of the triad: the share of this pixel it covers, three times over for a mean of one.
+	const int Column = int(floor(X));
+	const float Left = Column % MaskPitch;
+	const float Stripe = MaskPitch / 3.0;
+	const float3 Starts = float3(0.0, Stripe, 2.0 * Stripe);
+	const float3 Lit = 3.0 * max(min(Left + 1.0, Starts + Stripe) - max(Left, Starts), 0.0);
+	const float Room = (1.0 / max(Brightest, 1.0e-4) - 1.0) / 2.0;
+	float Amount = clamp(Room, 0.0, Strength);
+	if (MaskKind == 2)
+	{
+		// Stagger the gaps on the beam's cadence so a second vertical grid cannot beat against the scanlines.
+		const int Triad = Column / MaskPitch;
+		const float Distance = abs(frac(Line + 0.5 * (Triad & 1)) - 0.5);
+		Amount *= smoothstep(0.04, 0.25, Distance);
+	}
+	return lerp(1.0, Lit, Amount);
+}
+
+float4 ScreenPS(float4 SvPosition : SV_POSITION) : SV_Target0
+{
+	const float2 Size = float2(OutputSize);
+	const float Half = 0.5 * Size.y;
+	const float Aspect = Size.x / Size.y;
+	// The glass bulges: each point shows the picture's point further from the middle, the vertical edges bending as on a
+	// 4:3 tube of the picture's height, the horizontal ones by as much however wide it is.
+	const float2 Flat = (SvPosition.xy - AreaMin - 0.5 * Size) / Half;
+	const float2 Across = float2(Flat.x / Aspect, Flat.y);
+	const float2 Bent = Flat * (1.0 + Curve * float2(Flat.y * Flat.y * (4.0 / 3.0) / Aspect, Across.x * Across.x));
+	const float2 Shown = Bent * Half + 0.5 * Size;
+	const float Line = (Shown.y - FirstLineTop) / LinePitch - 0.5;
+	const float PixelHeight = fwidth(Line);
+	const float2 Beyond = abs(Bent * Half) - (0.5 * Size - CornerRadius);
+	const float Cover = saturate(0.5 - (length(max(Beyond, 0.0)) + min(max(Beyond.x, Beyond.y), 0.0) - CornerRadius));
+	if (Cover <= 0.0)
+	{
+		return float4(0.0, 0.0, 0.0, 1.0);
+	}
+
+	const float U = Shown.x / Size.x;
+	const float V = (Line + 0.5) / LineCount;
+	// As a pixel approaches the height of a line, fade the beam into the continuous signal.
+	const float Detail = 1.0 - smoothstep(0.26, 0.58, PixelHeight);
+	const float Strength = ScanlineStrength * Detail;
+	float3 Light = Signal.SampleLevel(SignalSampler, float2(U, V), 0).rgb;
+	if (Strength > 0.0)
+	{
+		// Integrate each nearby beam over the output pixel's footprint, including the slope from curvature.
+		const float Nearest = round(Line);
+		const float HalfPixel = 0.5 * PixelHeight;
+		float3 Beam = 0.0;
+		for (int K = -1; K <= 1; ++K)
+		{
+			const float Row = Nearest + K;
+			if (Row >= 0.0 && Row < LineCount)
+			{
+				const float3 Colour = Signal.SampleLevel(SignalSampler, float2(U, (Row + 0.5) / LineCount), 0).rgb;
+				const float Brightest = max(Colour.r, max(Colour.g, Colour.b));
+				const float Scale = 1.0 / (sqrt(2.0) * lerp(0.25, 0.42, sqrt(Brightest)));
+				const float Distance = Line - Row;
+				Beam += Colour * ((Erf((Distance + HalfPixel) * Scale) - Erf((Distance - HalfPixel) * Scale)) / (4.0 * HalfPixel));
+			}
+		}
+		Light = lerp(Light, Beam, Strength);
+	}
+	Light *= Mask(SvPosition.x - AreaMin.x, Line, MaskStrength * Detail, max(Light.r, max(Light.g, Light.b)));
+	if (GlowAmount > 0.0)
+	{
+		Light += GlowAmount * Glow.SampleLevel(GlowSampler, float2(Shown.x / (GlowSize.x * SourceLinePitch), V), 0).rgb;
+	}
+	const float Corner = 0.5 * dot(Bent / float2(Aspect, 1.0), Bent / float2(Aspect, 1.0));
+	Light *= 1.0 - Vignette * Corner * Corner;
+	return float4(pow(saturate(Light), 1.0 / DisplayGamma) * Cover, 1.0);
+}

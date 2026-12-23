@@ -280,6 +280,8 @@ namespace Weltall
 		void PlaceArcLabel(std::span<FMenuLabel> Labels, std::span<const int32> Offsets, int32 FirstFlag, int32 Cleared, int32 Index, int32 ArcOffset);
 		void AddArc(FMenuArc& Drawing, bool bApplyDim);
 		void AddSelection();
+		/** Labels drawn at their places on the screen, those of their flags that are set. */
+		void AddFlatLabels(std::span<const FMenuLabel> Labels, int32 FirstFlag);
 
 		// Windows (MenuWindows.cpp).
 		void OpenWindow(int32 Index, int16 X, int16 Y, uint16 Width, uint16 Height, bool bGrows, bool bOnLayer, int32 Entry, bool bScrollBar);
@@ -337,6 +339,16 @@ namespace Weltall
 		FMenuArc SubArc;
 		std::vector<FMenuPrimitive> Pointer;
 		FMenuPrimitive SelectionMode;
+		/**
+		 * The Japanese release writes the selected command's name in kana over its English picture, on a bar behind the two;
+		 * the American one kept placing those names without drawing them.
+		 */
+		bool bNamesCommands = false;
+		std::array<FMenuPrimitive, 2> SelectionEdges{};
+		FMenuPrimitive SelectionBar;
+		static constexpr int16 NarrowBar = 0x40;
+		static constexpr int16 WideBar = 0x4C;
+		int16 BarWidth = NarrowBar;
 
 		// What is shown, the party's members among it.
 		std::array<uint8, MenuFlag::Count> Flags{};

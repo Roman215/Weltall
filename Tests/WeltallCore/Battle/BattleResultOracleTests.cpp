@@ -202,7 +202,7 @@ TEST_CASE("The player's balance multiplies the battle's EXP and gold, the gold s
 	CHECK(Full.Purse == 9999999);
 }
 
-TEST_CASE("Without Deathblow levels, practice alone teaches the next Deathblow, up to the list's unused entries", "[Battle][Balance]")
+TEST_CASE("Without Deathblow levels or practice, the next Deathblow needs only the other, up to the list's unused entries", "[Battle][Balance]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	const auto Executable = ReadBootExecutable(*Disc);
@@ -214,8 +214,8 @@ TEST_CASE("Without Deathblow levels, practice alone teaches the next Deathblow, 
 	constexpr std::size_t FeiLevels = 0x100;
 	constexpr std::size_t FeiRecord = 0x26C;
 	constexpr std::size_t FeiDeathblows = 0x16C0;
-	// Fei at level 1 with every counter full and his first Deathblows learned up to Learned; the next one needs a higher level.
-	const auto LearnedAfter = [&](bool bLevels, uint16 Learned)
+	// Fei with his first Deathblows learned up to Learned; at level 1 the fourth needs a higher level.
+	const auto LearnedAfter = [&](bool bLevels, uint16 Learned, EDeathblowPractice Practice = EDeathblowPractice::Original, uint16 Counters = 0xFFFF, uint8 Level = 1)
 	{
 		FGameState State;
 		FPsxRandom Random(1);
@@ -223,12 +223,13 @@ TEST_CASE("Without Deathblow levels, practice alone teaches the next Deathblow, 
 		Context->GameState = &State;
 		Context->Random = &Random;
 		Context->Balance.bDeathblowLevels = bLevels;
+		Context->Balance.DeathblowPractice = Practice;
 		Context->PartyCharacters = {0, 0xFF, 0xFF};
 		Context->InBattle[0] = true;
 		Context->Combatants[0].Character = 0;
-		Context->Combatants[0].DeathblowCounters.fill(0xFFFF);
+		Context->Combatants[0].DeathblowCounters.fill(Counters);
 		const std::span<uint8> Block = State.Block();
-		Block[FeiRecord + 0x62] = 1;
+		Block[FeiRecord + 0x62] = Level;
 		LittleEndian::WriteU16(Block, FeiDeathblows, Learned);
 		GiveBattleRewards(*Context, *Growth);
 		REQUIRE(Context->Fault == EBattleFault::None);
@@ -240,4 +241,15 @@ TEST_CASE("Without Deathblow levels, practice alone teaches the next Deathblow, 
 	CHECK(LearnedAfter(false, 0xE000) == 0xF000);
 	// One Deathblow a battle, as with levels.
 	CHECK(LearnedAfter(false, 0) == 0x8000);
+	// Without practice the level is enough, and without either every battle teaches the next.
+	CHECK(LearnedAfter(true, 0xE000, EDeathblowPractice::Original, 0, 99) == 0xE000);
+	CHECK(LearnedAfter(true, 0xE000, EDeathblowPractice::None, 0, 99) == 0xF000);
+	CHECK(LearnedAfter(true, 0xE000, EDeathblowPractice::None, 0, 1) == 0xE000);
+	CHECK(LearnedAfter(false, 0xE000, EDeathblowPractice::None, 0, 1) == 0xF000);
+	// Faster practice counts more a use; the counts a Deathblow needs stay the same.
+	CHECK(LearnedAfter(true, 0xE000, EDeathblowPractice::Quadruple, 0, 99) == 0xE000);
+	CHECK(PracticeGained(EDeathblowPractice::Original, 7) == 7);
+	CHECK(PracticeGained(EDeathblowPractice::Double, 7) == 14);
+	CHECK(PracticeGained(EDeathblowPractice::Quadruple, 7) == 28);
+	CHECK(PracticeGained(EDeathblowPractice::None, 7) == 7);
 }

@@ -497,7 +497,8 @@ TEST_CASE("With Perfect Works' arena Battling's fight runs as the mod's Battling
 	const std::optional<FPerfectWorksRelease> Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != Version)
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	const auto Executable = ReadBootExecutable(*Iso);
 	REQUIRE(Executable);

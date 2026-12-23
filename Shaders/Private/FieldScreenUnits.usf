@@ -1,8 +1,7 @@
-// Puts pixels of a picture of the screen into VRAM as the PlayStation's copies leave them: a rectangle of
-// 16-bit units, each the 15-bit colour of one pixel of the 320 x 224 screen (its mask bit clear), drawn
-// at the brightness the screen was drawn at (the GPU's modulation of each 5-bit channel).
+// Puts pixels of a picture of the screen into a rectangle of VRAM (FieldScreenUnitsRules.ush).
 
 #include "/Engine/Public/Platform.ush"
+#include "/Weltall/Private/FieldScreenUnitsRules.ush"
 
 // The rectangle in VRAM's units (x, y, width, height), and VRAM's size.
 float4 Rect;
@@ -13,8 +12,6 @@ int2 ScreenOffset;
 uint Brightness;
 uint bHasSource;
 Texture2D Source;
-
-static const uint2 ScreenSize = uint2(320, 224);
 
 void MainVS(uint VertexId : SV_VertexID, out float4 OutPosition : SV_POSITION)
 {
@@ -29,12 +26,5 @@ void MainVS(uint VertexId : SV_VertexID, out float4 OutPosition : SV_POSITION)
 void MainPS(float4 SvPosition : SV_POSITION, out uint OutUnit : SV_Target0)
 {
 	const int2 Pixel = int2(floor(SvPosition.xy)) - int2(Rect.xy) + ScreenOffset;
-	uint Unit = 0;
-	if (bHasSource != 0 && all(Pixel >= 0) && all(uint2(Pixel) < ScreenSize))
-	{
-		const float3 Color = saturate(Source.Load(int3(Pixel, 0)).rgb);
-		const uint3 Channels = min((uint3(round(Color * 255.0)) >> 3) * Brightness >> 7, 31u);
-		Unit = Channels.r | Channels.g << 5 | Channels.b << 10;
-	}
-	OutUnit = Unit;
+	OutUnit = bHasSource != 0 && IsOnFieldScreen(Pixel) ? FieldScreenUnit(Source.Load(int3(Pixel, 0)).rgb, Brightness) : 0;
 }

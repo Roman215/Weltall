@@ -249,9 +249,11 @@ namespace Weltall
 		 * things otherwise for its variable-width text.
 		 */
 		bool IsFrench() const { return bFrench; }
+		/** The disc is the Japanese release's: its Menu names and titles saves otherwise and shows no file's number. */
+		bool IsJapanese() const { return bJapanese; }
 		/**
-		 * The Menu's main program shows a character's weight in kilograms, as the French and the Italian translations'
-		 * do (the same change in both): the game's own shows pounds.
+		 * The Menu's main program shows a character's weight in kilograms, as the Japanese release's, and the French and the
+		 * Italian translations' (the same change in both): the American one shows pounds.
 		 */
 		bool WeighsInKilograms() const { return bKilograms; }
 		/**
@@ -337,6 +339,7 @@ namespace Weltall
 		std::vector<uint8> NameEntryTable;
 		std::array<uint16, 32> TextColours{};
 		bool bFrench = false;
+		bool bJapanese = false;
 		bool bKilograms = false;
 		/** The French Menu's chapters: the story value each ends before, and its title's codes ended by 00. */
 		std::vector<std::pair<uint16, std::vector<uint8>>> FrenchChapters;

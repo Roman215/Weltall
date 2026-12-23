@@ -1,3 +1,4 @@
+#include "Display/DisplayDevice.h"
 #include "Field/FieldScene.h"
 #include "Graphics/Texture.h"
 #include "Graphics/TexturePictures.h"
@@ -14,8 +15,7 @@
 #include "Presentation/DrawList.h"
 #include "Rendering/DrawListRendering.h"
 #include "Rendering/FieldSceneRendering.h"
-#include "Rendering/TextureModLibrary.h"
-#include "Rendering/TextureModSources.h"
+#include "Rendering/TextureMods.h"
 #include "Rendering/VramTexture.h"
 #include "RHICommandList.h"
 #include "RenderingThread.h"
@@ -68,7 +68,7 @@ namespace
 	void FollowRead(FVramTexture& Texture, const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions)
 	{
 		Texture.Follow(Vram, Regions);
-		FTextureModLibrary::WaitForDecodes();
+		TextureMods().FinishDecodes();
 		Texture.Follow(Vram, Regions);
 	}
 }
@@ -79,12 +79,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTextureReplacementRenderingTest, "Weltall.Rend
 bool FTextureReplacementRenderingTest::RunTest(const FString&)
 {
 	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Automation/TextureReplacement"));
-	const FString Captured = Folder / FTextureModLibrary::OriginalsFolder / TEXT("captured");
+	const FString Captured = Folder / TEXT("original/captured");
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	Weltall::FVram Vram;
@@ -105,7 +105,7 @@ bool FTextureReplacementRenderingTest::RunTest(const FString&)
 	Picture.Set(6, 0, FColor(0, 0, 255, 0));
 	Picture.Set(300, 300, FColor::Green);
 	if (!TestTrue(TEXT("The synthetic PNG is saved"), Picture.Save(Folder / PngName(Vram, Whole)))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	FollowRead(Texture, Vram, std::span(&Whole, 1));
@@ -136,19 +136,19 @@ bool FTextureReplacementRenderingTest::RunTest(const FString&)
 	}
 	// The same GPU resources serve the 3D scene shader used by the field, battle and world map.
 	const FFieldSceneMesh Mesh(Weltall::FFieldScene{});
-	FFieldSceneDraw Draw;
+	Weltall::FFieldSceneDraw Draw;
 	Draw.ProjectionDistance = 500;
-	Draw.Background = FLinearColor(64.0f / 255.0f, 64.0f / 255.0f, 64.0f / 255.0f);
-	Draw.Objects = {FVector4f(1, 0, 0, 0), FVector4f(0, 1, 0, 0), FVector4f(0, 0, 1, 0)};
-	Draw.Colors = {FUintVector4(0x808080, 0x808080, 0x808080, 0x808080)};
-	Draw.DynamicPolygons = {FFieldScenePolygonState{Key, 1, 0, 0xFFFF}};
+	Draw.Background = {64.0f / 255.0f, 64.0f / 255.0f, 64.0f / 255.0f};
+	Draw.Objects = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}};
+	Draw.Colors = {{0x808080, 0x808080, 0x808080, 0x808080}};
+	Draw.DynamicPolygons = {Weltall::FFieldScenePolygonState{Key, 1, 0, 0xFFFF}};
 	Draw.DynamicCorners = {
-		FFieldSceneCorner{FVector3f(-224, -224, 1000), 0, FVector2f(0, 0), 0, 0},
-		FFieldSceneCorner{FVector3f(224, -224, 1000), 0, FVector2f(256, 0), 0, 1},
-		FFieldSceneCorner{FVector3f(-224, 224, 1000), 0, FVector2f(0, 256), 0, 2},
-		FFieldSceneCorner{FVector3f(224, 224, 1000), 0, FVector2f(256, 256), 0, 3}};
+		Weltall::FFieldSceneCorner{{-224, -224, 1000}, 0, {0, 0}, 0, 0},
+		Weltall::FFieldSceneCorner{{224, -224, 1000}, 0, {256, 0}, 0, 1},
+		Weltall::FFieldSceneCorner{{-224, 224, 1000}, 0, {0, 256}, 0, 2},
+		Weltall::FFieldSceneCorner{{224, 224, 1000}, 0, {256, 256}, 0, 3}};
 	Draw.Order = {0, 1, 2, 1, 3, 2};
-	Draw.Runs.Add(FFieldDrawRun{0, 6});
+	Draw.Runs = {Weltall::FFieldDrawRun{0, 6}};
 	const auto ScenePixels = RenderFieldSceneOffscreen(Mesh, Texture, Draw, {512, 512});
 	if (TestEqual(TEXT("The replacement scene is read"), ScenePixels.Num(), 512 * 512))
 	{
@@ -169,7 +169,7 @@ bool FTextureReplacementRenderingTest::RunTest(const FString&)
 		TestEqual(TEXT("An explicit empty source set releases the previous scene's replacements"), EmptySources[4], FColor::Red);
 	}
 	Texture.Follow(Vram, std::span(&Whole, 1));
-	FTextureModLibrary::Configure(Folder, true, true);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, true});
 	const Weltall::FVramRect FeedbackRegion{0, 0, 256, 256};
 	Texture.SetReplacementExclusions(std::span(&FeedbackRegion, 1));
 	Texture.Follow(Vram, std::span(&Whole, 1));
@@ -185,7 +185,7 @@ bool FTextureReplacementRenderingTest::RunTest(const FString&)
 	{
 		TestEqual(TEXT("GPU-only feedback keeps its current texels instead of the stale PNG"), FeedbackPixels[4], FColor::Green);
 	}
-	FTextureModLibrary::WaitForCaptures();
+	TextureMods().WaitForCaptures();
 	TestFalse(TEXT("GPU-only feedback is not captured from stale CPU pixels"), IFileManager::Get().FileExists(*(Captured / PngName(Vram, Whole))));
 	Vram.Upload(Source);
 	Texture.SetReplacementExclusions({});
@@ -196,13 +196,13 @@ bool FTextureReplacementRenderingTest::RunTest(const FString&)
 		TestEqual(TEXT("An original CPU upload permits PNG replacements again"), Restored[4], FColor::Yellow);
 	}
 	Texture.Follow(Vram, std::span(&Whole, 1));
-	FTextureModLibrary::WaitForCaptures();
+	TextureMods().WaitForCaptures();
 	TestTrue(TEXT("The restored original texture is captured once it holds still"), IFileManager::Get().FileExists(*(Captured / PngName(Vram, Whole))));
 	const auto CheckExcluded = [this, &Captured, &Texture, &Vram](const Weltall::FTextureRegion& Region, const Weltall::FVramRect& Written, const TCHAR* Name)
 	{
 		Texture.SetReplacementExclusions(std::span(&Written, 1));
 		Texture.Follow(Vram, std::span(&Region, 1));
-		FTextureModLibrary::WaitForCaptures();
+		TextureMods().WaitForCaptures();
 		TestFalse(Name, IFileManager::Get().FileExists(*(Captured / PngName(Vram, Region))));
 	};
 	CheckExcluded(Weltall::WholeTextureView(FVramTexture::Pack({960, 0, Weltall::ETextureDepth::Direct15}, {})), {0, 0, 1, 1},
@@ -210,7 +210,7 @@ bool FTextureReplacementRenderingTest::RunTest(const FString&)
 	CheckExcluded(Weltall::WholeTextureView(FVramTexture::Pack({0, 0, Weltall::ETextureDepth::Indexed4}, {0, 256})), {0, 256, 1, 1},
 		TEXT("A palette written by feedback excludes its indexed page"));
 	Texture.SetReplacementExclusions({});
-	FTextureModLibrary::Configure(Folder, false, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 	Texture.Follow(Vram);
 	const auto Disabled = Render();
 	if (TestEqual(TEXT("The unmodified frame is read"), Disabled.Num(), 512 * 512)) TestEqual(TEXT("Disabling replacements restores the source"), Disabled[4], FColor::Red);
@@ -229,7 +229,7 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// A 4-bit page: index 1 white everywhere, its CLUT at (0, 480).
@@ -246,7 +246,7 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 	// Both regions show the same picture, so one PNG stands for both.
 	if (!Grey.Save(Folder / PngName(Vram, Left))) return false;
 	TestEqual(TEXT("Two places of one picture share its key"), PngName(Vram, Left), PngName(Vram, Right));
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	const Weltall::FTextureRegion Regions[] = {Left};
@@ -269,10 +269,10 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 	// Drawn twice as large, a picture is blended between its pixels: a quarter of the way from white to black.
 	FTestPng Edge(8, 8);
 	for (int32 Pixel = 0; Pixel < 64; ++Pixel) Edge.Set(Pixel % 8, Pixel / 8, Pixel % 8 < 4 ? FColor::White : FColor::Black);
-	FTextureModLibrary::Configure(Folder, false, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 	if (!Edge.Save(Folder / TEXT("edge") / PngName(Vram, Left))) return false;
 	if (!IFileManager::Get().Delete(*(Folder / PngName(Vram, Left)))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FollowRead(Texture, Vram, Regions);
 	const auto Magnified = RenderPassesOffscreen({32, 16}, [&Texture, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
@@ -287,9 +287,9 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 	// black, its black begins at the region's middle.
 	FTestPng Wide(12, 8);
 	for (int32 Pixel = 0; Pixel < 96; ++Pixel) Wide.Set(Pixel % 12, Pixel / 12, Pixel % 12 < 6 ? FColor::White : FColor::Black);
-	FTextureModLibrary::Configure(Folder, false, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 	if (!Wide.Save(Folder / TEXT("edge") / PngName(Vram, Left))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FollowRead(Texture, Vram, Regions);
 	const auto Stretched = Render();
 	if (TestEqual(TEXT("The stretched frame is read"), Stretched.Num(), 16 * 8))
@@ -297,9 +297,9 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 		TestEqual(TEXT("A wider picture's first half covers the region's first half"), Stretched[3], FColor::White);
 		TestEqual(TEXT("A wider picture's second half covers the region's second half"), Stretched[4], FColor::Black);
 	}
-	FTextureModLibrary::Configure(Folder, false, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 	if (!Grey.Save(Folder / TEXT("edge") / PngName(Vram, Left))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FollowRead(Texture, Vram, Regions);
 	// Half the white: the picture's grey darkens by the same ratio.
 	Colors[1] = 0x3DEF;
@@ -315,8 +315,8 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 	FTestPng Red(8, 8);
 	for (int32 Pixel = 0; Pixel < 64; ++Pixel) Red.Set(Pixel % 8, Pixel / 8, FColor::Red);
 	if (!Red.Save(Folder / TEXT("faded") / PngName(Vram, Left))) return false;
-	FTextureModLibrary::Configure(Folder, false, false);
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FollowRead(Texture, Vram, Regions);
 	const auto Swapped = Render();
 	if (TestEqual(TEXT("The swapped frame is read"), Swapped.Num(), 16 * 8))
@@ -325,13 +325,13 @@ bool FTextureRegionReplacementTest::RunTest(const FString&)
 	}
 	// The same indices through a CLUT of their own, as a fog level or a colour variant draws them, take the grey picture
 	// matched through the white CLUT, darkened as their colour is.
-	FTextureModLibrary::Configure(Folder, false, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 	IFileManager::Get().DeleteDirectory(*(Folder / TEXT("faded")), false, true);
 	Colors[1] = 0x7FFF;
 	Vram.Upload({{0, 480, 16, 1}, Colors});
 	Colors[1] = 0x3DEF;
 	Vram.Upload({{0, 481, 16, 1}, Colors});
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	const uint32 Variant = FVramTexture::Pack({0, 0, Weltall::ETextureDepth::Indexed4}, {0, 481});
 	const Weltall::FTextureRegion Both[] = {Weltall::FTextureRegion{Variant, 0, 0, 8, 8}, Left};
 	FollowRead(Texture, Vram, Both);
@@ -360,7 +360,7 @@ bool FTextureModelSeedsTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// A model's 4-bit region of index 1, loaded with colour 1 white; by the time it is drawn its CLUT has been made half
@@ -378,14 +378,14 @@ bool FTextureModelSeedsTest::RunTest(const FString&)
 	FTestPng Grey(8, 8);
 	for (int32 Pixel = 0; Pixel < 64; ++Pixel) Grey.Set(Pixel % 8, Pixel / 8, FColor(128, 128, 128));
 	if (!Grey.Save(Folder / (FString(UTF8_TO_TCHAR(Weltall::AssetKeyName(LoadedKey).c_str())) + TEXT(".png")))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	Weltall::FDrawList List;
 	List.Primitives.push_back(Weltall::MakeSprite(0, 0, 8, 8, {0, {64, 0, Weltall::ETextureDepth::Indexed4}, {0, 480}}, 0, 0));
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {}, std::span(&Seed, 1));
-	FTextureModLibrary::WaitForDecodes();
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {}, std::span(&Seed, 1));
+	Texture.FollowPictures(Vram, {.Models = std::span(&Seed, 1)});
+	TextureMods().FinishDecodes();
+	Texture.FollowPictures(Vram, {.Models = std::span(&Seed, 1)});
 	const auto Pixels = RenderPassesOffscreen({8, 8}, [&Texture, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
 		AddDrawListPasses(GraphBuilder, Texture, FDrawListFrame{&List}, Color, FIntRect(0, 0, 8, 8), {8, 8});
@@ -409,7 +409,7 @@ bool FTextureModelAnimationsTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// A model's 4-bit region loaded as index 1, which an animation of its own (a stage's blend) has rewritten as index 2
@@ -427,16 +427,16 @@ bool FTextureModelAnimationsTest::RunTest(const FString&)
 	FTestPng Grey(8, 8);
 	for (int32 Pixel = 0; Pixel < 64; ++Pixel) Grey.Set(Pixel % 8, Pixel / 8, FColor(128, 128, 128));
 	if (!Grey.Save(Folder / (FString(UTF8_TO_TCHAR(Weltall::AssetKeyName(LoadedKey).c_str())) + TEXT(".png")))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	Weltall::FDrawList List;
 	List.Primitives.push_back(Weltall::MakeSprite(0, 0, 8, 8, {0, {64, 0, Weltall::ETextureDepth::Indexed4}, {0, 480}}, 0, 0));
 	const auto Draw = [this, &Vram, &List](const Weltall::FTexturePictureSeed& Seed)
 	{
 		FVramTexture Texture;
 		BeginInitResource(&Texture);
-		FollowTextureModSources(Texture, Vram, nullptr, {}, {}, std::span(&Seed, 1));
-		FTextureModLibrary::WaitForDecodes();
-		FollowTextureModSources(Texture, Vram, nullptr, {}, {}, std::span(&Seed, 1));
+		Texture.FollowPictures(Vram, {.Models = std::span(&Seed, 1)});
+		TextureMods().FinishDecodes();
+		Texture.FollowPictures(Vram, {.Models = std::span(&Seed, 1)});
 		const auto Pixels = RenderPassesOffscreen({8, 8}, [&Texture, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 		{
 			AddDrawListPasses(GraphBuilder, Texture, FDrawListFrame{&List}, Color, FIntRect(0, 0, 8, 8), {8, 8});
@@ -462,7 +462,7 @@ bool FTexturePartsTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// An 8-bit picture 320 texels across at (768, 256), as the field's dungeon maps lie, its replacement red on its left
@@ -481,14 +481,14 @@ bool FTexturePartsTest::RunTest(const FString&)
 	for (int32 Pixel = 0; Pixel < 320 * 8; ++Pixel) Halves.Set(Pixel % 320, Pixel / 320, Pixel % 320 < 160 ? FColor::Red : FColor::Green);
 	const uint64 Key = Weltall::TextureRegionKeyWith(Weltall::ReadTextureRegionTexels(Vram, Seeds[0].Region), Colors);
 	if (!Halves.Save(Folder / (FString(UTF8_TO_TCHAR(Weltall::AssetKeyName(Key).c_str())) + TEXT(".png")))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	Weltall::FDrawList List;
 	List.Primitives.push_back(Weltall::MakeSprite(0, 0, 64, 8, {0, {832, 256, Weltall::ETextureDepth::Indexed8}, {0, 480}}, 0, 0));
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {&List});
-	FTextureModLibrary::WaitForDecodes();
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {&List});
+	Texture.FollowPictures(Vram, {.Lists = {&List}});
+	TextureMods().FinishDecodes();
+	Texture.FollowPictures(Vram, {.Lists = {&List}});
 	const auto Pixels = RenderPassesOffscreen({64, 8}, [&Texture, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
 		AddDrawListPasses(GraphBuilder, Texture, FDrawListFrame{&List}, Color, FIntRect(0, 0, 64, 8), {64, 8});
@@ -513,7 +513,7 @@ bool FTextureAtlasGrowthTest::RunTest(const FString&)
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// Two direct pages of their own colours, replaced by a small red picture and by a green one eight times the page's
@@ -530,7 +530,7 @@ bool FTextureAtlasGrowthTest::RunTest(const FString&)
 	for (int32 Pixel = 0; Pixel < 64 * 64; ++Pixel) Red.Set(Pixel % 64, Pixel / 64, FColor::Red);
 	for (int32 Pixel = 0; Pixel < 2048 * 2048; ++Pixel) Green.Set(Pixel % 2048, Pixel / 2048, FColor::Green);
 	if (!Red.Save(Folder / PngName(Vram, Small)) || !Green.Save(Folder / PngName(Vram, Both[1]))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	Weltall::FDrawList List;
@@ -567,11 +567,11 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTextureModSourcesTest,"Weltall.Rendering.Textu
 bool FTextureModSourcesTest::RunTest(const FString&)
 {
 	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Automation/TextureModSources"));
-	const FString Captured = Folder / FTextureModLibrary::OriginalsFolder / TEXT("captured");
+	const FString Captured = Folder / TEXT("original/captured");
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	Weltall::FVram Vram;
@@ -579,18 +579,18 @@ bool FTextureModSourcesTest::RunTest(const FString&)
 	Vram.Upload({{256, 0, 256, 256}, std::vector<Weltall::uint16>(256 * 256, 0x03E0)});
 	const uint32 SpritePage = FVramTexture::Pack({0, 0, Weltall::ETextureDepth::Direct15}, {});
 	const uint32 ModelPage = FVramTexture::Pack({256, 0, Weltall::ETextureDepth::Direct15}, {});
-	FFieldSceneDraw Draw;
+	Weltall::FFieldSceneDraw Draw;
 	// A sprite's cell (texels 8-23 by 4-11) and a model's polygon.
-	Draw.DynamicPolygons = {FFieldScenePolygonState{SpritePage, 4, 8 | 4 << 8, 23 | 11 << 8}, FFieldScenePolygonState{ModelPage, 0, 0, 10 | 10 << 8}};
-	FTextureModLibrary::Configure(Folder, false, true);
+	Draw.DynamicPolygons = {Weltall::FFieldScenePolygonState{SpritePage, 4, 8 | 4 << 8, 23 | 11 << 8}, Weltall::FFieldScenePolygonState{ModelPage, 0, 0, 10 | 10 << 8}};
+	TextureMods().Configure({std::filesystem::path(*Folder), false, true});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
-	FollowTextureModSources(Texture, Vram, nullptr, {&Draw}, {});
-	FTextureModLibrary::WaitForCaptures();
+	Texture.FollowPictures(Vram, {.Scenes = {&Draw}});
+	TextureMods().WaitForCaptures();
 	TestFalse(TEXT("Nothing is captured before its texels have held still for a frame"),
 		IFileManager::Get().FileExists(*(Captured / PngName(Vram, Weltall::WholeTextureView(ModelPage)))));
-	FollowTextureModSources(Texture, Vram, nullptr, {&Draw}, {});
-	FTextureModLibrary::WaitForCaptures();
+	Texture.FollowPictures(Vram, {.Scenes = {&Draw}});
+	TextureMods().WaitForCaptures();
 	TestTrue(TEXT("A sprite's cell is captured as its own picture"),
 		IFileManager::Get().FileExists(*(Captured / PngName(Vram, Weltall::FTextureRegion{SpritePage, 8, 4, 16, 8}))));
 	TestTrue(TEXT("A model's page is captured whole"), IFileManager::Get().FileExists(*(Captured / PngName(Vram, Weltall::WholeTextureView(ModelPage)))));
@@ -599,9 +599,9 @@ bool FTextureModSourcesTest::RunTest(const FString&)
 	for (Weltall::uint16 Frame = 1; Frame < 4; ++Frame)
 	{
 		Vram.Upload({{256, 0, 1, 1}, {Frame}});
-		FollowTextureModSources(Texture, Vram, nullptr, {&Draw}, {});
+		Texture.FollowPictures(Vram, {.Scenes = {&Draw}});
 	}
-	FTextureModLibrary::WaitForCaptures();
+	TextureMods().WaitForCaptures();
 	TArray<FString> Saved;
 	IFileManager::Get().FindFiles(Saved, *(Captured / TEXT("*.png")), true, false);
 	TestEqual(TEXT("A picture changing every frame is not captured"), Saved.Num(), 2);
@@ -616,12 +616,12 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTexturePictureReplacementTest, "Weltall.Render
 bool FTexturePictureReplacementTest::RunTest(const FString&)
 {
 	const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Automation/TexturePictureReplacement"));
-	const FString Captured = Folder / FTextureModLibrary::OriginalsFolder / TEXT("captured");
+	const FString Captured = Folder / TEXT("original/captured");
 	IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	IFileManager::Get().MakeDirectory(*Folder, true);
 	ON_SCOPE_EXIT
 	{
-		FTextureModLibrary::Configure(Folder, false, false);
+		TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 		IFileManager::Get().DeleteDirectory(*Folder, false, true);
 	};
 	// A 4-bit page of index 1, and over its first 8 x 8 texels a picture whose own colour 1 is white; the game draws
@@ -644,14 +644,14 @@ bool FTexturePictureReplacementTest::RunTest(const FString&)
 	FTestPng Grey(8, 8);
 	for (int32 Pixel = 0; Pixel < 64; ++Pixel) Grey.Set(Pixel % 8, Pixel / 8, FColor(128, 128, 128));
 	if (!TestTrue(TEXT("The picture's PNG is saved"), Grey.Save(Folder / OwnName))) return false;
-	FTextureModLibrary::Configure(Folder, true, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), true, false});
 	FVramTexture Texture;
 	BeginInitResource(&Texture);
 	Weltall::FDrawList List;
 	List.Primitives.push_back(Weltall::MakeSprite(0, 0, 16, 8, {0, {64, 0, Weltall::ETextureDepth::Indexed4}, {0, 480}}, 0, 0));
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {&List});
-	FTextureModLibrary::WaitForDecodes();
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {&List});
+	Texture.FollowPictures(Vram, {.Lists = {&List}});
+	TextureMods().FinishDecodes();
+	Texture.FollowPictures(Vram, {.Lists = {&List}});
 	const auto Pixels = RenderPassesOffscreen({16, 8}, [&Texture, &List](FRDGBuilder& GraphBuilder, FRDGTextureRef Color)
 	{
 		AddDrawListPasses(GraphBuilder, Texture, FDrawListFrame{&List}, Color, FIntRect(0, 0, 16, 8), {16, 8});
@@ -662,12 +662,12 @@ bool FTexturePictureReplacementTest::RunTest(const FString&)
 		TestTrue(TEXT("The page beside the picture keeps the original"), Near(Pixels[8], 123, 123, 123));
 	}
 	// Captured, the picture is saved in its own colours as well as in the drawn ones, and the page beside it not at all.
-	FTextureModLibrary::Configure(Folder, false, false);
+	TextureMods().Configure({std::filesystem::path(*Folder), false, false});
 	IFileManager::Get().Delete(*(Folder / OwnName));
-	FTextureModLibrary::Configure(Folder, false, true);
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {&List});
-	FollowTextureModSources(Texture, Vram, nullptr, {}, {&List});
-	FTextureModLibrary::WaitForCaptures();
+	TextureMods().Configure({std::filesystem::path(*Folder), false, true});
+	Texture.FollowPictures(Vram, {.Lists = {&List}});
+	Texture.FollowPictures(Vram, {.Lists = {&List}});
+	TextureMods().WaitForCaptures();
 	const uint32 View = FVramTexture::Pack({64, 0, Weltall::ETextureDepth::Indexed4}, {0, 480});
 	TestTrue(TEXT("The picture is captured in its own colours"), IFileManager::Get().FileExists(*(Captured / OwnName)));
 	TestTrue(TEXT("The picture is captured as drawn"), IFileManager::Get().FileExists(*(Captured / PngName(Vram, Weltall::FTextureRegion{View, 0, 0, 8, 8}))));

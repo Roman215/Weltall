@@ -53,6 +53,12 @@ namespace Weltall
 		/** The controls laid out for a display of width over height Aspect, the party moved by Movement. */
 		WELTALLCORE_API static FTouchPad Standard(float Aspect, ETouchMovement Movement = ETouchMovement::Cross);
 
+		/** Lays it out anew, its fingers lifted, where it is not laid out for a display of width over height Aspect and Movement; whether it did. */
+		WELTALLCORE_API bool Follow(float Aspect, ETouchMovement Movement);
+
+		/** The width over height of the display it is laid out for; 0 before it is for any. */
+		float Aspect() const { return LaidOutAspect; }
+
 		/** A finger put down; whether it landed on a control (the cross or the stick, or a button within reach). */
 		WELTALLCORE_API bool Press(uint64 Finger, float X, float Y);
 		WELTALLCORE_API void Move(uint64 Finger, float X, float Y);
@@ -101,10 +107,15 @@ namespace Weltall
 		const FTouchControl& Mover() const { return ControlList.front(); }
 		bool HasStick() const { return !ControlList.empty() && Mover().Kind == ETouchControlKind::Stick; }
 
+		float LaidOutAspect = 0.0f;
+		ETouchMovement LaidOutMovement = ETouchMovement::Cross;
 		std::vector<FTouchControl> ControlList;
 		std::vector<FFinger> Fingers;
 		/** What fingers held before they lifted or moved, since the last take. */
 		uint16 Latched = 0;
 		uint16 Suppressed = 0;
 	};
+
+	/** What the player's other devices hold, joined by what the touch pad does (FTouchPad::Take). */
+	WELTALLCORE_API FPadState WithTouch(FPadState Held, const FPadState& Touched);
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Text/MesFont.h"
+#include "Text/MesText.h"
 #include "Text/MesReading.h"
 #include "Text/MessageTable.h"
 
@@ -358,4 +359,11 @@ namespace Weltall
 		/** Each line in its own strip, as a window is set up. */
 		void ResetStrips();
 	};
+
+	/**
+	 * The window Text needs as Context types it, what its marks put in (names, numbers, buttons) included: its widest line,
+	 * in units of 4 pixels and broken where it passes MostUnits, and its tallest page. ArrowUnits are kept free after each
+	 * page's last line, as far as MostUnits goes, for the arrow that asks for the button there.
+	 */
+	WELTALLCORE_API FMesExtent MeasureMessage(const FMesContext& Context, std::span<const uint8> Text, int32 MostUnits, int32 ArrowUnits = 0);
 }

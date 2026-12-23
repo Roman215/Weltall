@@ -8,6 +8,7 @@
 #include "Menu/OptionsText.h"
 
 #include <algorithm>
+#include <memory>
 
 namespace Weltall
 {
@@ -42,27 +43,36 @@ namespace Weltall
 
 	TMenuTask<FMenuMain::ENewGame> FMenuMain::ChooseNewGame()
 	{
-		if (!HasClearSave())
+		const bool bClearSave = HasClearSave();
+		if (!bClearSave && (Services.Settings == nullptr || !Services.Settings->Settings().bNewGamePlusAnyTime))
 		{
 			co_return ENewGame::New;
 		}
 		// The load screen loads the clear save over the title's game, which a step back puts back.
-		const FGameState Title = *Services.Game;
+		const std::unique_ptr<const FGameState> Title = std::make_unique<const FGameState>(*Services.Game);
 		const auto PutBack = [this, &Title]
 		{
-			*Services.Game = Title;
+			*Services.Game = *Title;
 			bGameLoaded = false;
 		};
 		while (true)
 		{
-			const EOfferAnswer Answer = co_await AskOffer(OptionsText::NewGamePlus::Offer, true);
+			const EOfferAnswer Answer = co_await AskOffer(OfferOf(bClearSave ? OptionsText::NewGamePlus::Offer : OptionsText::NewGamePlus::OfferWithoutSave), true);
 			if (Answer != EOfferAnswer::Right)
 			{
 				co_return Answer == EOfferAnswer::Left ? ENewGame::New : ENewGame::Back;
 			}
+			if (!bClearSave)
+			{
+				if (co_await NewGamePlusScreen(false))
+				{
+					co_return ENewGame::Plus;
+				}
+				continue;
+			}
 			while (co_await PickClearSave())
 			{
-				const bool bStarted = co_await NewGamePlusScreen();
+				const bool bStarted = co_await NewGamePlusScreen(true);
 				bGameLoaded = false;
 				if (bStarted)
 				{
@@ -86,9 +96,25 @@ namespace Weltall
 		return NewGame;
 	}
 
-	TMenuTask<bool> FMenuMain::NewGamePlusScreen()
+	std::optional<std::string> FMenuMain::StartNewGame(const FNewGamePlusCarry* Carry)
 	{
-		FMenuNewGamePlusPage Page;
+		TResult<FGameState> NewGame = LoadNewGame();
+		if (!NewGame)
+		{
+			return NewGame.Error().Message;
+		}
+		if (Carry != nullptr)
+		{
+			NewGamePlus::Carry(*Services.Game, *NewGame, *Carry, Resources.Items());
+			NewGame->ProgramResult = 0;
+		}
+		*Services.Game = std::move(*NewGame);
+		return std::nullopt;
+	}
+
+	TMenuTask<bool> FMenuMain::NewGamePlusScreen(bool bFromClearSave)
+	{
+		FMenuNewGamePlusPage Page(bFromClearSave);
 		OptionsState = {};
 		FMenuOptionsState& State = OptionsState;
 		State.bSinglePage = true;
@@ -123,32 +149,25 @@ namespace Weltall
 				State.Row = std::max(State.Row - 1, 0);
 				break;
 			case EMenuCode::Down:
-				State.Row = std::min(State.Row + 1, FMenuNewGamePlusPage::StartRow);
+				State.Row = std::min(State.Row + 1, Page.LastRow());
 				break;
 			case EMenuCode::Left:
 			case EMenuCode::Right:
 				bChanged = Page.Switch(State.Row);
 				break;
 			case EMenuCode::Confirm:
-				if (State.Row != FMenuNewGamePlusPage::StartRow)
+				if (State.Row != Page.LastRow())
 				{
 					bChanged = Page.Switch(State.Row);
 					break;
 				}
+				CloseOptions();
+				if (const std::optional<std::string> Failed = StartNewGame(&Page.Carry()))
 				{
-					TResult<FGameState> NewGame = LoadNewGame();
-					CloseOptions();
-					if (!NewGame)
-					{
-						co_await Fail(NewGame.Error().Message);
-						co_return false;
-					}
-					// A new game, as the title's New Game makes it, with what the clear save carries over.
-					NewGamePlus::Carry(*Services.Game, *NewGame, Page.Carry(), Resources.Items());
-					NewGame->ProgramResult = 0;
-					*Services.Game = std::move(*NewGame);
-					co_return true;
+					co_await Fail(*Failed);
+					co_return false;
 				}
+				co_return true;
 			case EMenuCode::Cancel:
 				CloseOptions();
 				co_return false;

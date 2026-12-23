@@ -11,9 +11,6 @@
 
 #include <optional>
 
-class FFieldScreenFrame;
-class FVramTexture;
-
 namespace Weltall
 {
 	class FIso9660;
@@ -79,9 +76,8 @@ private:
 	Weltall::FFieldCamera FieldCamera;
 	FFieldRenderOptions Options;
 	Weltall::FVram Vram;
-	TSharedRef<FVramTexture> VramUnits;
-	TSharedRef<const FFieldSceneMesh> Mesh;
 	mutable Weltall::FFieldSceneFrame Frame;
-	/** Frames handed out; one the rendering thread no longer holds is filled again. */
-	mutable TArray<TSharedRef<FFieldScreenFrame>> Frames;
+	/** What the scene is drawn from on the GPU, and the frames handed out. */
+	struct FDisplay;
+	TUniquePtr<FDisplay> Display;
 };

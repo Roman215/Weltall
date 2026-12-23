@@ -51,6 +51,8 @@ namespace Weltall
 		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
 		/** The player's auto-advancing text, which the battle events' messages follow. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
+		/** The player's choice of the battle events' message boxes. */
+		EBattleMessageBoxes MessageBoxes = EBattleMessageBoxes::Original;
 	};
 
 	/** What a battle reads and changes but does not own; everything must outlive the battle. */

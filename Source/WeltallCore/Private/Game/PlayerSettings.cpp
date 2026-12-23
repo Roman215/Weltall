@@ -223,6 +223,8 @@ namespace Weltall
 		void VisitSettings(TSettings& Settings, TVisitor& Visitor, FBoundKeys& Bindings)
 		{
 			Visitor.Name("discs.folder", Settings.DiscFolder);
+			Visitor.Choice("discs.language", Settings.GameLanguage, {"auto", "english", "japanese", "french", "italian", "spanish", "portuguese", "other"});
+			Visitor.Choice("menu.language", Settings.MenuLanguage, {"auto", "english", "french", "italian", "spanish", "portuguese", "japanese"});
 			auto& Fixes = Settings.Fixes;
 			Visitor.Flag("fix.recover_party_hp_heals_hp", Fixes.Field.bRecoverPartyHpGivesHp);
 			Visitor.Flag("fix.zero_frame_fades_snap", Fixes.Field.bZeroFrameFadeSnaps);
@@ -236,6 +238,8 @@ namespace Weltall
 			Visitor.Flag("fix.hotel_counts_whole_party", Fixes.Field.bHotelCountsWholeParty);
 			Visitor.Flag("fix.ship_sounds_at_their_volume", Fixes.Field.bShipSoundsAtTheirVolume);
 			Visitor.Flag("fix.memory_ambience_fades", Fixes.Field.bMemoryAmbienceFades);
+			Visitor.Flag("fix.scenes_end_in_the_dark", Fixes.Field.bScenesEndInTheDark);
+			Visitor.Flag("fix.town_slips", Fixes.Field.bTownSlips);
 			Visitor.Flag("fix.actors_run_in_wide_view", Fixes.Field.bActorsRunInWideView);
 			Visitor.Flag("fix.party_sprites_follow_their_file", Fixes.Field.bPartySpritesFollowTheirFile);
 			Visitor.Flag("fix.rps_helper", Fixes.Field.bRpsHelper);
@@ -284,6 +288,7 @@ namespace Weltall
 			Visitor.Flag("fix.battle_tint_keeps_stage_palettes", Fixes.BattleShow.bTintKeepsStagePalettes);
 			Visitor.Flag("fix.battle_event_waited_start_names_actor", Fixes.BattleEvents.bWaitedStartNamesActor);
 			Visitor.Flag("fix.battle_event_unscripted_defeat_is_lost", Fixes.BattleEvents.bUnscriptedDefeatIsLost);
+			Visitor.Flag("fix.battle_event_message_arrow_turned", Fixes.BattleEvents.bMessageArrowTurned);
 			Visitor.Flag("fix.worldmap_landmark_back_after_battle", Fixes.WorldMap.bStoryObjectBackAfterBattle);
 			Visitor.Flag("fix.worldmap_scene14_sweep_heard", Fixes.WorldMap.bScene14SweepHeard);
 			Visitor.Flag("fix.worldmap_scene18_effects_wait", Fixes.WorldMap.bScene18EffectsWait);
@@ -309,6 +314,8 @@ namespace Weltall
 			Visitor.Level("crt.corners", Crt.Corners, 0, FCrtLook::Steps);
 			Visitor.Level("crt.vignette", Crt.Vignette, 0, FCrtLook::Steps);
 			Visitor.Flag("display.pause_in_background", Settings.Display.bPauseInBackground);
+			Visitor.Choice("display.window_mouse", Settings.Display.WindowMouse, {"captured", "free"});
+			Visitor.Choice("display.graphics_api", Settings.Display.Graphics, {"directx_12", "directx_11"});
 
 			auto& Field = Settings.Field;
 			Visitor.Choice("field.sorting", Field.Sorting, {"painters_order", "per_pixel", "scenery_too"});
@@ -332,7 +339,7 @@ namespace Weltall
 			Visitor.Flag("sound.in_background", Settings.Display.bSoundInBackground);
 			Visitor.Choice("sound.voices", Settings.VoiceLanguage, {"automatic", "english", "japanese"});
 			Visitor.Choice("sound.subtitles", Settings.MovieSubtitles, {"automatic", "on", "off"});
-			Visitor.Choice("sound.subtitles_from", Settings.MovieSubtitleSource, {"automatic", "undub", "perfect_works"});
+			Visitor.Choice("sound.subtitles_from", Settings.MovieSubtitleSource, {"automatic", "undub", "perfect_works", "this_disc"});
 			Visitor.Flag("assets.external", Settings.bExternalAssets);
 			Visitor.Flag("assets.capture_textures", Settings.bCaptureTextures);
 			Visitor.Flag("assets.packs.text", Settings.PackKinds.bText);
@@ -344,9 +351,12 @@ namespace Weltall
 
 			Visitor.Flag("game.chapter_cards", Settings.bChapterCards);
 			Visitor.Choice("game.card_animation", Settings.CardAnimation, {"off", "original", "1s", "2s", "3s"});
+			Visitor.Choice("game.weight_unit", Settings.WeightUnit, {"pounds", "kilograms"});
 			Visitor.Choice("game.text_speed", Settings.TextSpeed, {"original", "double", "quadruple", "instant"});
 			Visitor.Choice("game.auto_advance", Settings.AutoAdvance, {"off", "slow", "normal", "fast"});
+			Visitor.Choice("game.battle_text_boxes", Settings.BattleMessageBoxes, {"original", "fitted"});
 			Visitor.Choice("game.battle_speed", Settings.BattleSpeed, {"normal", "2x", "4x"});
+			Visitor.Flag("game.check_for_updates", Settings.bCheckForUpdates);
 
 			auto& Balance = Settings.Balance;
 			Visitor.Choice("balance.experience", Balance.Experience, {"0x", "0.25x", "0.5x", "0.75x", "original", "1.5x", "2x", "3x", "4x"});
@@ -354,9 +364,13 @@ namespace Weltall
 			Visitor.Choice("balance.encounters", Balance.Encounters, {"none", "quarter", "half", "original", "double"});
 			Visitor.Flag("balance.exploration_fast_forward", Balance.bExplorationFastForward);
 			Visitor.Flag("balance.deathblow_levels", Balance.bDeathblowLevels);
+			Visitor.Choice("balance.deathblow_practice", Balance.DeathblowPractice, {"original", "2x", "4x", "none"});
 			Visitor.Choice("balance.battle_rules", Balance.BattleRules, {"original", "rebalanced"});
 			Visitor.Choice("balance.arena_rules", Balance.ArenaRules, {"original", "basic", "expert"});
+			Visitor.Flag("balance.damage_cap", Balance.bDamageCap);
+			Visitor.Flag("balance.story_mode", Balance.bStoryMode);
 			Visitor.Flag("game.party_change_anywhere", Settings.bPartyChangeAnywhere);
+			Visitor.Flag("game.new_game_plus_any_time", Settings.bNewGamePlusAnyTime);
 
 			auto& PerfectWorks = Settings.PerfectWorks;
 			Visitor.Flag("mods.perfect_works", PerfectWorks.bEnabled);

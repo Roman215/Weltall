@@ -1,8 +1,9 @@
 # Modding
 
-Open Options from the title screen or the in-game menu, then press L1 or R1 to reach **Modding**. Choose **Assets**
-to export game files or turn on replacements. One export runs at a time; the page shows its progress and lets you
-cancel. Exported files stay on your computer. Weltall doesn't include any extracted game content.
+Open Options from the title screen or the in-game menu, then press L1 or R1 until you reach **Modding**. Choose
+**Assets** there to export the game's files or to use your own versions of them. One export runs at a time. The
+page shows its progress, and you can cancel it. Exported files stay on your computer. Weltall doesn't include any
+extracted game content.
 
 - To install a texture pack, see [Texture packs made for Beetle PSX HW](#texture-packs-made-for-beetle-psx-hw).
 - To use Perfect Works Build, see [Perfect Works Build](#perfect-works-build).
@@ -11,78 +12,83 @@ cancel. Exported files stay on your computer. Weltall doesn't include any extrac
 
 ## On Android
 
-Android keeps Weltall's folders out of reach, so the Modding page adds mods itself, under **This device**. **Add
-zip file** adds a texture pack, such as Perfect ART Works, or Perfect Works Build from a zip file. **Add folder**
-adds one from a folder you pick. A `.7z` or `.rar` file has to be unpacked first, on a computer or with a file
-manager that can, before you copy the folder to the device. A zip of a computer's `Mods` and `Assets` folders adds
-everything in them, each file in its place. The mods and packs on the device are listed below with their sizes, and
-you can remove any of them there. Adding a texture pack turns on **External assets**, which loads texture packs and
-other replacements. Adding Perfect Works turns it on; restart Weltall to use it. To export and edit game files,
-use the Windows or Linux version. Exports aren't available on Android.
+Android hides Weltall's folders, so you add mods from the Modding page, under **This device**:
 
-Restart Weltall after replacing or removing Perfect Works Build as well.
+- **Add zip file** adds a texture pack, such as Perfect ART Works, or Perfect Works Build from a zip file. A zip of the
+  `Mods` and `Assets` folders from a computer works too: every file goes in its place.
+- **Add folder** does the same from a folder. Extract `.7z` and `.rar` files first, on a computer or with a file manager
+  that can, then copy the folder to the device.
+
+Your mods and packs are listed below that with their sizes, and you can remove them there. Adding a texture pack turns on
+**External assets**, which loads texture packs and other replacements. Adding Perfect Works Build turns it on as well.
+Restart Weltall after adding, replacing or removing it.
+
+You can't export files on Android. Use the Windows or Linux version for that.
 
 ## Party changes
 
-**Party changes** on the Modding page is off by default. With it on, hold **Gear L** and press **Menu**
-(L2 + Square with the default bindings) to open Member Change during free play on the field or world map.
-Story restrictions and member availability still apply, and the party keeps its current size. While riding Gears,
-you can only choose reserves with a Gear. Square on its own still opens the normal menu.
+**Party changes** on the Modding page lets you change your party while exploring. It's off by default. With it on,
+hold **Gear L** and press **Menu** (L2 + □ with the default buttons) on the field or the world map to open Member
+Change. Characters the story needs, or has taken away, stay as they are, and the party keeps its size. While you're
+in Gears, you can only pick characters who have one. □ on its own still opens the menu.
 
 ## Voices
 
-Put both discs of a supported English undub in `Games` to play with English text and Japanese voices. If
-you also have the USA discs there, choose English, Japanese or Auto under **Options → Sound → Voices**. Auto
-uses the voices of the version you're playing, which is the USA release when both are present. If the voices
-you chose aren't available, you'll hear the ones from the version you're playing. A change applies from the
-next battle or movie.
+Put both discs of a supported English undub in `Games` to play with English text and Japanese voices. If the USA
+discs are there too, choose English, Japanese or Auto under **Options → Sound & Language → Voices**. Auto uses the
+voices of the version you're playing, which is the USA version when you have both. Changes apply from the next battle
+or movie.
 
-Movie subtitles come from the undub's discs or from Perfect Works Build (see below). **Options → Sound → Subtitles**
-has three choices: Auto shows them whenever a movie plays the Japanese voices, On also shows them with the English
-voices, and Off hides them. The Japanese voices in movies need the undub disc for the disc you're playing in `Games`.
+Movie subtitles come from the undub's discs or from Perfect Works Build. Under **Options → Sound & Language →
+Subtitles**, Auto shows them when a movie plays with Japanese voices, On always shows them and Off hides them. For
+Japanese voices in movies, you need the undub's copy of the disc you're playing.
 
-When you have both, **Subtitles from** picks whose translation you read. Auto uses Perfect Works Build's while the
-mod is on, and the undub's otherwise. If only one of them has subtitles for the disc you're playing, the game uses
-that one. With neither, the Subtitles row reads None found, and its help says what to add.
+Some patched discs have subtitles of their own. When you have more than one set, **Subtitle source** picks which to
+read: the undub's, Perfect Works Build's, or those of the disc you're playing (**This disc**). Auto uses Perfect
+Works Build's while the mod is on, and otherwise the ones made for the voices you hear.
 
-The game recognizes the undub by the SHA-1 hashes of its boot files, not by file names:
+Weltall recognizes the undub by the SHA-1 hashes of its boot files, whatever the disc images are called:
 
 | Disc | Boot file | SHA-1 |
 |---|---|---|
 | 1 | `SLUS_006.64` | `1e21636bc067bd3873b78be3d72978c8038daca0` |
 | 2 | `SLUS_006.69` | `2d9a51f9d6fc6855118fc217002edaef30dadec6` |
 
-Japanese retail discs use a different text encoding, different scripts and different movie numbering. In this
-version you can dump their files, but they can't supply Japanese text or voices.
+The original Japanese version plays as a game of its own. Its voices can't be used with the USA version, so you
+need an undub for that.
 
 ## Fan translations
 
-A fan translation that only changes the game's text, pictures and movies plays like the USA release it was made
-from, such as the Spanish translation by Romhack Hispano. The game checks that the patched boot file runs the same
-program as the USA one. It doesn't need to know the translation. Put the patched images in `Games`. If the original
-USA images are there too, the patched ones play. Weltall's own screens, such as Options, stay in English.
+Patch your USA discs with the translation and put the patched images in `Games`. If the original USA images are
+there too, the patched ones play. To play the originals, pick their language under **Options → Sound & Language → Game
+language** and restart. Weltall's own menus switch to the translation's language if they're available in it, and
+stay in English otherwise. You can choose another language with **Menu language**.
 
-Translations that also change the game's program play only when Weltall knows them. The French translation by
-Atelier Traduction (version 1.1) is one: use its patcher to make the disc images, including its undub step if you
-want Japanese voices. Weltall supports its font, menus, battle screens, opening logo, subtitled movies and extra
-credits screen. Its version with Japanese command names hasn't been tried.
+Translations that only change the game's text, pictures and movies work without anything special, such as the
+Spanish one by Romhack Hispano and the Brazilian Portuguese one by TransXeno. Translations that also change the
+game's program only work if Weltall supports them, as it does these two:
 
-The Italian translation by SadNES cITy (version 1.2.1) is another, with English or Japanese voices and with the US
-or Japanese commands. You don't need its patcher: put its `.xpt` file in a folder of its own inside `Mods`, keep your
-USA images in `Games` as they are, and turn it on in Options → Modding → Italian, where you also pick the voices and
-the commands. Its subtitled movies come as separate PPF patches, one for each disc, with English or Japanese sound:
-put them in the same folder and pick the sound under Movies. This works on every system. Images patched with the
-team's patcher play too (on current Windows it needs two old Microsoft files, which the translation's page also
-offers; apply the movie patches with any PPF patcher). With the Japanese commands, leave Options → Controls → Button
-layout on USA, because the patch already swaps the buttons.
+**French**, by Atelier Traduction (version 1.1). Use its patcher to make the disc images, including its undub step if you
+want Japanese voices. The version with Japanese command names hasn't been tested.
 
-## Dumping disc files
+**Italian**, by SadNES cITy (version 1.2.1), with English or Japanese voices and US or Japanese commands. You don't need its
+patcher:
 
-**Dump disc assets** copies every file in each recognized disc's index into an `Assets` folder next to
-`Games`. That includes textures, sprites, models, animations, sound banks, music sequences, scripts and movies,
-all in their original formats. Running it again skips files that are already there, so it never overwrites
-your edits. Allow several GB if you have more than one version of the game. To edit textures as pictures, use
-the texture export below instead.
+1. Put its `.xpt` file in a folder of its own inside `Mods`, and leave your USA images in `Games` as they are.
+2. For the subtitled movies, put their PPF patches in the same folder. There is one for each disc, with English or
+   Japanese sound.
+3. Turn it on under **Options → Modding → Italian**, choose the voices, commands and movies there, and restart.
+
+Images made with the team's own patcher work too. On current Windows, it needs two old Microsoft files that the
+translation's page also offers. The movies can be added with any PPF patcher. If you chose the Japanese commands, leave
+**Options → Controls → Button layout** on USA, because the patch already swaps the buttons.
+
+## Exporting disc files
+
+**Export disc files** copies every file on your discs to the `Assets` folder next to `Games`: textures, sprites,
+models, animations, sound banks, music sequences, scripts and movies, all in their original formats. Files that are
+already there are kept, so your edits are safe. Allow several GB if you have more than one version of the game. To
+edit textures as pictures, use the [texture export](#textures) instead.
 
 Each disc gets its own folder: `usa.disc1`, `usa.disc2`, `usa.undub.disc1`, `usa.undub.disc2`, `jpn.disc1` or
 `jpn.disc2`. Each folder has a `manifest.tsv` listing every file's number, disc sector, original size and path.
@@ -94,31 +100,29 @@ Keep it with that disc's files.
 | `records/NNNNNN.bin` | A file from the disc's index that isn't in a directory |
 | `movies/NN.str` | Movie NN, with its video, audio and sector headers |
 
-Raw images (BIN/CUE, raw IMG and CHD made from them) keep the movies' audio. An image containing only 2048-byte
-data sectors loses it, so a dump from that image can't recover it. The dump doesn't convert movies to MP4 or models
-to Unreal assets.
+Movies only keep their sound if your disc images have it: BIN/CUE, raw IMG and CHD made from them do, while images
+with only 2048-byte data sectors don't. The export doesn't convert movies to MP4 or models to other formats.
 
 ## Loading replacements
 
-Turn on **External assets** to load your files from `Assets`. Anything you haven't replaced still comes from
-the disc, and the discs are still needed either way. Put replacements in the folder for the version you're
-playing. Voices come from the folder for the voice version you chose.
+Turn on **External assets** to load your files from `Assets`. Anything you haven't replaced still comes from your
+discs. Put replacements in the folder of the version you're playing. Voices come from the folder of the version
+whose voices you chose.
 
 A changed file or song takes effect the next time the game loads it. Some data stays loaded the whole time, so
 restart the game if a change doesn't show up. If the game can't read a replaced file, it shows its usual error
 screen. Turn External assets off to go back to the disc's files.
 
-A replacement for a dumped file can't be empty, its size must be a multiple of 2,048 bytes (a whole number of
+A replacement for an exported disc file can't be empty, its size must be a multiple of 2,048 bytes (a whole number of
 sectors), and it can be up to 512 MB. The game reads some formats using the sizes in the disc's index, so a
 bigger file doesn't always work. A replacement movie must keep the original's number of sectors and their
 layout. These files are mainly useful with tools that already understand the game's formats.
 
 ## Music
 
-**Export music WAVs** saves the game's 73 songs from Disc 1 as 44.1 kHz, 16-bit stereo WAV files in
+**Export music** saves the game's 73 songs from Disc 1 as 44.1 kHz, 16-bit stereo WAV files in
 `Assets/music/original`, ready to edit. It runs in the background, shows how many songs are done and can be
-cancelled. Running it again keeps the files already there. It's separate from the disc dump because
-uncompressed audio can take several GB.
+cancelled. Running it again keeps the files already there. It can take several GB.
 
 Each WAV is named by its song number and a 16-digit key calculated from the song's data, such as
 `song-07-3f2a9c41d0e8b6a1.wav`. A song has the same key everywhere it appears: on either disc, on the undub
@@ -166,7 +170,7 @@ folder each key appears in.
 
 Pictures bigger than a 256 x 256 texture page, such as full-screen pictures and dungeon maps, are saved whole as
 one PNG, even though the game draws them in pieces. When Gears are shown in 3D on the field and world map
-(Options → Display → Gear sprites), they use their battle models, so their textures are the ones in
+(Options → Display → Gears on the field), they use their battle models, so their textures are the ones in
 `battle/gears`.
 
 For anything the export misses, such as the strips some battle effects cut out of a sprite, turn on **Capture
@@ -234,11 +238,41 @@ there; the rest of the pack still applies.
 
 A pack picture's transparency works as it does in Beetle PSX HW. Fully transparent pixels aren't drawn, fully
 opaque ones are solid, and anything in between blends with what's behind it where the game draws semi-transparent
-textures. Pictures can be PNG, JPEG, BMP or TGA files. DDS and WebP files aren't read, so convert them to PNG.
+textures. Pictures can be PNG, JPEG, BMP, TGA or lossless WebP files. DDS files aren't read, so convert them to PNG.
 Packs that replace whole texture pages, in a folder whose name ends in `-texture-replacements-pages`, aren't
 supported.
 
+### Packs in a zip file
+
+A pack can stay in its zip file. Put the file in `Assets/textures` as you downloaded it, and Weltall reads the pictures
+straight from it. This also works for replacements named by their key and for texture sheets. Don't put a zip file
+inside another one. If a picture is both in a folder and in a zip file, the one closer to the top of
+`Assets/textures` is used.
+
+### Xenogears HD
+
+[Xenogears HD](https://github.com/Vermili0n/xenogears-hd) by Vermili0n is a pack made for its own version of the game,
+and Weltall can use it too. Download `XenogearsHD_pack.zip` (18.5 GB) from the links on its page, put it in
+`Assets/textures` without unpacking it, and turn on External assets. You don't need the program that comes with it.
+
+Besides pictures named the way Beetle PSX HW names them, the pack has three kinds of its own, and Weltall uses all of
+them:
+
+- Characters and monsters drawn as whole pictures, one for each frame of animation, instead of the small pieces the
+  game puts them together from.
+- Floors, walls and other large surfaces of field maps and battle stages as whole pictures, without seams between the
+  tiles.
+- The ground of the world map, also without seams. Water and other moving ground keep the game's own tiles.
+
+Turn off **Pack characters** to see the game's own characters, or **Pack scenery** for its own maps and ground.
+The surfaces and the ground need a graphics card that reads BC7 textures, which every one that runs Weltall on Windows
+or Linux does. Most Android devices can't, and show the pack's other pictures only. Your own replacements still come
+first for characters. For surfaces and ground, the pack's whole pictures come first.
+
 ## Text
+
+If you play the Japanese release, its text and font are kept apart, in `Assets/Japan/text` and `Assets/Japan/font`.
+Everything in this section and the next works the same way in those folders.
 
 **Export text** saves every message in the game as text files in `Assets/text/original`, and the font in
 `Assets/font/original` (see the next section). It takes a few seconds. Running it again keeps the files already there.
@@ -326,10 +360,24 @@ The text export also saves the game's font as `font.png`, with every character o
 a row, white on transparent, and `font.tsv`, with a line for each cell: the character's code, the cell's number on the
 grid, its width (8 or 12 pixels), the character it stands for and how many of the game's messages use it.
 
-To change the font, copy both files from `original` to `Assets/font` and edit them there. Pixels with an alpha of 128
-or more are drawn. Draw only the letter, because the game adds the dark outline around it. A letter 8 pixels wide has
-to stay within the first 6 columns of its cell, or the next letter cuts off its outline (the log says if one doesn't).
-The picture can also be the same grid 2 to 16 times as large, and the game reduces each cell to its 12 x 11 pixels.
+To change the font, copy both files from `original` to `Assets/font` and edit them there. Draw only the letter, because
+the game adds the dark outline around it. A letter 8 pixels wide has to stay within the first 6 columns of its cell, or
+the next letter cuts off its outline (the log says if one doesn't). At the original size, pixels with an alpha of 128 or
+more are drawn.
+
+For a sharper font, make the picture the same grid 2 to 16 times as large, for example 1536 x 1672 pixels at 8 times.
+Text is then drawn from it at your screen's resolution, with its smooth edges (partly transparent pixels) kept. 8 times
+the original size is enough for 1440p and 16 times for 4K. Letters keep their places and widths, so messages take up
+the same room as before.
+
+To draw the outlines yourself, put dark pixels around the white letters. Once a larger picture has both light and dark
+pixels, Weltall uses your outlines for the whole font instead of adding its own. An outline can be one pixel of the
+original size thick, and it has to fit in the cell too, so leave that much room to the left of the letter and above it.
+
+Text drawn by a translation with its own letter widths, such as the French one, keeps the original pixels.
+
+The Japanese release's grid is larger: 1,790 characters in 112 rows, from code 10 to FE11, three letters its font
+doesn't have (Q, q and ') and the box. The characters no message uses show 0 in the last column of `font.tsv`.
 
 To add a character, draw it in a cell the English text doesn't use and type the character in that cell's line of
 `font.tsv`. Your messages can then use it. The Japanese kana (the cells from 131 on) only appear in the game's debug
@@ -347,8 +395,8 @@ You can change field scripts, messages and story behavior with plain text files 
 [The story guides](Story/README.md) explain the instructions and formats. The settings file lists the game's
 options as `key = value` lines, but it can't add new gameplay rules.
 
-Models are only exported in the game's own formats, with their skeletons, animations and textures in the dumped
-files. You can't replace a Gear with an Unreal skeletal mesh or import glTF or FBX models.
+Models are only exported in the game's own formats, with their skeletons, animations and textures in the exported
+disc files. You can't replace a Gear with an Unreal skeletal mesh or import glTF or FBX models.
 
 ## Disc 2 expansions
 
@@ -370,8 +418,8 @@ Under **Options → Modding → Disc 2**:
 - **Expansions** turns them all on or off. With it off, new games of Disc 2 use the original story without asking.
   A game already playing an expansion keeps it until you load another save.
 - **Expansion** chooses which expansion Extended plays. Use Left and Right to select one by name.
-- An expansion that can't be played (one with a document Weltall can't read) is listed by name,
-  with the reason in the log. One that changes nothing (an export nobody has edited, below) reads **Unchanged**.
+- An expansion that Weltall can't read is listed as **Can't play**, and the log says why. One that doesn't change anything
+  yet, such as a new export, is listed as **Unchanged**.
 - **Other disc** means some files don't match your game data. This can happen with a different release, translation
   or set of mods. The log names the files. Weltall skips those changes and uses the disc's map or battle text instead.
   A new map that needs assets missing from your disc can't be entered; this can happen when playing with Disc 2 alone.
@@ -389,9 +437,9 @@ examples to an expansion of your own, and [the story guides](Story/README.md) ex
 
 ### Starting from Export Disc 2
 
-The export holds every map the second disc plays (`disc2/map-617.txt`: its messages, then its scripts) and every
-battle event's text (`disc2/battle-event-019.txt`), each given whole, as your discs and the mods you use hold them.
-Your own files in `Assets` aren't included. Each document begins like this:
+The export contains every map of the second disc (such as `disc2/map-617.txt`, with its messages, then its scripts) and
+the text of every battle event (such as `disc2/battle-event-019.txt`). They're complete, as they are on your disc with
+the mods you use. Your own files in `Assets` aren't included. Each document begins like this:
 
 ```
 map 617 whole
@@ -406,22 +454,22 @@ and appears as **Unchanged** on the Modding page.
 
 Edit a document and restart Weltall to play it as an expansion. Extended uses your edited map in place of the disc's.
 You can add fallback save points and chapter subtitles using [the story guides](Story/README.md). Rename the folder and
-the `name` line of its `mod.txt` to make it your own. Delete the documents you didn't change if you like; an export
-started again writes them back without touching yours. The export holds the game's own scripts and words, so don't
-share it as it is: share the copy Make shareable writes.
+the `name` line of its `mod.txt` to make it your own. You can delete the documents you didn't change.
+Exporting again writes them back and leaves yours alone. The export contains the game's own scripts and text, so don't
+share it as it is. Share the copy that **Make shareable** makes.
 
 ### Making an expansion shareable
 
 Options → Modding → Disc 2 → **Make shareable** copies the selected expansion into a folder beside it,
 `Mods/<its folder> (shareable)`, with only what you changed or added:
 
-- Documents you left as the export wrote them are left out.
+- Documents you didn't edit are left out.
 - Each map you edited becomes a `map N` patch of the disc's map ([Changing a map](Story/changing-a-map.md)): the
-  messages you changed or added (where one is the game's own, it is named rather than copied), the entrances you
-  moved, and only the script code that differs from the disc's. The disc's code reaches yours through a detour and
-  goes on where the two are the same again.
+  messages you changed or added, the entrances you moved, and only the script code that differs from the disc's. Where
+  you reused one of the game's own messages, the patch refers to it instead of copying it. The disc's code jumps to
+  yours through a detour and continues where the two are the same again.
 - Each battle text you edited becomes a `battle event N` document ([A battle's narration](Story/a-battles-narration.md)).
-- Everything else in the folder, your own documents, `mod.txt` and any notes, is copied as it is.
+- Everything else in the folder is copied as it is: your own documents, `mod.txt` and any notes.
 
 Before writing the copy, Weltall checks that each patch reproduces your edited map's scripts, messages and entrances.
 The row shows progress; press Confirm again to stop. If a document can't be copied, the log names it and explains why.
@@ -432,7 +480,7 @@ line in each document.
 A patch adds one or two jump instructions when it enters your changed code. Each actor runs up to eight instructions
 per game tick, so these extra jumps can delay a busy script by one tick.
 
-Some changes can't be written as a patch, and Make shareable then stops and says which: a map with more or fewer
+Some changes can't be written as a patch. Make shareable then stops, and the log says what it was: a map with more or fewer
 script actors or entrances than the disc's, a variable your map no longer reads unsigned, a battle text with more or
 fewer messages than the disc's, or a document that patches a map the folder also gives whole (make its change in that
 map's document instead).
@@ -441,13 +489,19 @@ map's document instead).
 
 Weltall can use parts of [Perfect Works Build](https://github.com/PWBuild-Team/Perfect_Works_Build), a fan mod
 with a new translation of the script, rebalanced gameplay and fixes of its own. Weltall doesn't include any of it, and
-Weltall isn't affiliated with or endorsed by the Perfect Works Build team. Please report problems you have with the
-mod in Weltall on Weltall's issues page, not to the mod's team. To use it:
+isn't affiliated with or endorsed by the Perfect Works Build team. If something from the mod doesn't work in Weltall,
+please report it on Weltall's issues page, not to the mod's team.
 
 Start with clean, supported disc images in `Games`. If you previously patched the images themselves,
 move the patched copies out of `Games` before adding the clean ones. You can continue from an
 existing in-game save. This also lets you get past the Disc 2 cutscene where some patched images end
 movie 11 at frame 12.
+
+Images made with the mod's own patcher or its patches for macOS and Linux, version 0.12.1 included, also play from
+`Games` without anything in `Mods`. These include the mod's files, but not its rules, so set **Battle rules** and **Arena rules**
+on the Modding page to match what you patched. **Battle text boxes** under Display can fit the boxes to longer lines.
+Leave Perfect Works Build off when you play patched images. If you patched in the Japanese controls, leave Options →
+Controls → Button layout on USA.
 
 1. Download `Xenogears_Perfect_Works_Edition_<version>.7z` from the mod's releases page.
 2. Unpack it into a folder named `PerfectWorks` inside the `Mods` folder next to `Games`, so that
@@ -477,20 +531,20 @@ items it was made with.
 In the mod, some of these parts change the game's program code: the battle dialogue's window sizes, the rebalanced
 party and items, and the arena modes. Weltall makes the same changes in its own code. The rules for battles and for
 the arena are also Weltall's own Balance options, **Battle rules** and **Arena rules** on the Modding page; while the
-mod's Party and items or Battling parts are in use, Weltall plays by those rules whatever the options say. They were checked against
-version 0.11.4 of the mod. With a different version, the battle dialogue, the rebalances and the arena modes stay as
-in the original game, and the log says so. The other parts use the mod's files as they are.
+mod's Party and items or Battling parts are in use, Weltall plays by those rules whatever the options say. The code
+changes match version 0.11.4 of the mod. With a different version, the battle dialogue, the rebalances and the arena
+modes stay as in the original game, and the log says so. The other parts use the mod's files as they are.
 
 The experience, gold and encounter options, faster text, battle flashes, Japanese voices and controls are Weltall's
 own settings, so they work with or without the mod.
 
-The mod's movie subtitles are a choice on the Sound page, **Subtitles from**, which works even while the mod is off.
-They show its own wording and timing over the movies, as the mod's FMV undub does. Japanese voices in the movies still
-come from the undub's discs.
+The mod's movie subtitles are under **Options → Sound & Language → Subtitle source**, and also work while the mod is
+off. Japanese voices in the movies still come from the undub's discs.
 
-The fixes the mod makes in the program code are rows of Weltall's Fixes page, on by default with or without the mod:
-Billy's ether guns, Deus's first fight, the shop pointer, EP in Member Change, names ending in s, Def UP on foot and
-the Gear shop parts. The first four follow fixes first made in the mod.
+Weltall has its own versions of the mod's code fixes on the Fixes page. They're on by default, with or without the mod:
+Billy's ether guns, Deus's first fight, the shop pointer, EP in Member Change, the battle text arrow, names ending in
+s, Def UP on foot and the Gear shop parts. The first five follow fixes first made in the mod, as do most of what the
+rows **Scene changes** and **Town mistakes** fix in the game's maps.
 
 ### Digits in place of punctuation
 

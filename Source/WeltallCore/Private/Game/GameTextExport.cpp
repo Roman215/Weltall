@@ -75,6 +75,7 @@ namespace Weltall
 
 	TResult<bool> FGameTextExport::Step()
 	{
+		const FMesCharacters& Characters = FMesCharacters::Of(State->Font.Encoding());
 		for (std::size_t Written = 0; Written < FilesPerStep && State->Next < State->Files.size(); ++Written, ++State->Next)
 		{
 			const FGameTextFile File = State->Files[State->Next];
@@ -92,7 +93,7 @@ namespace Weltall
 				for (const FGameTextMessage& Message : Table.Messages)
 				{
 					std::set<uint16> Typed;
-					for (const FMesCode Glyph : MesGlyphsOfCodes(Message.Codes))
+					for (const FMesCode Glyph : MesGlyphsOfCodes(Message.Codes, State->Font.Encoding()))
 					{
 						Typed.insert(static_cast<uint16>(Glyph.Lead << 8 | Glyph.Code));
 					}
@@ -102,7 +103,7 @@ namespace Weltall
 					}
 				}
 			}
-			if (const TResult<bool> Published = Publish(State->TextFolder, GameTextFilePath(File), WriteGameText(File, *Tables)); !Published)
+			if (const TResult<bool> Published = Publish(State->TextFolder, GameTextFilePath(File), WriteGameText(File, *Tables, Characters)); !Published)
 			{
 				return Published.Error();
 			}
@@ -111,7 +112,7 @@ namespace Weltall
 		{
 			return false;
 		}
-		const std::string Table = MesFontSheet::Table(State->Font, MesFontSheet::Glyphs(FMesCharacters::Font()), State->Uses);
+		const std::string Table = MesFontSheet::Table(State->Font, MesFontSheet::Glyphs(Characters), State->Uses);
 		if (const TResult<bool> Published = Publish(State->FontFolder, "font.tsv", Table); !Published)
 		{
 			return Published.Error();

@@ -1,0 +1,17 @@
+// How a drawn scene is brought into the output, shared by every frontend's shader of it.
+
+#pragma once
+
+// A pixel of the output from the scene drawn Factor times as large each way: the average of its pixels from First on.
+float3 AverageScenePixels(Texture2D<float4> Drawn, int2 First, int Factor)
+{
+	float3 Sum = 0.0;
+	for (int Y = 0; Y < Factor; ++Y)
+	{
+		for (int X = 0; X < Factor; ++X)
+		{
+			Sum += Drawn.Load(int3(First + int2(X, Y), 0)).rgb;
+		}
+	}
+	return Sum / (Factor * Factor);
+}

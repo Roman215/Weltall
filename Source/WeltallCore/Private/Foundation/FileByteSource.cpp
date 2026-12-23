@@ -1,5 +1,7 @@
 #include "Foundation/FileByteSource.h"
 
+#include "Foundation/PathText.h"
+
 #include <system_error>
 
 namespace Weltall
@@ -22,7 +24,7 @@ namespace Weltall
 		const auto FileSize = std::filesystem::file_size(Path, SizeError);
 		if (SizeError)
 		{
-			return MakeError("cannot read the size of " + Path.string() + ": " + SizeError.message());
+			return MakeError("cannot read the size of " + PathText(Path) + ": " + SizeError.message());
 		}
 #if defined(_WIN32)
 		std::FILE* File = nullptr;
@@ -35,7 +37,7 @@ namespace Weltall
 #endif
 		if (File == nullptr)
 		{
-			return MakeError("cannot open " + Path.string());
+			return MakeError("cannot open " + PathText(Path));
 		}
 		return std::unique_ptr<FFileByteSource>(new FFileByteSource(File, FileSize));
 	}

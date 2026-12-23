@@ -189,6 +189,8 @@ namespace Weltall
 		/** Each gear's name as the labels print it, by the gear's number. */
 		std::array<std::string, BattlingGears::Count> GearNames;
 		FBattlingTexts Texts;
+		/** The Japanese release's program, which places the lesson menu and the winner's figures for its shorter words. */
+		bool bJapanese = false;
 
 		WELTALLCORE_API const FBattlingSoundSet& SoundSetOf(int32 Gear) const;
 

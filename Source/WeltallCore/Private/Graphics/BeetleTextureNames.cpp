@@ -132,4 +132,38 @@ namespace Weltall
 		}
 		return Parts;
 	}
+
+	std::optional<FBeetleTexturePart> BeetleDrawnPart(const FVram& Vram, const FTextureRegion& Region)
+	{
+		constexpr int32 Per = 4;
+		const FTexturePage Page = TextureViewPage(Region.View);
+		const int32 FirstUnit = Region.U / Per;
+		const int32 Units = (Region.U + Region.Width + 1) / Per - FirstUnit;
+		const int32 Rows = Region.Height - 1;
+		if (Page.Depth != ETextureDepth::Indexed4 || Page.Y >= FVram::Height || Region.IsPart() || Units <= 0 || Rows <= 0)
+		{
+			return std::nullopt;
+		}
+		std::vector<uint16> Drawn;
+		Drawn.reserve(static_cast<std::size_t>(Units) * static_cast<std::size_t>(Rows));
+		for (int32 Row = 0; Row < Rows; ++Row)
+		{
+			for (int32 Unit = 0; Unit < Units; ++Unit)
+			{
+				Drawn.push_back(Vram.At(Page.X + FirstUnit + Unit, Page.Y + Region.V + Row));
+			}
+		}
+		std::array<uint16, 256> Colors{};
+		FBeetleTexturePart Part;
+		Part.Upload = Crc32OfUnits(Drawn);
+		Part.Palette = Crc32OfUnits(ReadTextureViewClut(Vram, Region.View, Colors));
+		Part.ReducedPalette = Part.Palette;
+		Part.UploadUnitsWide = Units;
+		Part.UploadUnitsHigh = Rows;
+		Part.FromU = Region.U - FirstUnit * Per;
+		Part.Width = std::min<int32>(Region.Width, Units * Per - Part.FromU);
+		Part.Height = Rows;
+		Part.Kind = EVramUploadKind::Characters;
+		return Part;
+	}
 }

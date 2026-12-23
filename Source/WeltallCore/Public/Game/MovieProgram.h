@@ -2,6 +2,7 @@
 
 #include "Game/GameProgram.h"
 #include "Media/MoviePlayer.h"
+#include "Presentation/GameScreen.h"
 
 #include <memory>
 
@@ -19,6 +20,10 @@ namespace Weltall
 	class FMovieProgram final : public IGameProgram
 	{
 	public:
+		/** The program's display: a 320 x 240 screen whose window shows the picture's top 216 lines, 10 lines down. */
+		static constexpr FScreenSize Screen{320, 240};
+		static constexpr FScreenRect Window{0, 10, 320, 216};
+
 		/** The program started as the kernel runs it. The session must outlive it. */
 		WELTALLCORE_API static TResult<std::unique_ptr<FMovieProgram>> Start(FGameSession& Session);
 

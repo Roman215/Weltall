@@ -1,6 +1,7 @@
 #include "Media/DiscAssetsInternal.h"
 
 #include "Foundation/FileByteSource.h"
+#include "Foundation/PathText.h"
 #include "Foundation/Sha1.h"
 #include "Media/GameMovies.h"
 #include "Sound/MusicReplacements.h"
@@ -145,10 +146,10 @@ namespace Weltall
 		if (!File) return File.Error();
 		if ((*File)->Size() == 0 || (*File)->Size() % CdSector::Form1DataSize != 0 || (*File)->Size() > 512ULL * 1024 * 1024)
 		{
-			return MakeError("external asset has an invalid size: " + Path.string());
+			return MakeError("external asset has an invalid size: " + PathText(Path));
 		}
 		std::vector<uint8> Bytes(static_cast<std::size_t>((*File)->Size()));
-		if (!(*File)->Read(0, Bytes)) return MakeError("cannot read external asset: " + Path.string());
+		if (!(*File)->Read(0, Bytes)) return MakeError("cannot read external asset: " + PathText(Path));
 		return std::optional{std::move(Bytes)};
 	}
 

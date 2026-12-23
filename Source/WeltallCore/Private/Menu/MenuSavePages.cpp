@@ -1,6 +1,7 @@
 #include "Menu/MenuSavePages.h"
 
 #include "Game/SaveStore.h"
+#include "Menu/MenuResources.h"
 #include "Menu/MenuSaveCards.h"
 #include "Menu/OptionsText.h"
 
@@ -49,32 +50,12 @@ namespace Weltall
 		}
 
 		/** A name shown in a row before its value, and a help line: in the font's 8-pixel letters. */
-		constexpr std::size_t RowLetters = 25;
-		constexpr std::size_t LineLetters = 30;
-		constexpr std::size_t TitleLetters = 22;
+		constexpr int32 RowLetters = 25;
+		constexpr int32 LineLetters = 30;
+		constexpr int32 TitleLetters = 22;
 		/** A row's value: the disc folder's name. */
-		constexpr std::size_t ValueLetters = 12;
+		constexpr int32 ValueLetters = 12;
 		constexpr uint32 VblanksPerSecond = 60;
-
-		std::string Shortened(const std::string& Name, std::size_t Letters)
-		{
-			return Name.size() <= Letters ? Name : Name.substr(0, Letters - 2) + "..";
-		}
-
-		/** A long name broken into the help's three lines, its end cut short where it does not fit. */
-		std::array<std::string, 3> Wrapped(const std::string& Name)
-		{
-			std::array<std::string, 3> Lines;
-			for (std::size_t Line = 0; Line < Lines.size() && Line * LineLetters < Name.size(); ++Line)
-			{
-				Lines[Line] = Name.substr(Line * LineLetters, LineLetters);
-			}
-			if (Name.size() > Lines.size() * LineLetters)
-			{
-				Lines.back() = Shortened(Name.substr((Lines.size() - 1) * LineLetters), LineLetters);
-			}
-			return Lines;
-		}
 
 		std::string CardName(int32 Store)
 		{
@@ -115,7 +96,7 @@ namespace Weltall
 		/** What a transfer's row tells while it runs, and at its end; nothing once cancelled. */
 		std::optional<std::array<std::string, 3>> TransferLines(const FTransferStatus& Status)
 		{
-			const std::string Name = Shortened(FFileBrowser::DisplayName(Status.Name), LineLetters);
+			const std::string Name = OptionsText::Shorten(FFileBrowser::DisplayName(Status.Name), LineLetters);
 			switch (Status.State)
 			{
 			case ETransferState::Picking:
@@ -146,7 +127,7 @@ namespace Weltall
 			case ETransferState::Failed:
 			{
 				const std::size_t Failure = static_cast<std::size_t>(Status.Failure);
-				if (Failure == 0 || Failure > Text::Failures.size() || Text::Failures[Failure - 1][0].empty())
+				if (Failure == 0 || Failure > Text::Failures.size() || Text::Failures[Failure - 1].IsEmpty())
 				{
 					return std::nullopt;
 				}
@@ -209,7 +190,7 @@ namespace Weltall
 		case ESavesPage::Saves:
 			return std::string(OptionsText::Titles::Saves);
 		case ESavesPage::Browse:
-			return Shortened(Browser->FolderName(), TitleLetters);
+			return OptionsText::Shorten(Browser->FolderName(), TitleLetters);
 		case ESavesPage::Import:
 			return std::string(OptionsText::Titles::Import);
 		}
@@ -230,7 +211,6 @@ namespace Weltall
 			}
 			if (Files != nullptr)
 			{
-				Rows[SavesRow::Import].Help = OptionsText::Fill(Text::ImportPickedHelp);
 				Rows[SavesRow::Export].Help = OptionsText::Fill(Text::ExportPickedHelp);
 				FSettingsRow Heading;
 				Heading.Label = std::string(Text::DeviceHeading);
@@ -257,10 +237,10 @@ namespace Weltall
 					Rows.push_back(RowOfWords(Text::Up));
 					break;
 				case FBrowserEntry::EKind::Folder:
-					Rows.push_back({Shortened(Entry.Name, RowLetters), std::string(Browser->Folder().empty() ? Text::Drive : Text::Folder), Wrapped(Entry.Name)});
+					Rows.push_back({OptionsText::Shorten(Entry.Name, RowLetters), std::string(Browser->Folder().empty() ? Text::Drive : Text::Folder), OptionsText::BreakName(Entry.Name)});
 					break;
 				case FBrowserEntry::EKind::File:
-					Rows.push_back({Shortened(Entry.Name, RowLetters), "", Wrapped(Entry.Name)});
+					Rows.push_back({OptionsText::Shorten(Entry.Name, RowLetters), "", OptionsText::BreakName(Entry.Name)});
 					break;
 				}
 			}
@@ -278,13 +258,11 @@ namespace Weltall
 			if (Replacing > 0)
 			{
 				Copy.Value = OptionsText::Fill(Text::Overwrites, {std::to_string(Replacing)});
-				Copy.Help = OptionsText::Fill(Text::OverwriteHelp, {CardName(IntoStore)});
-				Copy.Help[1] = ReplacedNumbers(IntoStore);
+				Copy.Help = OptionsText::Fill(Text::OverwriteHelp, {CardName(IntoStore), ReplacedNumbers(IntoStore)});
 			}
 			if (bReplaceAsked)
 			{
-				Copy.Help = OptionsText::Fill(Text::OverwriteAsked, {CardName(IntoStore)});
-				Copy.Help[1] = ReplacedNumbers(IntoStore);
+				Copy.Help = OptionsText::Fill(Text::OverwriteAsked, {CardName(IntoStore), ReplacedNumbers(IntoStore)});
 			}
 			Rows.push_back(std::move(Copy));
 			for (const FOriginalSave& Save : Picked)
@@ -502,7 +480,7 @@ namespace Weltall
 			Tell(Row, OptionsText::Fill(Text::Unreadable));
 			return false;
 		}
-		TResult<std::vector<FOriginalSave>> Read = ReadCardImageSaves(*Bytes);
+		TResult<std::vector<FOriginalSave>> Read = ReadCardImageSaves(*Bytes, Resources.IsJapanese());
 		if (!Read)
 		{
 			Tell(Row, OptionsText::Fill(Text::NotACard));
@@ -564,7 +542,7 @@ namespace Weltall
 			// Saved where the player chooses, the Cards folder being out of their reach.
 			return StartTransfer(EDeviceTransfer::CardImage, *Written);
 		}
-		Tell(SavesRow::Export, OptionsText::Fill(Text::Exported, {CardName(ExportStore)}));
+		Tell(SavesRow::Export, OptionsText::Fill(Text::Exported, {FFileBrowser::DisplayName(Written->stem())}));
 		return true;
 	}
 
@@ -619,8 +597,8 @@ namespace Weltall
 			// The font has no backslash: Windows' folders are shown with the slashes its paths also take.
 			const std::filesystem::path Name = Folder.has_filename() ? Folder.filename() : Folder.parent_path().filename();
 			const std::string Whole = FFileBrowser::DisplayName(std::filesystem::path(Folder.generic_u8string()));
-			Row.Value = Shortened(Name.empty() ? Whole : FFileBrowser::DisplayName(Name), ValueLetters);
-			Row.Help = Wrapped(Whole);
+			Row.Value = OptionsText::Shorten(Name.empty() ? Whole : FFileBrowser::DisplayName(Name), ValueLetters);
+			Row.Help = OptionsText::BreakName(Whole);
 		}
 		if (!DiscFolder->CanChoose())
 		{

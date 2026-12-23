@@ -1,23 +1,25 @@
 #pragma once
 
-// Replacement pictures for the texture regions a frame draws (FTextureReplacementGpu): a view's lookup gives its map, the
+// Replacement pictures for the texture regions a frame draws (Weltall::FTextureReplacementTables): a view's lookup gives its map, the
 // map the region a texel belongs to, and the region's two entries its picture's first tile in the atlas and its size,
 // its rectangle of the view's texels, the colours its CLUT held when the picture was matched to it, where the original
 // picture lies in the view's texels and its size (for part of a picture larger than the view's page, beyond the region),
-// and whether the picture's alpha is its pixels' kinds.
-Texture2D<uint4> ReplacementViews;
-Texture2D<uint> ReplacementRegionMaps;
-Texture2D<uint4> ReplacementRegions;
-Texture2D<uint> ReplacementPalettes;
-Texture2D<float4> ReplacementAtlas;
-uint ReplacementMask;
-uint ReplacementCount;
+// and its flags: whether the picture's alpha is its pixels' kinds. What it reads is declared by the shader before it, with
+// PsxVram.ush: the textures ReplacementViews, ReplacementRegionMaps, ReplacementRegions, ReplacementPalettes, and the
+// atlases ReplacementAtlas and ReplacementBlocks; ReplacementBlocksAcross, ReplacementMask and ReplacementCount.
 
 #define REPLACEMENT_TILE 64
 #define REPLACEMENT_ATLAS_COLUMNS 128
 #define REPLACEMENT_MAP_TEXELS 256
 #define REPLACEMENT_MAPS_ACROSS 16
 #define REPLACEMENT_NONE 0xFFFFFFFF
+#define REPLACEMENT_KINDS_FROM_ALPHA 1
+
+// From this view on, a texture is a whole surface's picture (FDrawnPicture::FirstSurfaceView): the view's 256 texels each
+// way are the whole picture, which lies in the atlas of BC7 blocks and draws every pixel as a plain texel.
+#define REPLACEMENT_FIRST_SURFACE 0x80000000
+// How many of its pixels a pixel drawn averages each way at most.
+#define REPLACEMENT_MAX_TAPS 6
 
 uint ReplacementHash(uint Key)
 {
@@ -54,7 +56,7 @@ uint ReplacementMapOf(uint Texture)
 }
 
 // A region's picture: its size in pixels, the original picture's first texel in the view and its size in texels, its
-// pixels to a texel each way, the region's first and last texels, and whether its alpha is its pixels' kinds.
+// pixels to a texel each way, the region's first and last texels, and its flags.
 struct FReplacementPicture
 {
 	int2 Size;
@@ -63,7 +65,7 @@ struct FReplacementPicture
 	float2 Scale;
 	int2 First;
 	int2 Last;
-	bool bKindsFromAlpha;
+	uint Flags;
 };
 
 uint4 ReplacementRegionEntry(uint Index)
@@ -80,7 +82,7 @@ FReplacementPicture ReplacementPictureOf(uint4 Entry, uint4 Extent)
 	Picture.Scale = float2(Picture.Size) / float2(Picture.Texels);
 	Picture.First = int2(Entry.z & 0xFF, (Entry.z >> 8) & 0xFF);
 	Picture.Last = Picture.First + int2((Entry.z >> 16) & 0xFF, Entry.z >> 24);
-	Picture.bKindsFromAlpha = (Extent.z & 1) != 0;
+	Picture.Flags = Extent.z;
 	return Picture;
 }
 
@@ -99,7 +101,7 @@ FPsxTexel ReplacementTexel(Texture2D<uint> Vram, uint Texture, uint4 Entry, FRep
 	uint Index;
 	const uint Color = PsxFetchColor(Vram, Texture, Under, Index);
 	FPsxTexel Texel = PsxTexelOf(Color);
-	if (Picture.bKindsFromAlpha)
+	if ((Picture.Flags & REPLACEMENT_KINDS_FROM_ALPHA) != 0)
 	{
 		const float Alpha = Pixel.a * 255.0;
 		Texel.Kind = Alpha < 0.5 ? TEXEL_TRANSPARENT : (Alpha > 254.5 ? TEXEL_PLAIN : TEXEL_SEMI_TRANSPARENT);
@@ -121,6 +123,64 @@ FPsxTexel ReplacementTexel(Texture2D<uint> Vram, uint Texture, uint4 Entry, FRep
 		if ((Matched & 0x7FFF) != (Color & 0x7FFF)) Texel.Rgb = FollowOriginalColor(Pixel.rgb, PsxTexelOf(Matched).Rgb, PsxTexelOf(Color).Rgb);
 	}
 	return Texel;
+}
+
+// A pixel of a surface's picture Size pixels large whose tiles start at FirstTile, kept within it.
+float3 SurfacePixel(uint FirstTile, int2 Size, int2 At)
+{
+	const int2 Local = clamp(At, int2(0, 0), Size - 1);
+	const uint Across = (uint(Size.x) + REPLACEMENT_TILE - 1) / REPLACEMENT_TILE;
+	const uint Tile = FirstTile + uint(Local.y / REPLACEMENT_TILE) * Across + uint(Local.x / REPLACEMENT_TILE);
+	const int2 TileOrigin = int2(Tile % ReplacementBlocksAcross, Tile / ReplacementBlocksAcross) * REPLACEMENT_TILE;
+	return ReplacementBlocks.Load(int3(TileOrigin + Local % REPLACEMENT_TILE, 0)).rgb;
+}
+
+// A whole surface's picture under a pixel drawn: Across and Down are how far TexCoord moves to the next one each way.
+// Where its pixels are the smaller ones, the average of those the pixel drawn covers, which a floor running into the
+// distance would otherwise shimmer without; where they are larger, the one under it, or with bFiltered the blend of the
+// four about it. False where it is not among the pictures bound.
+bool SampleSurface(uint Texture, float2 TexCoord, float2 Across, float2 Down, bool bFiltered, out float3 Rgb)
+{
+	Rgb = 0.0;
+	if (ReplacementCount == 0) return false;
+	const uint Map = ReplacementMapOf(Texture);
+	if (Map == REPLACEMENT_NONE) return false;
+	const uint Region = ReplacementRegionMaps.Load(int3(int2(Map % REPLACEMENT_MAPS_ACROSS, Map / REPLACEMENT_MAPS_ACROSS) * REPLACEMENT_MAP_TEXELS, 0));
+	if (Region == 0) return false;
+	const uint4 Entry = ReplacementRegionEntry((Region - 1) * 2);
+	const int2 Size = int2(Entry.y & 0xFFFF, Entry.y >> 16);
+	const float2 Scale = float2(Size) / 256.0;
+	const float2 Point = TexCoord * Scale;
+	const float2 AcrossPixels = Across * Scale;
+	const float2 DownPixels = Down * Scale;
+	const int2 Taps = int2(clamp(ceil(float2(length(AcrossPixels), length(DownPixels)) - 0.01), 1.0, float(REPLACEMENT_MAX_TAPS)));
+	if (Taps.x == 1 && Taps.y == 1)
+	{
+		if (!bFiltered)
+		{
+			Rgb = SurfacePixel(Entry.x, Size, int2(floor(Point)));
+			return true;
+		}
+		const float2 Centered = Point - 0.5;
+		const int2 Base = int2(floor(Centered));
+		const float2 Weights = Centered - float2(Base);
+		Rgb = lerp(lerp(SurfacePixel(Entry.x, Size, Base), SurfacePixel(Entry.x, Size, Base + int2(1, 0)), Weights.x),
+			lerp(SurfacePixel(Entry.x, Size, Base + int2(0, 1)), SurfacePixel(Entry.x, Size, Base + int2(1, 1)), Weights.x), Weights.y);
+		return true;
+	}
+	// Unrolled, its tile arithmetic makes the older compilers take minutes.
+	LOOP
+	for (int Y = 0; Y < Taps.y; ++Y)
+	{
+		LOOP
+		for (int X = 0; X < Taps.x; ++X)
+		{
+			const float2 At = Point + AcrossPixels * ((float(X) + 0.5) / float(Taps.x) - 0.5) + DownPixels * ((float(Y) + 0.5) / float(Taps.y) - 0.5);
+			Rgb += SurfacePixel(Entry.x, Size, int2(floor(At)));
+		}
+	}
+	Rgb /= float(Taps.x * Taps.y);
+	return true;
 }
 
 // The replacement picture's texel where its region covers the original texel, the picture stretched over the original

@@ -67,6 +67,25 @@ TEST_CASE("A gear's plain attack on someone on foot uses the on-foot form of the
 	CHECK(Context.Action.Amounts[3] > 0);
 }
 
+TEST_CASE("In story mode a gear's hit lands whatever its enemy dodges", "[Battle][Balance]")
+{
+	FGearDuel Duel;
+	FBattleContext& Context = *Duel.Context;
+	Context.Slots[0].InGear = Context.Slots[3].InGear = 1;
+	Context.Combatants[0].Hit = 0;
+	Context.Combatants[3].Evade = 200;
+	Duel.GearCommand(0).Power = 20;
+	const auto Result = [&Context]()
+	{
+		PerformBattleCommand(Context, 0, 0, 1u << 3, 0);
+		REQUIRE(Context.Fault == EBattleFault::None);
+		return Context.Action.Results[3];
+	};
+	CHECK(Result() == BattleResults::Miss);
+	Context.Balance.bStoryMode = true;
+	CHECK(Result() == BattleResults::HpDamage);
+}
+
 TEST_CASE("A gear's turn start shows its costs, Charge and chances, and runs Infinity down", "[Battle]")
 {
 	FGearDuel Duel;
@@ -320,6 +339,38 @@ TEST_CASE("A gear's HP takes an amount over 65,535 whole, or in the original its
 	CHECK(HpAfter(FBattleRuleOptions::Original(), 300000, BattleResults::HpDamage, 299999) == 300000 - (299999 & 0xFFFF));
 	CHECK(HpAfter(FBattleRuleOptions(), 100000, BattleResults::HpHeal, 70000) == 170000);
 	CHECK(HpAfter(FBattleRuleOptions::Original(), 100000, BattleResults::HpHeal, 70000) == 100000 + (70000 & 0xFFFF));
+}
+
+TEST_CASE("Without the damage cap a gear's hit does all it comes to, and is applied and shown whole", "[Battle][Balance]")
+{
+	const auto Hit = [](bool bDamageCap, uint8 Power)
+	{
+		FGearDuel Duel;
+		FBattleContext& Context = *Duel.Context;
+		Context.Balance.bDamageCap = bDamageCap;
+		Context.RuleOptions = FBattleRuleOptions::Original();
+		Context.Slots[3].InGear = 1;
+		Context.Combatants[3].BattleFlags = BattleFlags::InGear;
+		Context.Combatants[3].GearPart.MaxHp = 900000;
+		Context.Combatants[3].GearPart.Hp = 900000;
+		Context.Combatants[0].GearPart.Output = 250;
+		Context.Combatants[0].GearPart.AttackMultiplier = 30;
+		FBattleCommand& Attack = Duel.GearCommand(1);
+		Attack.Power = Power;
+		Attack.HitBonus = 60;
+		Attack.Flags = BattleCommandFlags::NeverMisses;
+		PerformBattleCommand(Context, 0, 1, 1u << 3, 0);
+		REQUIRE(Context.Fault == EBattleFault::None);
+		REQUIRE(Context.Action.Results[3] == BattleResults::HpDamage);
+		const uint32 Amount = Context.Action.Amounts[3];
+		CommitBattleResults(Context, 0);
+		CHECK(Context.Performances[0].bShownWhole == !bDamageCap);
+		CHECK(Context.Combatants[3].GearPart.Hp == 900000 - Amount);
+		return Amount;
+	};
+	CHECK(Hit(true, 20) == 9999);
+	CHECK(Hit(false, 20) > 9999);
+	CHECK(Hit(false, 200) > 0xFFFF);
 }
 
 TEST_CASE("The record keeps a turn's totals whole for the show where the amounts are applied whole", "[Battle]")

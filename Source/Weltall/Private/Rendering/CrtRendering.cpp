@@ -2,7 +2,7 @@
 
 #include "GlobalShader.h"
 #include "PixelShaderUtils.h"
-#include "Presentation/ScreenLayout.h"
+#include "Presentation/CrtRaster.h"
 #include "RHIStaticStates.h"
 #include "RenderGraphBuilder.h"
 #include "ShaderParameterStruct.h"
@@ -50,7 +50,7 @@ namespace
 		BEGIN_SHADER_PARAMETER_STRUCT(FParameters, )
 			SHADER_PARAMETER_RDG_TEXTURE(Texture2D, Signal)
 			SHADER_PARAMETER_SAMPLER(SamplerState, LinearClamp)
-			SHADER_PARAMETER(FIntPoint, SignalSize)
+			SHADER_PARAMETER(FIntPoint, LinesSize)
 			SHADER_PARAMETER(float, SourceLinePitch)
 			SHADER_PARAMETER(float, GlowSigma)
 			RENDER_TARGET_BINDING_SLOTS()
@@ -130,20 +130,13 @@ void AddCrtPasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Picture, FRDGTexture
 {
 	const FIntPoint SourceSize = DrawArea.Size();
 	const FIntPoint Size = Area.Size();
-	const double SourcePitch = DrawArea.Layout(Screen).Scale();
-	if (SourcePitch <= 0.0)
+	const std::optional<Weltall::FCrtRaster> Raster = Weltall::CrtRaster({{0, 0, SourceSize.X, SourceSize.Y}, DrawArea.WholeScale}, Size.X, Size.Y, Look, Screen);
+	if (!Raster)
 	{
 		return;
 	}
-	// Extend the centred raster through any margins. Map the same lines into the final display area.
-	const double InactiveRows = 0.5 * (SourceSize.Y / SourcePitch - Screen.Height);
-	const int32 MarginLines = FMath::CeilToInt32(FMath::Max(0.0, InactiveRows - UE_DOUBLE_SMALL_NUMBER));
-	const int32 LineCount = Screen.Height + 2 * MarginLines;
-	const float FirstSourceLineTop = static_cast<float>(0.5 * (SourceSize.Y - LineCount * SourcePitch));
-	const float VerticalScale = static_cast<float>(Size.Y) / SourceSize.Y;
-	const float SourceLinePitch = static_cast<float>(SourcePitch);
-	const FIntPoint LinesSize(SourceSize.X, LineCount);
-	const FIntPoint GlowSize(FMath::CeilToInt32(SourceSize.X / SourcePitch), LineCount);
+	const FIntPoint LinesSize(SourceSize.X, Raster->LineCount);
+	const FIntPoint GlowSize(Raster->GlowWidth, Raster->LineCount);
 	FRHISamplerState* LinearClamp = TStaticSamplerState<SF_Bilinear, AM_Clamp, AM_Clamp, AM_Clamp>::GetRHI();
 
 	FRDGTextureRef Lines = CreateLightTexture(GraphBuilder, LinesSize, TEXT("CrtLines"));
@@ -151,8 +144,8 @@ void AddCrtPasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Picture, FRDGTexture
 		FCrtLinesPS::FParameters* Parameters = GraphBuilder.AllocParameters<FCrtLinesPS::FParameters>();
 		Parameters->Picture = Picture;
 		Parameters->SourceSize = SourceSize;
-		Parameters->SourceLinePitch = SourceLinePitch;
-		Parameters->FirstSourceLineTop = FirstSourceLineTop;
+		Parameters->SourceLinePitch = Raster->SourceLinePitch;
+		Parameters->FirstSourceLineTop = Raster->FirstSourceLineTop;
 		AddCrtPass<FCrtLinesPS>(GraphBuilder, RDG_EVENT_NAME("CrtLines"), Parameters, Lines, FIntRect(FIntPoint::ZeroValue, LinesSize));
 	}
 	FRDGTextureRef Signal = CreateLightTexture(GraphBuilder, LinesSize, TEXT("CrtSignal"));
@@ -161,8 +154,8 @@ void AddCrtPasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Picture, FRDGTexture
 		Parameters->Lines = Lines;
 		Parameters->LinearClamp = LinearClamp;
 		Parameters->LinesSize = LinesSize;
-		Parameters->LumaSigma = Look.LumaBlur * SourceLinePitch;
-		Parameters->ChromaSigma = Look.ChromaBlur * SourceLinePitch;
+		Parameters->LumaSigma = Look.LumaBlur * Raster->SourceLinePitch;
+		Parameters->ChromaSigma = Look.ChromaBlur * Raster->SourceLinePitch;
 		Parameters->TubeGamma = Look.TubeGamma;
 		AddCrtPass<FCrtSignalPS>(GraphBuilder, RDG_EVENT_NAME("CrtSignal"), Parameters, Signal, FIntRect(FIntPoint::ZeroValue, LinesSize));
 	}
@@ -174,8 +167,8 @@ void AddCrtPasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Picture, FRDGTexture
 		FCrtGlowAcrossPS::FParameters* Across = GraphBuilder.AllocParameters<FCrtGlowAcrossPS::FParameters>();
 		Across->Signal = Signal;
 		Across->LinearClamp = LinearClamp;
-		Across->SignalSize = LinesSize;
-		Across->SourceLinePitch = SourceLinePitch;
+		Across->LinesSize = LinesSize;
+		Across->SourceLinePitch = Raster->SourceLinePitch;
 		Across->GlowSigma = Look.GlowRadius;
 		AddCrtPass<FCrtGlowAcrossPS>(GraphBuilder, RDG_EVENT_NAME("CrtGlowAcross"), Across, GlowAcross, GlowRect);
 
@@ -187,8 +180,6 @@ void AddCrtPasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Picture, FRDGTexture
 		AddCrtPass<FCrtGlowDownPS>(GraphBuilder, RDG_EVENT_NAME("CrtGlowDown"), Down, Glow, GlowRect);
 	}
 	{
-		// The mask's triads keep their share of the picture at any size, three display pixels at the least.
-		const int32 MaskPitch = FMath::Max(3, FMath::RoundToInt32(Size.Y / Look.TriadsPerHeight));
 		FCrtScreenPS::FParameters* Parameters = GraphBuilder.AllocParameters<FCrtScreenPS::FParameters>();
 		Parameters->Signal = Signal;
 		Parameters->Glow = Glow;
@@ -196,13 +187,13 @@ void AddCrtPasses(FRDGBuilder& GraphBuilder, FRDGTextureRef Picture, FRDGTexture
 		Parameters->OutputSize = Size;
 		Parameters->GlowSize = GlowSize;
 		Parameters->AreaMin = FVector2f(Area.Min);
-		Parameters->SourceLinePitch = SourceLinePitch;
-		Parameters->LinePitch = SourceLinePitch * VerticalScale;
-		Parameters->FirstLineTop = FirstSourceLineTop * VerticalScale;
-		Parameters->LineCount = LineCount;
+		Parameters->SourceLinePitch = Raster->SourceLinePitch;
+		Parameters->LinePitch = Raster->LinePitch;
+		Parameters->FirstLineTop = Raster->FirstLineTop;
+		Parameters->LineCount = Raster->LineCount;
 		Parameters->ScanlineStrength = Look.ScanlineStrength;
 		Parameters->MaskKind = Look.MaskKind;
-		Parameters->MaskPitch = MaskPitch;
+		Parameters->MaskPitch = Raster->MaskPitch;
 		Parameters->MaskStrength = Look.MaskStrength;
 		Parameters->GlowAmount = Look.GlowAmount;
 		Parameters->Curve = FVector2f(Look.CurveX, Look.CurveY);

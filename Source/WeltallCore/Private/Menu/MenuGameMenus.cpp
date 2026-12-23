@@ -32,6 +32,7 @@ namespace Weltall
 		IMenuAssets* Assets() const override { return Owner.Assets; }
 		IMenuDeviceFiles* DeviceFiles() const override { return Owner.DeviceFiles; }
 		IMenuDiscFolder* DiscFolder() const override { return Owner.DiscFolder; }
+		IMenuUpdates* Updates() const override { return Owner.Updates(); }
 		FMenuMods Mods() const override
 		{
 			FMenuMods Found = Owner.Mods ? Owner.Mods() : FMenuMods{};

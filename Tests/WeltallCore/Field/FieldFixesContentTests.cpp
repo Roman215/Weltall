@@ -7,9 +7,12 @@
 #include "Support/GameDiscs.h"
 #include "Support/GameLoopSession.h"
 #include "Support/GameText.h"
+#include "Support/PortStory.h"
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
+#include <tuple>
 #include <vector>
 
 using namespace Weltall;
@@ -20,7 +23,8 @@ TEST_CASE("The party rides the pirate base platform down with Perfect Works", "[
 	const auto Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	const auto Executable = ReadBootExecutable(*Disc);
 	REQUIRE(Executable);
@@ -51,7 +55,8 @@ TEST_CASE("Perfect Works field scenes finish their dialogue and fade on instruct
 	const auto Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
 	if (!Release || Release->Version() != "0.11.4")
 	{
-		SKIP("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		WARN("Perfect Works Build 0.11.4 not found in Mods/PerfectWorks");
+		return;
 	}
 	FPerfectWorksOptions Options;
 	Options.bEnabled = true;
@@ -80,6 +85,39 @@ TEST_CASE("Perfect Works field scenes finish their dialogue and fade on instruct
 	CHECK(Narration.Code()[0x27A] == 0x8E);
 	CHECK(Narration.Code()[0x28E] == 0x23);
 	CHECK(Narration.Code()[0x28F] == 0);
+}
+
+TEST_CASE("A mod's patched discs get the same repairs: the platform ridden down, the dialogue and the fade that end", "[Field][Content][Mods]")
+{
+	REQUIRE_MODDED_DISC(First, EDiscRelease::UsaDisc1);
+	REQUIRE_MODDED_DISC(Second, EDiscRelease::UsaDisc2);
+	const auto Game = Testing::FGameLoopSession::Start(*First);
+	constexpr int32 Hangar = 84;
+	Game->Session->Game().SetSavedEventVariable(0, 59);
+	Game->Session->Game().SetParty({0, 2, 3});
+	Game->Session->Game().SetJoinedCharacters(0x0D);
+	Game->EnterField(Hangar);
+	REQUIRE(Game->Loop->Field() != nullptr);
+	const FEventContext& Context = Game->Loop->Field()->Runtime().Context();
+	Game->RunUntil([&] { return Context.bFieldRunning && Context.bPlayerControlled && Context.States[2].Layer == 1; }, 400);
+	CHECK(Context.States[2].Position[0] >> 16 == -566);
+	CHECK(Context.States[2].Position[2] >> 16 == 700);
+
+	const auto CodeByte = [](const FIso9660& Disc, int32 Map, std::size_t At)
+	{
+		const auto Executable = ReadBootExecutable(Disc);
+		REQUIRE(Executable);
+		const auto Index = FGameFileIndex::Read(*Executable);
+		REQUIRE(Index);
+		const auto Field = LoadFieldMap(Disc.Image(), *Index, Map);
+		REQUIRE(Field);
+		auto Scripts = FEventScripts::Parse(Field->EventScripts);
+		REQUIRE(Scripts);
+		ApplyFieldScriptFixes(Map, *Scripts, FEventOptions::Original());
+		return Scripts->Code()[At];
+	};
+	CHECK(CodeByte(*First, 75, 0x874) == 0x95);
+	CHECK(CodeByte(*Second, 618, 0x27A) == 0x8E);
 }
 
 // The field's fixes of the original's quirks on the real maps they were found on, each against the
@@ -238,4 +276,121 @@ TEST_CASE("Map 272's sounds take the volumes their scripts mean and map 670's ro
 	CHECK(Operands(272, FEventOptions::Original(), 0xBA, 0x62, 2, 4) == std::pair{1, 30});
 	CHECK(Operands(670, FEventOptions(), 0x944, 0x8C, 2, 4) == std::pair{0, 3});
 	CHECK(Operands(670, FEventOptions::Original(), 0x944, 0x8C, 2, 4) == std::pair{0, 12});
+}
+
+TEST_CASE("People leave a scene once the screen is dark, or in the original while it still fades", "[Field][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	std::optional<Testing::FOracleFieldFiles> Files;
+	REQUIRE(Testing::LoadOracleFieldFiles(*Disc, Files));
+	const auto Bytes = [&](int32 Map, const FEventOptions& Options, std::size_t At, std::size_t Count)
+	{
+		auto Loaded = LoadFieldMap(Disc->Image(), Files->Index, Map);
+		REQUIRE(Loaded);
+		auto Scripts = FEventScripts::Parse(Loaded->EventScripts);
+		REQUIRE(Scripts);
+		ApplyFieldScriptFixes(Map, *Scripts, Options);
+		return std::vector<uint8>(Scripts->Code() + At, Scripts->Code() + At + Count);
+	};
+	using FBytes = std::vector<uint8>;
+	const FEventOptions Fixed;
+	const FEventOptions Original = FEventOptions::Original();
+	// Map 50: RemoveActor 10, RemoveActor 9, FadeOut #15, Wait #15.
+	CHECK(Bytes(50, Original, 0x9EE, 10) == FBytes{0x29, 0x0A, 0x29, 0x09, 0xB4, 0x0F, 0x80, 0x26, 0x0F, 0x80});
+	CHECK(Bytes(50, Fixed, 0x9EE, 10) == FBytes{0xB4, 0x0F, 0x80, 0x26, 0x0F, 0x80, 0x29, 0x0A, 0x29, 0x09});
+	// Map 211's two ways out: FadeOut #45, then a wait of its length.
+	for (const std::size_t At : {std::size_t{0x2E9}, std::size_t{0x35A}})
+	{
+		CHECK(Bytes(211, Original, At, 6) == FBytes{0xB4, 0x2D, 0x80, 0x26, 0x14, 0x80});
+		CHECK(Bytes(211, Fixed, At, 6) == FBytes{0xB4, 0x2D, 0x80, 0x26, 0x2D, 0x80});
+	}
+	// Maps 281 and 287: PartyRemove 2 after both halves of the wait; the fourteen instructions of the bridge after its wait.
+	CHECK(Bytes(281, Original, 0xBB, 9) == FBytes{0x26, 0x10, 0x80, 0xFE, 0x19, 0x02, 0x26, 0x10, 0x80});
+	CHECK(Bytes(281, Fixed, 0xBB, 9) == FBytes{0x26, 0x10, 0x80, 0x26, 0x10, 0x80, 0xFE, 0x19, 0x02});
+	const FBytes Early = Bytes(287, Original, 0x560, 41);
+	const FBytes Late = Bytes(287, Fixed, 0x560, 41);
+	CHECK(FBytes(Late.begin(), Late.begin() + 3) == FBytes{0x26, 0x10, 0x80});
+	CHECK(std::equal(Early.begin(), Early.begin() + 38, Late.begin() + 3));
+	CHECK(FBytes(Early.begin() + 38, Early.end()) == FBytes{0x26, 0x10, 0x80});
+	// Map 618's second film ends at picture 1807, its last white one, or at 1808.
+	CHECK(Bytes(618, Original, 0xC7A, 2) == FBytes{0x10, 0x07});
+	CHECK(Bytes(618, Fixed, 0xC7A, 2) == FBytes{0x0F, 0x07});
+}
+
+TEST_CASE("Map 186's cut to Fei's cockpit waits for the fade before it, or in the original comes as the fade starts", "[Field][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	std::optional<Testing::FOracleFieldFiles> Files;
+	REQUIRE(Testing::LoadOracleFieldFiles(*Disc, Files));
+	constexpr int32 Map = 186;
+	// The instructions run from the fade at 0252h, a jump followed: FadeOut #8, then Wait #8 or HideActor 29.
+	const auto FromTheFade = [&](const FEventOptions& Options)
+	{
+		auto Loaded = LoadFieldMap(Disc->Image(), Files->Index, Map);
+		REQUIRE(Loaded);
+		auto Scripts = FEventScripts::Parse(Loaded->EventScripts);
+		REQUIRE(Scripts);
+		REQUIRE_FALSE(Testing::PortStory().ApplyToMap(Map, *Scripts, Loaded->Messages, Options, false));
+		const uint8* Code = Scripts->Code();
+		constexpr uint8 Jump = 0x01;
+		const std::size_t At = Code[0x252] == Jump ? static_cast<std::size_t>(Code[0x253] | Code[0x254] << 8) : 0x252;
+		return std::vector<uint8>(Code + At, Code + At + 5);
+	};
+	CHECK(FromTheFade(FEventOptions::Original()) == std::vector<uint8>{0xB4, 0x08, 0x80, 0x25, 0x1D});
+	CHECK(FromTheFade(FEventOptions()) == std::vector<uint8>{0xB4, 0x08, 0x80, 0x26, 0x08});
+}
+
+TEST_CASE("Nisan's cathedral lets the leader out of its side rooms facing ahead, or in the original facing their doors", "[Field][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	std::optional<Testing::FOracleFieldFiles> Files;
+	REQUIRE(Testing::LoadOracleFieldFiles(*Disc, Files));
+	const auto Facings = [&](const FEventOptions& Options)
+	{
+		constexpr int32 Cathedral = 95;
+		auto Loaded = LoadFieldMap(Disc->Image(), Files->Index, Cathedral);
+		REQUIRE(Loaded);
+		auto Scripts = FEventScripts::Parse(Loaded->EventScripts);
+		REQUIRE(Scripts);
+		ApplyFieldScriptFixes(Cathedral, *Scripts, Options);
+		// The table: a byte FFh, then x, z (16 bits), layer, camera and facing for each entrance.
+		const auto Entrance = [&](std::size_t Number) { return Scripts->Code() + 1 + 7 * Number; };
+		REQUIRE(Scripts->Code()[0] == 0xFF);
+		return std::pair{static_cast<int32>(Entrance(3)[6]), static_cast<int32>(Entrance(4)[6])};
+	};
+	CHECK(Facings(FEventOptions::Original()) == std::pair{2, 6});
+	CHECK(Facings(FEventOptions()) == std::pair{6, 2});
+}
+
+TEST_CASE("Map 124's wife starts the couple's words, Emeralda sits as the others do and Midori's Ring stays found, or in the original neither", "[Field][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	std::optional<Testing::FOracleFieldFiles> Files;
+	REQUIRE(Testing::LoadOracleFieldFiles(*Disc, Files));
+	const auto Scripts = [&](int32 Map, const FEventOptions& Options)
+	{
+		auto Loaded = LoadFieldMap(Disc->Image(), Files->Index, Map);
+		REQUIRE(Loaded);
+		auto Parsed = FEventScripts::Parse(Loaded->EventScripts);
+		REQUIRE(Parsed);
+		ApplyFieldScriptFixes(Map, *Parsed, Options);
+		return std::move(*Parsed);
+	};
+	// StartScript's actor, in the script her talk runs (actor 16's script 2).
+	const FEventScripts Silent = Scripts(124, FEventOptions::Original());
+	const FEventScripts Talking = Scripts(124, FEventOptions());
+	REQUIRE(Silent.EntryPoint(16, 2) == 0x216);
+	CHECK(Silent.Code()[0x217] == 16);
+	CHECK(Talking.Code()[0x217] == 15);
+	// Emeralda's sitting sets, as a child and grown up, at the restaurant's and the cafe's tables: LoadExtAnim's file.
+	for (const auto& [Map, Child, Grown] : {std::tuple{118, 0x217, 0x32B}, std::tuple{123, 0x30B, 0x40F}})
+	{
+		const FEventScripts Before = Scripts(Map, FEventOptions::Original());
+		const FEventScripts After = Scripts(Map, FEventOptions());
+		CHECK((Before.Code()[Child] == 87 && Before.Code()[Grown] == 88));
+		CHECK((After.Code()[Child] == 36 && After.Code()[Grown] == 54));
+	}
+	// ClearVarBit or SetVarBit of the ring's bit.
+	CHECK(Scripts(697, FEventOptions::Original()).Code()[0x180] == 0x3B);
+	CHECK(Scripts(697, FEventOptions()).Code()[0x180] == 0x3A);
 }

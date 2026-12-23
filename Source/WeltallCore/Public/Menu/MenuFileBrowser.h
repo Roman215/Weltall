@@ -50,10 +50,13 @@ namespace Weltall
 
 		/** Whether a file's extension is one the browser offers. */
 		WELTALLCORE_API static bool IsOffered(const std::filesystem::path& File);
-		/** A name in the game's font's characters: an underscore as a space, any other character it lacks a question mark. */
+		/**
+		 * A name (UTF-8) in the menus' characters: an underscore as a space, any other character they lack a question mark.
+		 * They have the accented letters of FMesFont and, in Japanese, the Japanese release's.
+		 */
 		WELTALLCORE_API static std::string DisplayName(const std::filesystem::path& Name);
 		/** A name of the player's (UTF-8) as DisplayName shows it, shortened to Letters with ".." at its end where it is longer. */
-		WELTALLCORE_API static std::string ShortDisplayName(std::string_view Name, std::size_t Letters);
+		WELTALLCORE_API static std::string ShortDisplayName(std::string_view Name, int32 Letters);
 
 	private:
 		void Show(const std::filesystem::path& Folder);

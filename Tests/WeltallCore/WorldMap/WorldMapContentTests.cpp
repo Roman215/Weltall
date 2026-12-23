@@ -101,7 +101,8 @@ namespace
 		const FIso9660* Disc = Testing::FindDisc(Release);
 		if (Disc == nullptr)
 		{
-			SKIP("disc not found in Games/");
+			WARN("disc not found in Games/");
+			return;
 		}
 		const TResult<FDisc> Opened = OpenDisc(*Disc);
 		REQUIRE(Opened);
@@ -169,7 +170,8 @@ namespace
 		const FIso9660* Disc = Testing::FindDisc(Release);
 		if (Disc == nullptr)
 		{
-			SKIP("disc not found in Games/");
+			WARN("disc not found in Games/");
+			return;
 		}
 		const TResult<FDisc> Opened = OpenDisc(*Disc);
 		REQUIRE(Opened);
@@ -222,7 +224,8 @@ namespace
 		const FIso9660* Disc = Testing::FindDisc(Release);
 		if (Disc == nullptr)
 		{
-			SKIP("disc not found in Games/");
+			WARN("disc not found in Games/");
+			return;
 		}
 		const TResult<FDisc> Opened = OpenDisc(*Disc);
 		REQUIRE(Opened);

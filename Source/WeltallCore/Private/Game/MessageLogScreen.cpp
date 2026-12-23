@@ -1,8 +1,8 @@
 #include "Game/MessageLogScreen.h"
 
 #include "Menu/OptionsText.h"
+#include "Text/MesCharacters.h"
 #include "Text/MesFont.h"
-#include "Text/MesGlyphs.h"
 #include "Text/MesRender.h"
 #include "Text/MessageLog.h"
 
@@ -74,9 +74,10 @@ namespace Weltall
 		{
 			std::vector<FMesPlacedGlyph> Line;
 			int16 X = 0;
-			for (const char Character : Text)
+			while (!Text.empty())
 			{
-				const FMesCode Code = MesCodeOfCharacter(Character).value_or(*MesCodeOfCharacter(' '));
+				const auto [Code, Bytes] = PlainCodeAt(Font, Text);
+				Text.remove_prefix(Bytes);
 				Line.push_back({Code, X, 0});
 				X = static_cast<int16>(X + Font.WidthUnits(Code));
 			}
@@ -219,18 +220,19 @@ namespace Weltall
 
 	bool FMessageLogScreen::IsSpeaker(int32 Message, int32 Line) const
 	{
-		// As the English script writes a speaker: a short line of a name, above the speech's opening quote.
+		// As the script writes a speaker: a short line of a name, above the speech's opening quote.
 		const FLoggedMessage& Logged = (*Messages)[static_cast<std::size_t>(Message)];
 		if (Line != 0 || Logged.Lines.size() < 2 || Logged.Lines[0].empty() || Logged.Lines[0].size() > LongestSpeaker || Logged.Lines[1].empty())
 		{
 			return false;
 		}
-		const std::optional<FMesCode> Quote = MesCodeOfCharacter('"');
-		if (!Quote || !(Logged.Lines[1].front().Code == *Quote))
+		const bool bJapanese = Font.Encoding().IsJapanese();
+		const std::optional<FMesCharacterCode> Quote = FMesCharacters::Of(Font.Encoding()).CodeAt(bJapanese ? "「" : "\"");
+		if (!Quote || !(Logged.Lines[1].front().Code == Quote->Code))
 		{
 			return false;
 		}
-		return std::none_of(Logged.Lines[0].begin(), Logged.Lines[0].end(), [&Quote](const FMesPlacedGlyph& Glyph) { return Glyph.Code == *Quote; });
+		return std::none_of(Logged.Lines[0].begin(), Logged.Lines[0].end(), [&Quote](const FMesPlacedGlyph& Glyph) { return Glyph.Code == Quote->Code; });
 	}
 
 	void FMessageLogScreen::TypeRows(std::span<const int32> Shown)
@@ -241,20 +243,24 @@ namespace Weltall
 		}
 		Typed.assign(Shown.begin(), Shown.end());
 		std::fill(Image.begin(), Image.end(), uint16{0});
-		const std::span<uint16> Units(Image);
+		ImageGlyphs.Marks.clear();
+		const FMesImage Whole = MesImageOf(&Font, Image, ImagePitch, ImageGlyphs);
 		for (std::size_t Slot = 0; Slot < Shown.size(); ++Slot)
 		{
 			const FRow& Row = Rows[static_cast<std::size_t>(Shown[Slot])];
-			const std::span<uint16> Strip = Units.subspan(Slot / 2 * ImagePitch * StripRows);
+			const std::size_t First = Slot / 2 * ImagePitch * StripRows;
+			const FMesImage Strip{Whole.Units.subspan(First), ImagePitch, Whole.Marks.empty() ? Whole.Marks : Whole.Marks.subspan(First)};
 			for (const FMesPlacedGlyph& Glyph : (*Messages)[static_cast<std::size_t>(Row.Message)].Lines[static_cast<std::size_t>(Row.Line)])
 			{
 				if (Glyph.XUnits * Font.UnitPixels() / 4 + GlyphUnits <= ImagePitch)
 				{
-					DrawMesGlyph(&Font, Glyph.Code, Strip, ImagePitch, Glyph.XUnits, static_cast<int32>(Slot & 1), Glyph.StepBudget);
+					DrawMesGlyph(&Font, Glyph.Code, Strip, Glyph.XUnits, static_cast<int32>(Slot & 1), Glyph.StepBudget);
 				}
 			}
 		}
-		PictureVram.Upload({{0, 0, ImagePitch, StripRows * MostShownLines / 2}, Image});
+		FVramImage Picture{{0, 0, ImagePitch, StripRows * MostShownLines / 2}, Image};
+		Picture.Glyphs = ImageGlyphs;
+		PictureVram.Upload(Picture);
 	}
 
 	void FMessageLogScreen::Build(FDrawList& Out, std::vector<FTextButtonCell>& Cells)

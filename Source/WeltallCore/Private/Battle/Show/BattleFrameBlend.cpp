@@ -289,7 +289,10 @@ namespace Weltall
 			return;
 		}
 
-		Blend.View = BlendedViewMove(FAffine::From(Previous->View), FAffine::From(Latest.View), Alpha);
+		const auto Focus = [](const FBattleFrameKeep& Frame)
+		{ return std::array<float, 3>{static_cast<float>(Frame.Target[0]), static_cast<float>(Frame.Target[1]), static_cast<float>(Frame.Target[2])}; };
+		const FViewBlend Views = FViewBlend::Make(FAffine::From(Previous->View), Focus(*Previous), FAffine::From(Latest.View), Focus(Latest), Alpha);
+		Blend.View = Views.Between.ToMove();
 		Scratch.Keys.clear();
 		for (std::size_t Index = 0; Index < Previous->Anchors.size(); ++Index)
 		{
@@ -300,15 +303,8 @@ namespace Weltall
 		{
 			const FBattleFrameAnchor& Now = Latest.Anchors[Index];
 			const auto Found = std::lower_bound(Scratch.Keys.begin(), Scratch.Keys.end(), std::pair<uint64, uint32>(Now.Key, 0));
-			if (Found == Scratch.Keys.end() || Found->first != Now.Key)
-			{
-				continue;
-			}
-			const FBattleFrameAnchor& Then = Previous->Anchors[Found->second];
-			if (!HasJumped(Now.World, Then.World))
-			{
-				Blend.Moves[Index] = BlendedViewMove(Then.Matrix, Now.Matrix, Alpha);
-			}
+			const FBattleFrameAnchor* Then = Found != Scratch.Keys.end() && Found->first == Now.Key ? &Previous->Anchors[Found->second] : nullptr;
+			Blend.Moves[Index] = Then != nullptr && !HasJumped(Now.World, Then->World) ? Views.Move(Then->Matrix, Now.Matrix) : Blend.View;
 		}
 
 		Blend.CentreX = Lerp(static_cast<float>(Previous->CentreX), Blend.CentreX, Alpha);

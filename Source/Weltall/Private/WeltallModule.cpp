@@ -4,6 +4,7 @@
 #include "Modules/ModuleManager.h"
 #include "ShaderCore.h"
 #include "Shell/GameVersion.h"
+#include "Shell/GraphicsStart.h"
 #include "WeltallLog.h"
 
 DEFINE_LOG_CATEGORY(LogWeltall);
@@ -18,6 +19,7 @@ namespace
 			// The renderer's shaders live in the project's Shaders folder, mapped before any compile.
 			AddShaderSourceDirectoryMapping(TEXT("/Weltall"), FPaths::Combine(FPaths::ProjectDir(), TEXT("Shaders")));
 			UE_LOG(LogWeltall, Display, TEXT("Weltall %s"), *GameVersion());
+			GraphicsStart::Choose();
 #if PLATFORM_ANDROID
 			EKeys::AddKey(FKeyDetails(FKey(TEXT("Gamepad_Auxiliary_C")), NSLOCTEXT("WeltallInput", "AuxiliaryC", "Gamepad C"), FKeyDetails::GamepadKey));
 			EKeys::AddKey(FKeyDetails(FKey(TEXT("Gamepad_Auxiliary_Z")), NSLOCTEXT("WeltallInput", "AuxiliaryZ", "Gamepad Z"), FKeyDetails::GamepadKey));
@@ -28,6 +30,7 @@ namespace
 		virtual void ShutdownModule() override
 		{
 			HidGamepads::Unregister();
+			GraphicsStart::End();
 		}
 	};
 }

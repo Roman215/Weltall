@@ -1,5 +1,5 @@
 #include "Rendering/VramTexture.h"
-#include "Rendering/TextureModLibrary.h"
+#include "FineGlyphTexture.h"
 #include "TextureReplacementGpu.h"
 
 #include "GlobalShader.h"
@@ -101,15 +101,9 @@ void FVramTexture::SetUpscaled(bool bUpscaled)
 	}
 }
 
-bool FVramTexture::Follow(const Weltall::FVram& Vram, std::span<const Weltall::FTextureRegion> Regions, std::span<const Weltall::FTexturePictureSeed> Seeds)
-{
-	FollowReplacements(Vram, Regions, Seeds);
-	return Follow(Vram);
-}
-
 bool FVramTexture::Follow(const Weltall::FVram& Vram)
 {
-	if (!FTextureModLibrary::IsActive()) FollowReplacements(Vram, {}, {});
+	ReleaseUnusedReplacements(Vram);
 	const bool bSameLineage = bSent && Vram.Lineage() == SentLineage;
 	if (bSameLineage && Vram.Revision() == SentRevision && !bSendAll)
 	{
@@ -142,6 +136,14 @@ bool FVramTexture::Follow(const Weltall::FVram& Vram)
 	{
 		Copy->Edges.Reset();
 	}
+	const std::span<const uint32> SourceMarks = Vram.GlyphMarks();
+	Copy->Marks.SetNumUninitialized(static_cast<int32>(SourceMarks.size()), EAllowShrinking::No);
+	Copy->Font.Reset();
+	if (!SourceMarks.empty())
+	{
+		FMemory::Memcpy(Copy->Marks.GetData(), SourceMarks.data(), SourceMarks.size() * sizeof(uint32));
+		Copy->Font = FFineGlyphTexture::Of(Vram.GlyphFont());
+	}
 	ENQUEUE_RENDER_COMMAND(FollowVram)([this, Copy](FRHICommandListImmediate& RHICmdList)
 	{
 		const FUpdateTextureRegion2D Region(0, 0, 0, 0, Weltall::FVram::Width, Weltall::FVram::Rows);
@@ -150,6 +152,19 @@ bool FVramTexture::Follow(const Weltall::FVram& Vram)
 		{
 			RHICmdList.UpdateTexture2D(Edges, 0, Region, Weltall::FVram::Width, Copy->Edges.GetData());
 			bEdgesSent = true;
+		}
+		GlyphFont = Copy->Font;
+		if (!Copy->Marks.IsEmpty())
+		{
+			const FIntPoint Size(Weltall::FVram::Width, Weltall::FVram::Height);
+			if (!GlyphMarks.IsValid())
+			{
+				GlyphMarks = RHICmdList.CreateTexture(FRHITextureCreateDesc::Create2D(TEXT("VramGlyphMarks"), Size, PF_R32_UINT)
+					.SetFlags(ETextureCreateFlags::ShaderResource)
+					.SetInitialState(ERHIAccess::SRVMask));
+			}
+			const FUpdateTextureRegion2D Console(0, 0, 0, 0, Size.X, Size.Y);
+			RHICmdList.UpdateTexture2D(GlyphMarks, 0, Console, Size.X * sizeof(uint32), reinterpret_cast<const uint8*>(Copy->Marks.GetData()));
 		}
 		for (std::size_t Row = 0; Row < Pending.size(); ++Row)
 		{
@@ -175,12 +190,19 @@ void FVramTexture::ReleaseRHI()
 {
 	Units.SafeRelease();
 	Edges.SafeRelease();
+	GlyphMarks.SafeRelease();
+	GlyphFont.Reset();
 	ReplacementGpu->ReleaseRHI();
 	for (int32 Depth = 0; Depth < 2; ++Depth)
 	{
 		DoubledTexels[Depth].SafeRelease();
 		UpscaledTexels[Depth].SafeRelease();
 	}
+}
+
+FVramTexture::FGlyphs FVramTexture::Glyphs() const
+{
+	return GlyphFont.IsValid() ? FGlyphs{GlyphMarks, GlyphFont->Texture(), GlyphFont->Scale()} : FGlyphs{};
 }
 
 FVramTexture::FUpscaled FVramTexture::Upscaled(FRDGBuilder& GraphBuilder) const

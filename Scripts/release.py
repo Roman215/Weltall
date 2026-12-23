@@ -1,6 +1,6 @@
 """Builds a release of the game and drafts it on GitHub.
 
-    python Scripts/release.py 0.8.0                      # the three Shipping packages, their files, a draft release
+    python Scripts/release.py 0.8.0                      # every platform's package, their files, a draft release
     python Scripts/release.py 0.8.0 --archives-only      # the files alone, to look at before drafting
     python Scripts/release.py 0.8.0 --platforms Windows  # one platform
 
@@ -12,6 +12,11 @@ Weltall-<version>-Android.apk, signed with the project's key), each with ...-sym
 whoever builds releases (it turns a player's crash report into source lines). Launchers that install releases from
 GitHub pick a player's file by those words. The notes go beside them as Weltall-<version>-notes.md.
 
+The SDL version's files, Weltall-<version>-Windows-SDL.zip and Weltall-<version>-Linux-SDL.zip, are package_sdl.py's. Their
+names leave out the processor, so that a launcher takes the other version's file first. Weltall-<version>-macOS-SDL.zip is
+the app GitHub's Macs built from the same commit: start that with "gh workflow run apple.yml" once the commit is pushed, and
+run this when it has finished.
+
 Without --archives-only a draft release is made with the GitHub CLI (gh, logged in), the players' files attached and
 the notes as its text, and the commit is tagged v<version> here. Nothing is published: the draft waits on the
 release page to be read, edited and published by hand, which creates the tag on GitHub. GitHub attaches the tag's
@@ -19,123 +24,115 @@ source code to the release by itself.
 """
 
 import argparse
+import json
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 RELEASES = REPO / "out" / "releases"
-PLATFORMS = ["Windows", "Linux", "Android"]
+PLATFORMS = ["Windows", "Linux", "Android", "Windows-SDL", "Linux-SDL", "macOS-SDL"]
 # What players download for each platform: a zip of the package, but Android's APK, which installs as it is.
 PLAYERS_FILE = {"Android": ".apk"}
 # Each platform's name in the release's files: its system and processor, as launchers pick a player's file by them.
-RELEASE_NAME = {"Windows": "Windows-x64", "Linux": "Linux-x64", "Android": "Android"}
+RELEASE_NAME = {"Windows": "Windows-x64", "Linux": "Linux-x64"}
+# The workflow that builds the macOS app, what it uploads, and the app's file in that.
+APPLE_WORKFLOW = "apple.yml"
+APPLE_ARTIFACT = "weltall-sdl-apple"
+MACOS_FILE = "WeltallSdl-macOS.zip"
 VERSION = re.compile(r"\d+\.\d+\.\d+")
 PROJECT_VERSION = re.compile(r"^ProjectVersion=(.*)$", re.MULTILINE)
 
 NOTES = """\
-Weltall {version} is a native port of *Xenogears* (PlayStation, 1998), rebuilt in Unreal Engine 5.
-You'll need your own copy of the USA release or a supported English undub. No game data is included.
+Weltall {version} is a native port of *Xenogears* (PlayStation, 1998), rebuilt in Unreal Engine 5. You need your own copy
+of the game: the USA version, the original Japanese version or a supported English undub. No game data is included.
 
 ## What's new
 
-### Setup and menus
+### macOS and the SDL version
 
-- Choose a folder containing your discs on Windows or Linux, without copying them into `Games`.
-  Use **Choose folder** on the missing-disc screen or **Options → Saves → Disc folder**.
-- Add RecompLauncher support, including disc selection, settings and save locations. Desktop downloads
-  now name their system and processor: `Windows-x64` and `Linux-x64`.
-  [Issue #66](https://github.com/Roman215/Weltall/issues/66)
-- Choose the save/load animation's duration in **Options → Display**: Off, Original, or 1, 2 or 3 seconds.
-  Original uses the console's timing. Off remains the default.
-  [Issue #63](https://github.com/Roman215/Weltall/issues/63)
-- Use L1/R1 to move a page at a time through the Equip screen's weapon, accessory and Gear-part lists.
-  [Issue #58](https://github.com/Roman215/Weltall/issues/58)
+- Weltall now runs on macOS 13.3 or later, on Apple silicon and Intel Macs. I don't have a Mac, so please tell me how it goes.
+- It's a second version of Weltall that uses SDL instead of Unreal Engine, with the same options, saves and mods. It's also
+  available for Windows and Linux, as a much smaller download. Use it if the normal version doesn't run well for you.
 
-### Balance options
+### Languages
 
-- Reduce experience and gold to None, 1/4, 1/2 or 3/4 of normal, alongside the existing higher rates.
-- Turn **Deathblow levels** off to learn Deathblows through practice before their normal level
-  requirements. Story requirements still apply.
-- Choose **Battle rules** (Original or Rebalanced) and **Arena rules** (Original, Basic or Expert)
-  directly from the Balance page. These choose the rules; rebalanced enemy, item and Gear data still
-  comes from your discs or mods. Both settings default to Original.
+- You can now play the original Japanese version, with its own text, voices, movies and saves.
+  [Issue #73](https://github.com/Roman215/Weltall/issues/73)
+- Weltall's menus are now also in French, Italian, Spanish and Portuguese, and in Japanese with the Japanese version. They
+  follow the game's language. To choose another, use **Menu language** under **Options → Sound & Language**.
+- If you have discs in more than one language, choose which to play with **Game language** under
+  **Options → Sound & Language**.
+- I rewrote many of the option names and descriptions to make them clearer.
+
+### Options
+
+- **Story mode** lets you win battles in one hit and turns off random battles.
+- **Deathblow practice** makes Deathblows faster to learn. [Issue #77](https://github.com/Roman215/Weltall/issues/77)
+- **New Game+ anytime** offers New Game+ without a clear save. [Issue #84](https://github.com/Roman215/Weltall/issues/84)
+- **Damage cap** can be turned off to do more than 9,999 damage.
+- **Battle text boxes** can fit the boxes in story battles to their text.
+- **Weight units** shows characters' weight in kilograms.
+- **Lock mouse to window** can be turned off to use the mouse freely when you play in a window.
+  [Issue #69](https://github.com/Roman215/Weltall/issues/69)
+- The camera can tilt lower on the field. [Issue #71](https://github.com/Roman215/Weltall/issues/71)
+- Press □ to sort your items, equipment and Gear parts. [Issue #58](https://github.com/Roman215/Weltall/issues/58)
+- The title screen now tells you when a new version is out, and Options opens the download page. You can turn this off with
+  **Check at startup**. [Issue #71](https://github.com/Roman215/Weltall/issues/71)
+
+### Mods
+
+- The Xenogears HD texture pack works without its own program. Put its zip file in `Assets/textures`.
+  [Issue #79](https://github.com/Roman215/Weltall/issues/79)
+- Texture packs can stay in their zip files.
+- You can use a font of your own that's drawn at your screen's resolution.
+  [Issue #78](https://github.com/Roman215/Weltall/issues/78)
+- Discs patched with Perfect Works Build 0.12.1 can be played directly. If you add the mod to the `Mods` folder instead,
+  its rebalances and battle dialogue windows still need version 0.11.4.
 
 ### Fixes
 
-- Add **Original field camera** to use the game's angles and distance. Free camera framing also keeps
-  your chosen turn during ordinary dialogue, including Yui's kitchen conversation, while staged
-  cutscenes can still use the game's view. [Issue #62](https://github.com/Roman215/Weltall/issues/62)
-- Draw complete battle dialogue windows on prepatched Perfect Works Build discs, including the first
-  battle in Lahan. [Issue #64](https://github.com/Roman215/Weltall/issues/64)
-- Allow Billy's partially used ammunition to be reloaded with the same type. Full loads use no spare
-  ammunition, and the Equip screen shows the remaining shots.
-  [Issue #65](https://github.com/Roman215/Weltall/issues/65)
-- Avoid the failing field MSAA pipeline on Android's Adreno 650 graphics hardware. This addresses the
-  startup failure in the Galaxy Note 20 Ultra log; confirmation on the affected phone is still needed.
-  [Issue #70](https://github.com/Roman215/Weltall/issues/70)
-- Request the display's highest supported refresh rate on Android, including after returning to the app.
-  [Issue #68](https://github.com/Roman215/Weltall/issues/68)
-
-### Mod compatibility
-
-Perfect Works Build 0.11.4 is the tested version. The changed rebalance and battle dialogue code
-in 0.12.x is not supported; those parts keep the original game's behavior, and the log explains
-which files were left out.
-
-The [modding guide](https://github.com/Roman215/Weltall/blob/main/Docs/Modding.md#digits-in-place-of-punctuation)
-now explains how to recover punctuation that appears as digits when another font replaces the script's font.
-[Issue #74](https://github.com/Roman215/Weltall/issues/74)
+- If DirectX 12 freezes at startup, Weltall now uses DirectX 11 the next time. You can also choose it with **Graphics API**
+  under **Options → Display**. [Issue #87](https://github.com/Roman215/Weltall/issues/87)
+- Fixed a crash at startup on phones with Adreno 6xx graphics. [Issue #70](https://github.com/Roman215/Weltall/issues/70)
+- Fixed movies that stopped early on discs patched with Perfect Works Build.
+  [Issue #60](https://github.com/Roman215/Weltall/issues/60)
+- Fixed a battle with Chu-Chu that could hang when a move was cut short.
+- Fixed Xenogears and Crescens standing at the wrong height or angle, and camera stutter while turning.
+  [Issue #67](https://github.com/Roman215/Weltall/issues/67)
+- Fixed files with names in other languages stopping the game on some Windows systems.
+- Fixed more of the original game's mistakes: scenes that emptied before the screen was dark, slips in some towns, and the
+  arrow in battle dialogue. Each has its own row on the Fixes page.
 
 ## Playing
 
-1. Download the Windows or Linux zip below and unzip it wherever you want.
-2. Put both disc images in the `Games` folder, or use **Choose folder** when Weltall starts to select
-   the folder containing them. BIN/CUE, raw IMG and CHD made from raw images preserve movie audio.
-   Movies are silent with 2048-byte data-only images.
-3. Run `Weltall.exe` on Windows 10 or 11 (64-bit, DirectX 12), or `Weltall.sh` on Linux (64-bit, Vulkan).
+1. Download the zip for your system below and unzip it wherever you like. To update, unzip it into the folder you
+   already have and replace the files.
+2. Put your disc images in the `Games` folder, or press **Choose folder** when Weltall starts. Use BIN/CUE or CHD if you
+   can: most ISO files have no sound in the movies.
+3. Run `Weltall.exe` on Windows 10 or 11 (64-bit, DirectX 12 or 11), or `Weltall.sh` on Linux (64-bit, Vulkan).
 
-On Android 10 or later (64-bit, Vulkan), install the APK instead. Copy the disc images from a computer
-by USB into a folder inside the device's Download folder, such as `Download/Xenogears` (Android doesn't
-let apps pick Download itself), then start Weltall, tap **Add folder** and pick that folder. Weltall
-isn't on Google Play or registered with Google. When you open the APK, your phone may ask you to allow
-your browser or file manager to install apps. The
-[README](https://github.com/Roman215/Weltall#android) explains how.
+On a Mac, download the `macOS-SDL` zip. macOS blocks the app the first time: try to open it, then click **Open Anyway** under
+**System Settings → Privacy & Security**.
 
-On Windows, settings and saves are in `%LOCALAPPDATA%\\Weltall`. On Linux, settings are in
-`~/.config/Weltall` and saves are in `~/.local/share/Weltall/Saves`. On Android, the Saves page in
-Options backs them up to a file and restores them. You can import PlayStation memory-card saves from the
-Saves page in Options. See the
-[README](https://github.com/Roman215/Weltall#playing) for controls and more details.
-
-For a portable Windows or Linux installation, create a `Portable` folder beside `Games` before
-starting the game. Weltall copies your existing settings and saves there on the first launch and uses
-that folder from then on.
+For phones and tablets with Android 10 or later, download the APK. The
+[README](https://github.com/Roman215/Weltall#android) explains how to install it and add your discs. It also covers
+controls, saves and everything else.
 
 ## What to expect
 
-Both discs are playable, and gameplay behavior has been checked against the original game's code.
-I've finished my own playthrough, including the ending and a clear save. Automated tests have run
-every map and story battle, along with long stretches of the story from save to save. You can play
-from start to finish, and I'm fixing reported issues as they come in.
+The game is playable from start to finish on both discs. I've played it through to the end, automated tests cover every
+map and story battle, and I fix problems as people report them.
 
-Players have run the Linux build on a Steam Deck and on CachyOS with an AMD graphics card. If you run
-into problems on Linux, please report them.
-
-I've played the Android version on my own phone, and it's also been checked on Android's emulator.
-If you run into problems on Android, please report them with your phone or tablet's model.
-
-If the game stops with an error on screen, attach the log file it names to a
-[bug report](https://github.com/Roman215/Weltall/issues/new?template=bug_report.md) and describe what you
-were doing. If it crashes, zip and attach the newest folder in `%LOCALAPPDATA%\\Weltall\\Saved\\Crashes`
-(Windows) or `~/.config/Epic/Weltall/Saved/Crashes` (Linux). On Android, tap **Save the log** on the
-error screen or reopen the game and use **Options → Saves → Save the log**. Attach the zip file it
-saves. A save from just before the problem helps too.
+If something goes wrong, please open a
+[bug report](https://github.com/Roman215/Weltall/issues/new?template=bug_report.md). The README explains
+[which files to attach](https://github.com/Roman215/Weltall#reporting-a-problem).
 
 ## Support
 
-If you'd like to help support Weltall or my future ports, you can do so through
+If you'd like to support Weltall or my future ports, you can do so through
 [GitHub Sponsors](https://github.com/sponsors/Roman215) or [Ko-fi](https://ko-fi.com/roman215).
 """
 
@@ -185,16 +182,40 @@ def check_pushed(commit):
 
 
 def build(platform, commit):
-    """The platform's Shipping package of commit built, run and archived by package.py; the archives' paths."""
-    print(f"release: building the Shipping package for {platform}")
-    status = subprocess.run([sys.executable, str(REPO / "Scripts" / "package.py"), "Shipping", "--archive",
-                             "--platform", platform, "--revision", commit]).returncode
+    """The platform's package of commit built, run and archived by its script; the archives' paths."""
+    if platform == "macOS-SDL":
+        return macos_app(commit)
+    print(f"release: building the package for {platform}")
+    system, _, sdl = platform.partition("-")
+    script = ["package_sdl.py"] if sdl else ["package.py", "Shipping"]
+    status = subprocess.run([sys.executable, str(REPO / "Scripts" / script[0]), *script[1:], "--archive",
+                             "--platform", system, "--revision", commit]).returncode
     if status != 0:
-        refuse(f"the {platform} package failed (exit status {status}): see package.py's output above")
-    revision = (REPO / "out" / "builds" / "Shipping" / platform / "Revision.txt").read_text(encoding="utf-8").strip()
+        refuse(f"the {platform} package failed (exit status {status}): see {script[0]}'s output above")
+    folder = REPO / "out" / "builds" / ("Sdl" if sdl else "Shipping") / system
+    revision = (folder / "Revision.txt").read_text(encoding="utf-8").strip()
     if revision != git("rev-parse", "--short", commit):
         refuse(f"the {platform} package is of {revision}, not of {commit[:7]}")
-    return RELEASES / f"Weltall-{revision}-{platform}{players_file(platform)}", RELEASES / f"Weltall-{revision}-{platform}-symbols.zip"
+    name = f"Weltall-{revision}-SDL-{system}" if sdl else f"Weltall-{revision}-{system}"
+    return RELEASES / f"{name}{players_file(platform)}", RELEASES / f"{name}-symbols.zip"
+
+
+def macos_app(commit):
+    """The macOS app GitHub built from commit, fetched into RELEASES; its path, and one for the symbols it has none of."""
+    runs = json.loads(subprocess.run(["gh", "run", "list", "--workflow", APPLE_WORKFLOW, "--commit", commit, "--status", "success",
+                                      "--json", "databaseId"], cwd=REPO, capture_output=True, text=True, check=True).stdout)
+    if not runs:
+        refuse(f"GitHub has built no macOS app of {commit[:7]}: run it with \"gh workflow run {APPLE_WORKFLOW}\" and wait for its end")
+    RELEASES.mkdir(parents=True, exist_ok=True)
+    fetched = RELEASES / f"Weltall-{commit[:7]}-SDL-macOS.zip"
+    with tempfile.TemporaryDirectory(dir=RELEASES) as folder:
+        subprocess.run(["gh", "run", "download", str(runs[0]["databaseId"]), "--name", APPLE_ARTIFACT, "--dir", folder], cwd=REPO, check=True)
+        (Path(folder) / MACOS_FILE).replace(fetched)
+    return fetched, fetched.with_name(f"{fetched.stem}-symbols.zip")
+
+
+def release_name(platform):
+    return RELEASE_NAME.get(platform, platform)
 
 
 def players_file(platform):
@@ -205,7 +226,7 @@ def main():
     sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("version", help="the release's version, as ProjectVersion has it (0.8.0)")
-    parser.add_argument("--platforms", nargs="+", default=PLATFORMS, choices=PLATFORMS, help="the platforms to release (default: all three)")
+    parser.add_argument("--platforms", nargs="+", default=PLATFORMS, choices=PLATFORMS, help="the platforms to release (default: all)")
     parser.add_argument("--archives-only", action="store_true", help="write the players' files and the notes, but tag and draft nothing")
     args = parser.parse_args()
     if not VERSION.fullmatch(args.version):
@@ -213,16 +234,16 @@ def main():
 
     check_source(args.version)
     commit = git("rev-parse", "HEAD")
-    if not args.archives_only:
+    if not args.archives_only or "macOS-SDL" in args.platforms:
         check_pushed(commit)
 
     players = []
     for platform in args.platforms:
         archive, symbols = build(platform, commit)
-        named = RELEASES / f"Weltall-{args.version}-{RELEASE_NAME[platform]}{players_file(platform)}"
+        named = RELEASES / f"Weltall-{args.version}-{release_name(platform)}{players_file(platform)}"
         archive.replace(named)
         if symbols.is_file():
-            symbols.replace(RELEASES / f"Weltall-{args.version}-{RELEASE_NAME[platform]}-symbols.zip")
+            symbols.replace(RELEASES / f"Weltall-{args.version}-{release_name(platform)}-symbols.zip")
         players.append(named)
         print(f"release: {named.relative_to(REPO)}")
     notes = RELEASES / f"Weltall-{args.version}-notes.md"

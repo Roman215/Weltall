@@ -98,7 +98,7 @@ namespace Weltall
 		EventTextY = static_cast<int16>(Event.TextY);
 		const int16 Pitch = static_cast<int16>(Event.Text->WidthUnits() + ImageMargin);
 		EventTextImage.Rect = {TextVramX, TextVramY, Pitch, TextRows};
-		EventTextImage.Units.assign(static_cast<std::size_t>(Pitch) * TextRows, 0);
+		EventTextImage.Blank(static_cast<std::size_t>(Pitch) * TextRows);
 	}
 
 	void FBattleHud::DrawEventArrow()
@@ -106,10 +106,10 @@ namespace Weltall
 		const FBattleEventWork& Event = Battle->Event;
 		ListCursor.Count = DrawSheet(ArrowFrames + Event.ArrowFrame, ListCursor.Parts, 0, Event.ArrowX, Event.ArrowY, FullScale);
 		FMenuPrimitive& First = ListCursor.Parts[0][Buffer];
-		if (Event.Layout == EBattleMessageLayout::French)
+		if (Event.Layout != EBattleMessageLayout::Original || Battle->EventOptions.bMessageArrowTurned)
 		{
-			// The French translation's: the cursor's picture laid on a quad of its own, 11 by 8 from its first corner, which
-			// points it down, each corner reading a row higher (the second and fourth the first's and third's).
+			// The cursor's picture laid on a quad of its own, 11 by 8 from its first corner, which points it down, each corner
+			// reading a row higher (the second and fourth the first's and third's), as the French translation has it.
 			std::array<FMenuCorner, 4>& Corners = First.Corners;
 			const int16 X = Corners[0].X;
 			const int16 Y = Corners[0].Y;
@@ -203,7 +203,7 @@ namespace Weltall
 		if (Window.Stepped())
 		{
 			// A line's whole strip is uploaded, of which only the line's own width in its own plane is drawn.
-			DrawMesTypedLines(Text.Font, Window, EventTextImage.Units, Pitch, [this](int32 Strip)
+			DrawMesTypedLines(Text.Font, Window, MesImageOf(Text.Font, EventTextImage), [this](int32 Strip)
 			{
 				EventTextImage.Rect.Y = static_cast<int16>(TextVramY + Strip / 2 * TextRows);
 				Upload(EventTextImage);

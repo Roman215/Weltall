@@ -18,13 +18,13 @@ namespace Weltall
 		/** A fix the Custom page lists: the heading it shows under, its words, and its switch. */
 		struct FFixEntry
 		{
-			std::string_view Group;
+			OptionsText::FWords Group;
 			const OptionsText::FRow& Text;
 			bool& (*Switch)(FGameFixes&);
 		};
 
 		// The fixes by where they show, each group's heading the first entry's Group.
-		const std::array<FFixEntry, 67> FixTable = {{
+		const std::array<FFixEntry, 70> FixTable = {{
 			{FixGroup::Field, FixText::HpRecovery, [](FGameFixes& F) -> bool& { return F.Field.bRecoverPartyHpGivesHp; }},
 			{FixGroup::Field, FixText::InstantFades, [](FGameFixes& F) -> bool& { return F.Field.bZeroFrameFadeSnaps; }},
 			{FixGroup::Field, FixText::SlowFades, [](FGameFixes& F) -> bool& { return F.Field.bFadesRiseFromBlack; }},
@@ -37,6 +37,8 @@ namespace Weltall
 			{FixGroup::Field, FixText::BledavikHotel, [](FGameFixes& F) -> bool& { return F.Field.bHotelCountsWholeParty; }},
 			{FixGroup::Field, FixText::RamsusShip, [](FGameFixes& F) -> bool& { return F.Field.bShipSoundsAtTheirVolume; }},
 			{FixGroup::Field, FixText::LacanMemories, [](FGameFixes& F) -> bool& { return F.Field.bMemoryAmbienceFades; }},
+			{FixGroup::Field, FixText::SceneChanges, [](FGameFixes& F) -> bool& { return F.Field.bScenesEndInTheDark; }},
+			{FixGroup::Field, FixText::TownMistakes, [](FGameFixes& F) -> bool& { return F.Field.bTownSlips; }},
 			{FixGroup::Field, FixText::WidescreenCharacters, [](FGameFixes& F) -> bool& { return F.Field.bActorsRunInWideView; }},
 			{FixGroup::Field, FixText::PartySprites, [](FGameFixes& F) -> bool& { return F.Field.bPartySpritesFollowTheirFile; }},
 			{FixGroup::Field, FixText::RpsHelp, [](FGameFixes& F) -> bool& { return F.Field.bRpsHelper; }},
@@ -85,6 +87,7 @@ namespace Weltall
 			{FixGroup::Battle, FixText::StageColors, [](FGameFixes& F) -> bool& { return F.BattleShow.bTintKeepsStagePalettes; }},
 			{FixGroup::Battle, FixText::BattleEvents, [](FGameFixes& F) -> bool& { return F.BattleEvents.bWaitedStartNamesActor; }},
 			{FixGroup::Battle, FixText::EventDefeats, [](FGameFixes& F) -> bool& { return F.BattleEvents.bUnscriptedDefeatIsLost; }},
+			{FixGroup::Battle, FixText::BattleTextArrow, [](FGameFixes& F) -> bool& { return F.BattleEvents.bMessageArrowTurned; }},
 			{FixGroup::WorldMap, FixText::Landmarks, [](FGameFixes& F) -> bool& { return F.WorldMap.bStoryObjectBackAfterBattle; }},
 			{FixGroup::WorldMap, FixText::SeaBlastSound, [](FGameFixes& F) -> bool& { return F.WorldMap.bScene14SweepHeard; }},
 			{FixGroup::WorldMap, FixText::MahanonFalls, [](FGameFixes& F) -> bool& { return F.WorldMap.bScene18EffectsWait; }},
@@ -127,9 +130,10 @@ namespace Weltall
 
 		namespace Modding
 		{
-			enum : int32 { Balance, Experience, Gold, Encounters, DeathblowLevels, BattleRules, ArenaRules, PartyChanges, ExplorationFastForward, Count };
+			enum : int32 { Balance, Experience, Gold, Encounters, DeathblowLevels, DeathblowPractice, BattleRules, ArenaRules, DamageCap, StoryMode, PartyChanges, NewGamePlus, ExplorationFastForward, Count };
 			constexpr int32 RewardRates = static_cast<int32>(OptionsText::Modding::RewardValues.size());
 			constexpr int32 EncounterRates = 5;
+			constexpr int32 PracticeRates = static_cast<int32>(OptionsText::Modding::DeathblowPracticeValues.size());
 			constexpr int32 BattleRuleChoices = static_cast<int32>(OptionsText::Modding::BattleRulesValues.size());
 			constexpr int32 ArenaRuleChoices = static_cast<int32>(OptionsText::Modding::ArenaRulesValues.size());
 		}
@@ -141,7 +145,7 @@ namespace Weltall
 			constexpr int32 ArenaChoices = 3;
 
 			/** A part's value: the mod's (Values' first) or the game's own. */
-			std::string Taken(bool bMods, const std::array<std::string_view, 2>& Values)
+			std::string Taken(bool bMods, const std::array<OptionsText::FWords, 2>& Values)
 			{
 				return std::string(Values[bMods ? 0 : 1]);
 			}
@@ -155,21 +159,80 @@ namespace Weltall
 
 		namespace Display
 		{
-			enum : int32 { FullScreen, WindowSize, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed, AutoAdvance,
-				BattleSpeed, BattleFlashes, BackgroundPause, Compass, CardAnimation, Count };
+			enum : int32 { UpdateFirst, FullScreen, WindowSize, WindowMouse, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed,
+				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
 
-			int32 Hidden(const FDisplayModes& Modes)
+			/**
+			 * The rows left out: the window's, the graphics API's and the updates' where the system offers nothing for them, the
+			 * weight's where it is in kilograms anyway.
+			 */
+			bool IsHidden(const FSettingsContext& Context, int32 Index)
 			{
-				return (Modes.bSupportsFullscreen ? 0 : 1) + (Modes.WindowSizes.empty() ? 1 : 0);
+				switch (Index)
+				{
+				case FullScreen:
+				case WindowMouse:
+					return !Context.Display.bSupportsFullscreen;
+				case WindowSize:
+					return Context.Display.WindowSizes.empty();
+				case WeightUnit:
+					return Context.bWeighsInKilograms;
+				case GraphicsApi:
+					return !Context.Display.bHasGraphicsApis;
+				case UpdateFirst:
+					return !Context.Updates || !Context.bUpdateFirst;
+				case Updates:
+					return !Context.Updates || Context.bUpdateFirst;
+				case UpdatesAtStart:
+					return !Context.Updates.has_value();
+				default:
+					return false;
+				}
 			}
 
-			int32 RowIndex(const FDisplayModes& Modes, int32 Row)
+			int32 Shown(const FSettingsContext& Context)
 			{
-				if (Modes.bSupportsFullscreen && Row == 0)
+				int32 Rows = 0;
+				for (int32 Index = 0; Index < Count; ++Index)
 				{
-					return FullScreen;
+					Rows += IsHidden(Context, Index) ? 0 : 1;
 				}
-				return Row + Hidden(Modes);
+				return Rows;
+			}
+
+			/** The setting at Row among those shown; Count past them. */
+			int32 RowIndex(const FSettingsContext& Context, int32 Row)
+			{
+				int32 Index = 0;
+				for (; Index < Count; ++Index)
+				{
+					if (!IsHidden(Context, Index) && Row-- == 0)
+					{
+						break;
+					}
+				}
+				return Index;
+			}
+
+			/** The updates' row: what is known of the newest release. */
+			FSettingsRow UpdatesRow(const FUpdateNews& News)
+			{
+				namespace Text = OptionsText::Updates;
+				const std::string Label(Text::Check.Label);
+				switch (News.State)
+				{
+				case EUpdateState::Asking:
+					return {Label, std::string(Text::Checking), OptionsText::Fill(Text::Check.Help)};
+				case EUpdateState::Current:
+					return {Label, std::string(Text::UpToDate), OptionsText::Fill(Text::Check.Help)};
+				case EUpdateState::Newer:
+					return {std::string(Text::Available.Label), News.Version, OptionsText::Fill(Text::Available.Help)};
+				case EUpdateState::Failed:
+					return {Label, std::string(Text::Failed), OptionsText::Fill(Text::FailedHelp)};
+				case EUpdateState::Unasked:
+					break;
+				}
+				return {Label, "", OptionsText::Fill(Text::Check.Help)};
 			}
 
 			/** The size shown: the player's choice, the window's own until there is one. */
@@ -262,7 +325,7 @@ namespace Weltall
 		switch (Page)
 		{
 		case ESettingsPage::Display:
-			return Display::Count - Display::Hidden(Context.Display);
+			return Display::Shown(Context);
 		case ESettingsPage::Sound:
 			return SoundPage::RowCount(Context.Sound);
 		case ESettingsPage::Camera:
@@ -290,7 +353,7 @@ namespace Weltall
 		switch (Page)
 		{
 		case ESettingsPage::Display:
-			switch (Display::RowIndex(Modes, Row))
+			switch (Display::RowIndex(Context, Row))
 			{
 			case Display::FullScreen:
 				return Shown(Text::Display::FullScreen, OnOff(Settings.Display.bFullScreen));
@@ -299,6 +362,8 @@ namespace Weltall
 				const FDisplaySize Size = Display::ShownSize(Settings, Modes);
 				return Shown(Text::Display::Resolution, Text::Fill(Text::Display::ResolutionValue, {std::to_string(Size.Width), std::to_string(Size.Height)}));
 			}
+			case Display::WindowMouse:
+				return Shown(Text::Display::WindowMouse, ChoiceName(Settings.Display.WindowMouse, Text::Display::WindowMouseValues));
 			case Display::Aspect:
 				return Shown(Text::Display::Aspect, ChoiceName(Settings.Display.Aspect, Text::Display::AspectValues));
 			case Display::IntegerScaling:
@@ -327,14 +392,25 @@ namespace Weltall
 				return Shown(Text::Display::TextSpeed, ChoiceName(Settings.TextSpeed, Text::Display::TextSpeedValues));
 			case Display::AutoAdvance:
 				return Shown(Text::Display::AutoAdvance, ChoiceName(Settings.AutoAdvance, Text::Display::AutoAdvanceValues));
+			case Display::BattleTextBoxes:
+				return Shown(Text::Display::BattleTextBoxes, ChoiceName(Settings.BattleMessageBoxes, Text::Display::BattleTextBoxesValues));
 			case Display::BattleSpeed:
 				return Shown(Text::Display::BattleSpeed, ChoiceName(Settings.BattleSpeed, Text::Display::BattleSpeedValues));
 			case Display::BattleFlashes:
 				return Shown(Text::Display::BattleFlashes, ChoiceName(Settings.Field.BattleFlashes, Text::Display::BattleFlashesValues));
 			case Display::CardAnimation:
 				return Shown(Text::Display::CardAnimation, ChoiceName(Settings.CardAnimation, Text::Display::CardAnimationValues));
+			case Display::WeightUnit:
+				return Shown(Text::Display::WeightUnit, ChoiceName(Settings.WeightUnit, Text::Display::WeightUnitValues));
 			case Display::Compass:
 				return Shown(Text::Display::Compass, ChoiceName(Settings.Field.Compass, Text::Display::CompassValues));
+			case Display::GraphicsApi:
+				return Shown(Text::Display::GraphicsApi, ChoiceName(Settings.Display.Graphics, Text::Display::GraphicsApiValues));
+			case Display::UpdateFirst:
+			case Display::Updates:
+				return Display::UpdatesRow(*Context.Updates);
+			case Display::UpdatesAtStart:
+				return Shown(Text::Updates::AtStart, OnOff(Settings.bCheckForUpdates));
 			default:
 				return Shown(Text::Display::PauseInBackground, OnOff(Settings.Display.bPauseInBackground));
 			}
@@ -349,12 +425,20 @@ namespace Weltall
 				return Shown(Text::Modding::Encounters, ChoiceName(Settings.Balance.Encounters, Text::Modding::EncounterValues));
 			case Modding::DeathblowLevels:
 				return Shown(Text::Modding::DeathblowLevels, OnOff(Settings.Balance.bDeathblowLevels));
+			case Modding::DeathblowPractice:
+				return Shown(Text::Modding::DeathblowPractice, ChoiceName(Settings.Balance.DeathblowPractice, Text::Modding::DeathblowPracticeValues));
 			case Modding::BattleRules:
 				return Shown(Text::Modding::BattleRules, ChoiceName(Settings.Balance.BattleRules, Text::Modding::BattleRulesValues));
 			case Modding::ArenaRules:
 				return Shown(Text::Modding::ArenaRules, ChoiceName(Settings.Balance.ArenaRules, Text::Modding::ArenaRulesValues));
+			case Modding::DamageCap:
+				return Shown(Text::Modding::DamageCap, OnOff(Settings.Balance.bDamageCap));
+			case Modding::StoryMode:
+				return Shown(Text::Modding::StoryMode, OnOff(Settings.Balance.bStoryMode));
 			case Modding::PartyChanges:
 				return Shown(Text::Modding::PartyChanges, OnOff(Settings.bPartyChangeAnywhere));
+			case Modding::NewGamePlus:
+				return Shown(Text::Modding::NewGamePlus, OnOff(Settings.bNewGamePlusAnyTime));
 			case Modding::ExplorationFastForward:
 				return Shown(Text::Modding::ExplorationFastForward, OnOff(Settings.Balance.bExplorationFastForward));
 			default:
@@ -493,7 +577,7 @@ namespace Weltall
 		switch (Page)
 		{
 		case ESettingsPage::Display:
-			switch (Display::RowIndex(Modes, Row))
+			switch (Display::RowIndex(Context, Row))
 			{
 			case Display::FullScreen:
 				Settings.Display.bFullScreen = !Settings.Display.bFullScreen;
@@ -521,6 +605,8 @@ namespace Weltall
 				Settings.Display.WindowSize = Next;
 				return true;
 			}
+			case Display::WindowMouse:
+				return StepChoice(Settings.Display.WindowMouse, Direction, static_cast<int32>(OptionsText::Display::WindowMouseValues.size()));
 			case Display::Aspect:
 				return StepChoice(Settings.Display.Aspect, Direction, 3);
 			case Display::IntegerScaling:
@@ -552,14 +638,26 @@ namespace Weltall
 				return StepChoice(Settings.TextSpeed, Direction, 4);
 			case Display::AutoAdvance:
 				return StepChoice(Settings.AutoAdvance, Direction, 4);
+			case Display::BattleTextBoxes:
+				return StepChoice(Settings.BattleMessageBoxes, Direction, static_cast<int32>(OptionsText::Display::BattleTextBoxesValues.size()));
 			case Display::BattleSpeed:
 				return StepChoice(Settings.BattleSpeed, Direction, BattleSpeedCount);
 			case Display::BattleFlashes:
 				return StepChoice(Settings.Field.BattleFlashes, Direction, 3);
 			case Display::CardAnimation:
 				return StepChoice(Settings.CardAnimation, Direction, static_cast<int32>(OptionsText::Display::CardAnimationValues.size()));
+			case Display::WeightUnit:
+				return StepChoice(Settings.WeightUnit, Direction, static_cast<int32>(OptionsText::Display::WeightUnitValues.size()));
 			case Display::Compass:
 				return StepChoice(Settings.Field.Compass, Direction, static_cast<int32>(OptionsText::Display::CompassValues.size()));
+			case Display::GraphicsApi:
+				return StepChoice(Settings.Display.Graphics, Direction, static_cast<int32>(OptionsText::Display::GraphicsApiValues.size()));
+			case Display::UpdateFirst:
+			case Display::Updates:
+				return false;
+			case Display::UpdatesAtStart:
+				Settings.bCheckForUpdates = !Settings.bCheckForUpdates;
+				return true;
 			default:
 				Settings.Display.bPauseInBackground = !Settings.Display.bPauseInBackground;
 				return true;
@@ -576,12 +674,23 @@ namespace Weltall
 			case Modding::DeathblowLevels:
 				Settings.Balance.bDeathblowLevels = !Settings.Balance.bDeathblowLevels;
 				return true;
+			case Modding::DeathblowPractice:
+				return StepChoice(Settings.Balance.DeathblowPractice, Direction, Modding::PracticeRates);
 			case Modding::BattleRules:
 				return StepChoice(Settings.Balance.BattleRules, Direction, Modding::BattleRuleChoices);
 			case Modding::ArenaRules:
 				return StepChoice(Settings.Balance.ArenaRules, Direction, Modding::ArenaRuleChoices);
+			case Modding::DamageCap:
+				Settings.Balance.bDamageCap = !Settings.Balance.bDamageCap;
+				return true;
+			case Modding::StoryMode:
+				Settings.Balance.bStoryMode = !Settings.Balance.bStoryMode;
+				return true;
 			case Modding::PartyChanges:
 				Settings.bPartyChangeAnywhere = !Settings.bPartyChangeAnywhere;
+				return true;
+			case Modding::NewGamePlus:
+				Settings.bNewGamePlusAnyTime = !Settings.bNewGamePlusAnyTime;
 				return true;
 			case Modding::ExplorationFastForward:
 				Settings.Balance.bExplorationFastForward = !Settings.Balance.bExplorationFastForward;
@@ -753,9 +862,18 @@ namespace Weltall
 
 	ESettingsAction FSettingsPages::Activate(ESettingsPage Page, int32 Row, FPlayerSettings& Settings, bool bCustomPicked, const FSettingsContext& Context)
 	{
-		if (Page == ESettingsPage::Display && Display::RowIndex(Context.Display, Row) == Display::Crt)
+		if (Page == ESettingsPage::Display)
 		{
-			return ESettingsAction::OpenCrt;
+			switch (Display::RowIndex(Context, Row))
+			{
+			case Display::Crt:
+				return ESettingsAction::OpenCrt;
+			case Display::UpdateFirst:
+			case Display::Updates:
+				return ESettingsAction::Updates;
+			default:
+				return ESettingsAction::None;
+			}
 		}
 		if (Page == ESettingsPage::Camera && Row == Camera::Reset)
 		{

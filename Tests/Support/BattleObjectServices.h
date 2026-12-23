@@ -62,6 +62,7 @@ namespace Weltall::Testing
 		bool NumbersPending() override { return bNumbersPending; }
 		void StopCountingTasks() override;
 		void SignalEventPerform(int32 Slot) override { Add("signal", {Slot & 0xFF}); }
+		void CutEventPerform(int32) override {}
 		void CountModelRecord() override { Add("record", {}); }
 		void BeginEventPerformance(int32 Slot, int32 Target) override;
 		void SpawnEffect(const FBattleBoneEffect& Effect) override;

@@ -150,35 +150,44 @@ namespace Weltall
 
 	void FMenuMain::AddLabels()
 	{
-		for (std::size_t Label = 0; Label < HelpLabels.size(); ++Label)
+		AddFlatLabels(HelpLabels, MenuFlag::HelpLabels);
+		if (bNamesCommands)
 		{
-			if (Flags[MenuFlag::HelpLabels + Label] != 0)
-			{
-				Table.Add(PiecesEntry, HelpLabels[Label].Quad);
-			}
+			AddFlatLabels(ArcLabels, MenuFlag::ArcLabels);
 		}
-		// The status sheet's labels: only its headings are drawn (on the layer), the inner arc's are not.
-		for (std::size_t Label = 3; Label < SheetLabels.size(); ++Label)
+		// The status sheet's labels: its headings on the layer, the inner arc's commands' names on the screen.
+		constexpr std::size_t SheetHeadings = 3;
+		if (bNamesCommands)
+		{
+			AddFlatLabels(std::span<const FMenuLabel>(SheetLabels).first(SheetHeadings), MenuFlag::SheetLabels);
+		}
+		for (std::size_t Label = SheetHeadings; Label < SheetLabels.size(); ++Label)
 		{
 			if (Flags[MenuFlag::SheetLabels + Label] != 0)
 			{
 				AddProjected(SheetLabels[Label].Quad, true, PiecesEntry);
 			}
 		}
+		if (bNamesCommands)
+		{
+			AddFlatLabels(FileLabels, MenuFlag::FileLabels);
+		}
 		for (std::size_t Label = 0; Label < GearLabels.size(); ++Label)
 		{
-			if (Flags[MenuFlag::GearLabels + Label] != 0 && GearLabelOnLayer[Label])
+			if (Flags[MenuFlag::GearLabels + Label] == 0)
+			{
+				continue;
+			}
+			if (GearLabelOnLayer[Label])
 			{
 				AddProjected(GearLabels[Label].Quad, true, PiecesEntry);
 			}
-		}
-		for (std::size_t Label = 0; Label < SubArcLabels.size(); ++Label)
-		{
-			if (Flags[MenuFlag::SubArcLabels + Label] != 0)
+			else if (bNamesCommands)
 			{
-				Table.Add(PiecesEntry, SubArcLabels[Label].Quad);
+				Table.Add(PiecesEntry, GearLabels[Label].Quad);
 			}
 		}
+		AddFlatLabels(SubArcLabels, MenuFlag::SubArcLabels);
 		for (std::size_t Label = 0; Label < HelpTags.size(); ++Label)
 		{
 			if (Flags[MenuFlag::HelpTags + Label] != 0)

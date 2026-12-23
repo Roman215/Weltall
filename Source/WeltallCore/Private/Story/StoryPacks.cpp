@@ -24,6 +24,7 @@ namespace Weltall
 			FStoryOption{"fix.rps_helper", &FEventOptions::bRpsHelper},
 			FStoryOption{"fix.wide_view_staging", &FEventOptions::bWideViewStaging},
 			FStoryOption{"fix.swim_stroke", &FEventOptions::bSwimStrokeAfterWading},
+			FStoryOption{"fix.scenes_end_in_the_dark", &FEventOptions::bScenesEndInTheDark},
 		};
 
 		constexpr std::string_view DocumentExtension = ".txt";

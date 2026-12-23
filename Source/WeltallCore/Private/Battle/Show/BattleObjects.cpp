@@ -292,6 +292,15 @@ namespace Weltall
 		BattleObjectMachine::RunSequence(*this, Slot, -1, 1, 0);
 	}
 
+	void FBattleObjects::DropSignal(FBattleObject& Object)
+	{
+		if (Object.Signal != 0)
+		{
+			Services->CutEventPerform(Object.Slot);
+		}
+		Object.Signal = 0;
+	}
+
 	void FBattleObjects::Perform(int32 Slot, uint16 Targets, int32 Sequence)
 	{
 		Performer = static_cast<uint16>(Slot);
@@ -303,7 +312,7 @@ namespace Weltall
 			Fail("a sequence is performed by the empty slot " + std::to_string(Slot));
 			return;
 		}
-		Found->Signal = 0;
+		DropSignal(*Found);
 		StartSequence(Slot, Slot, Sequence);
 	}
 
@@ -355,7 +364,7 @@ namespace Weltall
 			Fail("an empty slot " + std::to_string(Slot) + " reacts");
 			return;
 		}
-		Found->Signal = 0;
+		DropSignal(*Found);
 		if (static_cast<uint32>(Slot) != BattleObjectMachine::FirstTarget(*this))
 		{
 			StartSequence(Slot, Slot, Sequence);
@@ -374,7 +383,7 @@ namespace Weltall
 			Fail("an empty slot " + std::to_string(Slot) + " reacts");
 			return;
 		}
-		Found->Signal = 0;
+		DropSignal(*Found);
 		if (static_cast<uint32>(Slot) != BattleObjectMachine::FirstTarget(*this))
 		{
 			StartSequence(Slot, OwnerSlot, Sequence);

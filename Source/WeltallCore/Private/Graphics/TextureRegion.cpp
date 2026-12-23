@@ -198,6 +198,22 @@ namespace Weltall
 			static_cast<int16>(Region.PictureTexelsHigh())};
 	}
 
+	uint32 TextureRegionRevision(const FVram& Vram, const FTextureRegion& Region)
+	{
+		return Vram.RevisionOver(TextureRegionUnits(Region));
+	}
+
+	uint32 TextureViewClutRevision(const FVram& Vram, uint32 View)
+	{
+		const ETextureDepth Depth = TextureViewPage(View).Depth;
+		if (Depth == ETextureDepth::Direct15)
+		{
+			return 0;
+		}
+		const FClutPosition Clut = TextureViewClut(View);
+		return Vram.RevisionOver({static_cast<int16>(Clut.X), static_cast<int16>(Clut.Y), static_cast<int16>(Depth == ETextureDepth::Indexed4 ? 16 : 256), 1});
+	}
+
 	FTextureRegionTexels ReadTextureRegionTexels(const FVram& Vram, const FTextureRegion& Region)
 	{
 		const FTexturePage Page = TextureViewPage(Region.View);

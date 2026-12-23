@@ -73,9 +73,9 @@ namespace Weltall
 				MenuGpu::Clut(FBattlingTutorial::PalettesX, FBattlingTutorial::PalettesY), MenuGpu::Clut(FBattlingTutorial::PalettesX + 0x10, FBattlingTutorial::PalettesY)};
 		}
 
-		FMesWindowPlace MenuPlace()
+		FMesWindowPlace MenuPlace(const FBattlingTutorial& Tutorial)
 		{
-			return {FBattlingTutorial::ImagesX, FBattlingTutorial::MenuImageY, FBattlingTutorial::MenuX, FBattlingTutorial::MenuY,
+			return {FBattlingTutorial::ImagesX, FBattlingTutorial::MenuImageY, Tutorial.MenuX, FBattlingTutorial::MenuY,
 				MenuGpu::Clut(FBattlingTutorial::PalettesX, FBattlingTutorial::PalettesY), MenuGpu::Clut(FBattlingTutorial::PalettesX + 0x10, FBattlingTutorial::PalettesY)};
 		}
 	}
@@ -214,7 +214,7 @@ namespace Weltall
 		}
 		if (Tutorial.bMenuDrawn)
 		{
-			AppendMesWindowPrimitives(Tutorial.Menu, MenuPlace(), Out, Buttons);
+			AppendMesWindowPrimitives(Tutorial.Menu, MenuPlace(Tutorial), Out, Buttons);
 		}
 		if (Tutorial.bPointerDrawn)
 		{
@@ -325,7 +325,7 @@ namespace Weltall
 			if (HelpImage.Units.empty())
 			{
 				HelpImage.Rect = HelpImagePlace;
-				HelpImage.Units.assign(static_cast<std::size_t>(HelpImagePlace.Width * HelpImagePlace.Height), 0);
+				HelpImage.Blank(static_cast<std::size_t>(HelpImagePlace.Width * HelpImagePlace.Height));
 			}
 			HelpWidths[Line] = RenderMesString(*Fight.Text, HelpTyping, Fight.Messages->String(Message), HelpImage, static_cast<int32>(Line));
 			HelpButtons[Line].clear();
@@ -339,7 +339,7 @@ namespace Weltall
 		const FBattlingTutorial& Tutorial = Fight.Tutorial;
 		if (Tutorial.bMenuDrawn)
 		{
-			MenuImage.Type(Fight.Text->Font, Tutorial.Menu, MenuPlace(), Uploads);
+			MenuImage.Type(Fight.Text->Font, Tutorial.Menu, MenuPlace(Tutorial), Uploads);
 		}
 		TextImage.Type(Fight.Text->Font, Tutorial.Text, TextPlace(Tutorial), Uploads);
 	}

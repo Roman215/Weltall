@@ -163,7 +163,7 @@ namespace Weltall
 
 	void FMenuMember::RenderNamePair(int32 Pair)
 	{
-		std::fill(NameImage.Units.begin(), NameImage.Units.end(), uint16{0});
+		NameImage.Blank();
 		RenderString(NameTyping, NameImage, ShownName(Pair * 2), 0);
 		RenderString(NameTyping, NameImage, ShownName(Pair * 2 + 1), 1);
 		const FMenuMemberTables& Tables = Resources.Member();

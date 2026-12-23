@@ -18,7 +18,8 @@ namespace Weltall
 	 * The notice the kernel shows before the first movie: brightened in 16 vertical blanks to 120, held, then from 128
 	 * back to black in 17. The game's is the publisher's 256 x 48 picture from the executable, at (32, 88), held 110
 	 * blanks; the French translation's boot code shows its translators' 320 x 224 picture from a file of its own, held 328.
-	 * The same code shows the translation's credits at the game's end, held until Start or Circle is newly pressed.
+	 * The Japanese release's kernel shows none: its notice is over as it begins.
+	 * The French translation's code also shows the translation's credits at the game's end, held until Start or Circle is newly pressed.
 	 */
 	class FBootNotice
 	{
@@ -48,7 +49,7 @@ namespace Weltall
 		int32 Vblanks() const { return FadeInVblanks + HoldVblanks + FadeOutVblanks; }
 
 		/** Whether the notice has run its vertical blanks. */
-		bool IsOver() const { return Vblank >= Vblanks(); }
+		bool IsOver() const { return Sprites.empty() || Vblank >= Vblanks(); }
 
 		const FVram& Vram() const { return Screen; }
 
