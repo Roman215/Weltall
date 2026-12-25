@@ -9,6 +9,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(CATCH2_DIR "${REPO_ROOT}/ThirdParty/Catch2")
 
+# Visual Studio's own generator compiles a target's files one after another unless it is asked to share them out.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+	add_compile_options(/MP8)
+endif()
+
 include("${REPO_ROOT}/Source/WeltallCore/WeltallCore.cmake")
 
 add_library(Catch2 STATIC "${CATCH2_DIR}/catch_amalgamated.cpp")
@@ -23,6 +28,8 @@ target_link_libraries(WeltallCoreTests PRIVATE WeltallCore Catch2)
 target_compile_options(WeltallCoreTests PRIVATE ${WELTALL_WARNINGS})
 target_compile_definitions(WeltallCoreTests PRIVATE WELTALL_GAMES_DIR="${REPO_ROOT}/Games" WELTALL_STORY_DIR="${REPO_ROOT}/Content/Story"
 	WELTALL_EXAMPLES_DIR="${REPO_ROOT}/Content/Examples" WELTALL_CORE_SOURCE_DIR="${REPO_ROOT}/Source/WeltallCore")
+# Nearly every test includes this header, a third of what a test takes to compile: it is prepared once for all of them.
+target_precompile_headers(WeltallCoreTests PRIVATE <catch_amalgamated.hpp>)
 
 enable_testing()
 include("${CATCH2_DIR}/Catch.cmake")

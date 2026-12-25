@@ -33,6 +33,7 @@ namespace Weltall
 		IMenuDeviceFiles* DeviceFiles() const override { return Owner.DeviceFiles; }
 		IMenuDiscFolder* DiscFolder() const override { return Owner.DiscFolder; }
 		IMenuUpdates* Updates() const override { return Owner.Updates(); }
+		IMenuAchievements* Achievements() const override { return Owner.Achievements; }
 		FMenuMods Mods() const override
 		{
 			FMenuMods Found = Owner.Mods ? Owner.Mods() : FMenuMods{};
@@ -126,9 +127,11 @@ namespace Weltall
 			Result.LoadOptions = Session.Settings().Fixes.Load;
 			Result.Settings = Owner.SettingsKept ? &Settings : nullptr;
 			Result.Keys = Owner.SettingsKept ? Owner.Keys : nullptr;
+			Result.Typing = Owner.Typing;
 			Result.Discs = &Discs;
 			Result.Quit = Owner.Quit;
 			Result.bLoadsInPlay = true;
+			Result.LoadedInPlay = [Played = &Session]() { Played->GameLoaded(); };
 			Result.bArrangesParty = true;
 			Result.bStoryExpansion = Session.Story() != nullptr && Session.Story()->HasExpansion();
 			// Asked of a game with no story mode chosen, whose story is the offered expansion's.

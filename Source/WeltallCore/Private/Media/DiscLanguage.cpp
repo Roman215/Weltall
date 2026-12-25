@@ -108,6 +108,10 @@ namespace Weltall
 		{
 			return EDiscLanguage::Other;
 		}
+		if (Index->IsRussian())
+		{
+			return EDiscLanguage::Russian;
+		}
 		const TResult<std::vector<uint8>> File = ReadFileSectors(Disc.Image(), *Record);
 		if (!File)
 		{

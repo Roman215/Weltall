@@ -50,11 +50,17 @@ namespace Weltall::Testing
 	/** The Brazilian Portuguese translation's disc of a release from the folder WELTALL_BRAZILIAN_GAMES names; or null. */
 	const FIso9660* FindBrazilianDisc(EDiscRelease Release);
 
+	/** The Russian translation's disc of a release from the folder WELTALL_RUSSIAN_GAMES names; or null. */
+	const FIso9660* FindRussianDisc(EDiscRelease Release);
+
 	/**
 	 * A disc of a release that a mod's own patcher made from the player's (new files, the undub's movies and subtitles, the
 	 * Japanese commands, the text's speed), from the folder WELTALL_MODDED_GAMES names; or null.
 	 */
 	const FIso9660* FindModdedDisc(EDiscRelease Release);
+
+	/** The disc of a release patched by the System ID mod from the folder WELTALL_SYSTEM_ID_GAMES names; or null. */
+	const FIso9660* FindSystemIdDisc(EDiscRelease Release);
 
 	/** The folder WELTALL_ITALIAN_PATCH names, a Mods folder holding the Italian translation's patch and movie patches, if it names one. */
 	std::optional<std::filesystem::path> ItalianPatchMods();
@@ -122,11 +128,29 @@ namespace Weltall::Testing
 		return;                                                                              \
 	}
 
+/** As REQUIRE_PATCHED_DISC, for the System ID mod's discs in WELTALL_SYSTEM_ID_GAMES's folder. */
+#define REQUIRE_SYSTEM_ID_DISC(Variable, Release)                                               \
+	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindSystemIdDisc(Release);   \
+	if (Variable == nullptr)                                                                    \
+	{                                                                                           \
+		WARN("System ID disc not found (WELTALL_SYSTEM_ID_GAMES): " #Release);                  \
+		return;                                                                                 \
+	}
+
 /** As REQUIRE_PATCHED_DISC, for the Brazilian Portuguese translation's discs in WELTALL_BRAZILIAN_GAMES's folder. */
 #define REQUIRE_BRAZILIAN_DISC(Variable, Release)                                               \
 	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindBrazilianDisc(Release);  \
 	if (Variable == nullptr)                                                                    \
 	{                                                                                           \
 		WARN("Brazilian disc not found (WELTALL_BRAZILIAN_GAMES): " #Release);                  \
+		return;                                                                                 \
+	}
+
+/** As REQUIRE_PATCHED_DISC, for the Russian translation's discs in WELTALL_RUSSIAN_GAMES's folder. */
+#define REQUIRE_RUSSIAN_DISC(Variable, Release)                                                 \
+	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindRussianDisc(Release);    \
+	if (Variable == nullptr)                                                                    \
+	{                                                                                           \
+		WARN("Russian disc not found (WELTALL_RUSSIAN_GAMES): " #Release);                      \
 		return;                                                                                 \
 	}

@@ -130,7 +130,7 @@ namespace Weltall
 
 		namespace Modding
 		{
-			enum : int32 { Balance, Experience, Gold, Encounters, DeathblowLevels, DeathblowPractice, BattleRules, ArenaRules, DamageCap, StoryMode, PartyChanges, NewGamePlus, ExplorationFastForward, Count };
+			enum : int32 { Balance, Experience, Gold, Encounters, DeathblowLevels, DeathblowPractice, BattleRules, ArenaRules, DamageCap, StoryMode, PartyChanges, NewGamePlus, ExplorationFastForward, SystemId, Count };
 			constexpr int32 RewardRates = static_cast<int32>(OptionsText::Modding::RewardValues.size());
 			constexpr int32 EncounterRates = 5;
 			constexpr int32 PracticeRates = static_cast<int32>(OptionsText::Modding::DeathblowPracticeValues.size());
@@ -441,6 +441,8 @@ namespace Weltall
 				return Shown(Text::Modding::NewGamePlus, OnOff(Settings.bNewGamePlusAnyTime));
 			case Modding::ExplorationFastForward:
 				return Shown(Text::Modding::ExplorationFastForward, OnOff(Settings.Balance.bExplorationFastForward));
+			case Modding::SystemId:
+				return Shown(Text::Modding::SystemId, OnOff(Settings.Balance.bIdsForm));
 			default:
 				return Heading(Text::Modding::Balance);
 			}
@@ -685,6 +687,9 @@ namespace Weltall
 				return true;
 			case Modding::StoryMode:
 				Settings.Balance.bStoryMode = !Settings.Balance.bStoryMode;
+				return true;
+			case Modding::SystemId:
+				Settings.Balance.bIdsForm = !Settings.Balance.bIdsForm;
 				return true;
 			case Modding::PartyChanges:
 				Settings.bPartyChangeAnywhere = !Settings.bPartyChangeAnywhere;

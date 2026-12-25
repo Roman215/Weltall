@@ -137,6 +137,8 @@ namespace Weltall
 		 * past the text's last pixel, 1 higher, drawn as a quad of its own pointing down.
 		 */
 		French,
+		/** The Russian translation's: the game's own, but its kernel starts a window at two glyphs a tick. */
+		Russian,
 	};
 
 	/**

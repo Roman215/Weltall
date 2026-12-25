@@ -1,5 +1,7 @@
 #include "Game/BattleGameFiles.h"
 
+#include "Battle/BattleIdsForm.h"
+#include "Battle/BattleScene.h"
 #include "Game/GameState.h"
 #include "Game/GameStateLayout.h"
 #include "Graphics/GteMath.h"
@@ -88,6 +90,12 @@ namespace Weltall
 		{
 			Files->NewGameWeltallMultipliers[Record] = (*NewGame)[GameStateLayout::GearOffset(Record) + GameStateLayout::Gear::BaseMultiplier];
 		}
+		const TResult<FBattleScene> IdsBattle = FBattleScene::Load(Image, Index, BattleIdsForm::IdsScene);
+		if (!IdsBattle)
+		{
+			return IdsBattle.Error();
+		}
+		Files->IdsStats = BattleIdsForm::StatsOf(IdsBattle->Enemy(BattleIdsForm::IdsType));
 		return Files;
 	}
 

@@ -117,7 +117,7 @@ class Emulator:
             self.started = subprocess.Popen([str(Path(sdk) / "emulator" / "emulator.exe"), "-avd", avd, "-no-window", "-no-audio",
                                              "-gpu", "host", "-no-boot-anim"], stdout=log, stderr=subprocess.STDOUT,
                                             stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
-            self.serial = self.booted()
+        self.serial = self.booted()
 
     def running(self):
         listed = subprocess.run([self.adb, "devices"], capture_output=True, text=True, creationflags=CREATE_NO_WINDOW).stdout
@@ -126,7 +126,7 @@ class Emulator:
     def booted(self):
         deadline = time.monotonic() + BOOT_SECONDS
         while time.monotonic() < deadline:
-            if self.started.poll() is not None:
+            if self.started is not None and self.started.poll() is not None:
                 raise RuntimeError(f"the emulator exited with status {self.started.returncode} as it started")
             serial = self.running()
             if serial and subprocess.run([self.adb, "-s", serial, "shell", "getprop", "sys.boot_completed"], capture_output=True,

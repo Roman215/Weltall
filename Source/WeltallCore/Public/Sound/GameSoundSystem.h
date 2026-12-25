@@ -5,6 +5,7 @@
 #include "Sound/SoundDriver.h"
 #include "Sound/SoundVolumes.h"
 #include "Sound/Spu.h"
+#include "Sound/UnlockChime.h"
 
 #include <array>
 #include <atomic>
@@ -63,6 +64,9 @@ namespace Weltall
 		 */
 		WELTALLCORE_API void SetVolumes(const FSoundVolumes& Volumes);
 
+		/** Game thread: the port's own sound for an achievement unlocked, over the game's at the effects' volume. */
+		void PlayUnlockChime() { UnlockChime.Play(); }
+
 		/** Audio thread: the next samples, the driver's interrupts run among them as they fall due. */
 		WELTALLCORE_API virtual void Render(std::span<int16> Stereo) override;
 
@@ -86,6 +90,7 @@ namespace Weltall
 		FSpu Spu;
 		FSoundDriver Driver;
 		FGameSoundClock Clock;
+		FUnlockChime UnlockChime;
 		/** The volumes as gains: master, then each ESoundKind's. */
 		int32 MasterGain = FSpu::FullGain;
 		std::array<int32, 3> KindGains{FSpu::FullGain, FSpu::FullGain, FSpu::FullGain};

@@ -147,7 +147,7 @@ TEST_CASE("A magnified sheet is kept as it is drawn, for every font but one of v
 	REQUIRE(Sheet);
 	REQUIRE((*Sheet)->FineGlyphs() != nullptr);
 	CHECK_FALSE((*Sheet)->HasOutlines());
-	(*Sheet)->DrawInto(Text.Font);
+	(*Sheet)->DrawInto(Text.Font, FMesFont(Text.Font));
 	REQUIRE(Text.Font.FineGlyphs() == (*Sheet)->FineGlyphs());
 	CHECK(Text.Font.FineCell({0, 0x20}) == CellOfA);
 	CHECK(Text.Font.FineCell({0xFE, 0x01}) == 0xFE - 0x10 + 1);
@@ -159,7 +159,7 @@ TEST_CASE("A magnified sheet is kept as it is drawn, for every font but one of v
 
 	FMesResident Variable = Testing::LoadMesResident(*Disc);
 	Variable.Font.SetVariableWidths({});
-	(*Sheet)->DrawInto(Variable.Font);
+	(*Sheet)->DrawInto(Variable.Font, Text.Font);
 	CHECK(Variable.Font.FineGlyphs() == nullptr);
 }
 

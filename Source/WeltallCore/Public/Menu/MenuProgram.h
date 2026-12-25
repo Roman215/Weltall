@@ -36,9 +36,11 @@ namespace Weltall
 	struct FPlayerSettings;
 	class FSaveStore;
 	class FStoryWayBack;
+	class IMenuAchievements;
 	class IMenuAssets;
 	class IMenuDeviceFiles;
 	class IMenuDiscFolder;
+	class IMenuTyping;
 	class IMenuUpdates;
 	class FVram;
 	class IVramUploads;
@@ -150,6 +152,8 @@ namespace Weltall
 		virtual IMenuDiscFolder* DiscFolder() const { return nullptr; }
 		/** Whether a newer version is out, on the Display page; none where the game cannot ask. */
 		virtual IMenuUpdates* Updates() const { return nullptr; }
+		/** The game's achievements at RetroAchievements, on a page of their own; none where the game cannot ask for them. */
+		virtual IMenuAchievements* Achievements() const { return nullptr; }
 		/** The mods found; none where the game looked for none. */
 		virtual FMenuMods Mods() const { return {}; }
 		/** Whether the game has its example scenes to copy into the Mods folder. */
@@ -234,6 +238,8 @@ namespace Weltall
 		IMenuSettings* Settings = nullptr;
 		/** The player's keys, which the options screen's Controls page rebinds; none: the screen has no Controls page. */
 		IMenuKeys* Keys = nullptr;
+		/** Text the player types, for the achievements' page to sign in with; none (or no keys): the screen has no such page. */
+		IMenuTyping* Typing = nullptr;
 		/** The game's discs: the disc prompts ask until the disc is there; none: they take any confirmation. */
 		IMenuDiscs* Discs = nullptr;
 		/** Closes the game: the title's arc has an Exit orb at its foot, under the other three; none: the original's arc. */
@@ -243,6 +249,8 @@ namespace Weltall
 		 * program it runs in to go on from the save's map. Off: the original's File screen, which loads at the title alone.
 		 */
 		bool bLoadsInPlay = false;
+		/** Told as a game loaded in play takes the place of the one played. */
+		std::function<void()> LoadedInPlay;
 		/**
 		 * The party is shown in the order its player keeps it (FPartyOrder), which Right from the Normal Menu's arc
 		 * arranges on the party's panels. Off: the original's menus, the party in the game's order, Right doing nothing.

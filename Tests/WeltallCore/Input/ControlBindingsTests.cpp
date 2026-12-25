@@ -1,5 +1,8 @@
 #include "Input/ControlBindings.h"
 #include "Game/PlayerSettings.h"
+#include "Input/ButtonGlyphs.h"
+#include "Input/KernelPad.h"
+#include "Menu/MenuButtonIcons.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -217,7 +220,7 @@ TEST_CASE("A button layout's defaults put the face buttons where its release has
 {
 	const auto PadKey = [](const FControlBindings& Bindings, EControlAction Action) { return Bindings.FirstKey(Action, EInputFamily::Gamepad); };
 	const FControlBindings Usa = FControlBindings::Defaults();
-	CHECK(Usa.ButtonLayout == EButtonLayout::Usa);
+	CHECK(Usa.ButtonLayout == EButtonLayout::Original);
 	CHECK(PadKey(Usa, EControlAction::Cross) == "Gamepad_FaceButton_Bottom");
 	CHECK(PadKey(Usa, EControlAction::Circle) == "Gamepad_FaceButton_Right");
 	CHECK(PadKey(Usa, EControlAction::Square) == "Gamepad_FaceButton_Left");
@@ -273,7 +276,7 @@ TEST_CASE("Another layout moves the face buttons still at the old one's places a
 	CHECK(Bindings.FirstKey(EControlAction::Square, EInputFamily::Gamepad) == "Gamepad_FaceButton_Left");
 	CHECK(Bindings.FirstKey(EControlAction::Triangle, EInputFamily::Gamepad) == "Gamepad_FaceButton_Top");
 	CHECK(Bindings.ChangeButtonLayout(EButtonLayout::Usa));
-	Expected = FControlBindings::Defaults();
+	Expected = FControlBindings::Defaults(EButtonLayout::Usa);
 	Expected.Rebind(EControlAction::Cross, 0, "K");
 	CHECK(Bindings == Expected);
 
@@ -296,4 +299,64 @@ TEST_CASE("Another layout moves the face buttons still at the old one's places a
 	// The reset puts back the layout's own.
 	Bindings.ResetFamily(EInputFamily::Gamepad);
 	CHECK(Bindings == FControlBindings::Defaults(EButtonLayout::CircleConfirms));
+}
+
+TEST_CASE("A layout, a key and a prompt mean the same whether the game's own kernel has the Japanese commands or not", "[Input]")
+{
+	// The kernel's roles: confirm and the fierce attack, cancel, jump and the weak attack, the menu and the strong attack.
+	constexpr uint16 Confirm = 0x20;
+	constexpr uint16 Cancel = 0x40;
+	constexpr uint16 Jump = 0x80;
+	constexpr uint16 Menu = 0x10;
+	struct FPlaces
+	{
+		EButtonLayout Layout;
+		/** The places of confirm, cancel, jump and menu. */
+		std::array<std::string_view, 4> Keys;
+	};
+	constexpr std::string_view Bottom = "Gamepad_FaceButton_Bottom";
+	constexpr std::string_view Right = "Gamepad_FaceButton_Right";
+	constexpr std::string_view Left = "Gamepad_FaceButton_Left";
+	constexpr std::string_view Top = "Gamepad_FaceButton_Top";
+	constexpr std::array<std::string_view, 4> Usa{Bottom, Right, Top, Left};
+	constexpr std::array<std::string_view, 4> Japan{Right, Bottom, Left, Top};
+	constexpr std::array<uint16, 4> Roles{Confirm, Cancel, Jump, Menu};
+	for (const bool bJapanese : {false, true})
+	{
+		const auto RoleOf = [bJapanese](const FControlBindings& Played, std::string_view Key) {
+			const std::optional<FBoundPlace> Place = Played.Find(Key);
+			REQUIRE(Place);
+			return FKernelPad::FirstPortButtons(FKernelPad::ReportWord({FPadState::Bit(*PadButtonOf(Place->Action))}), bJapanese);
+		};
+		for (const FPlaces& Each : {FPlaces{EButtonLayout::Original, bJapanese ? Japan : Usa}, FPlaces{EButtonLayout::Usa, Usa},
+			FPlaces{EButtonLayout::CircleConfirms, {Right, Bottom, Top, Left}}, FPlaces{EButtonLayout::Japan, Japan}})
+		{
+			INFO("Japanese commands " << bJapanese << ", layout " << static_cast<int32>(Each.Layout));
+			FControlBindings Bindings = FControlBindings::Defaults();
+			Bindings.ChangeButtonLayout(Each.Layout);
+			const FControlBindings Played = Bindings.ForGame(bJapanese);
+			for (std::size_t Role = 0; Role < Roles.size(); ++Role)
+			{
+				CHECK(RoleOf(Played, Each.Keys[Role]) == Roles[Role]);
+				// What a prompt of that role shows is the button that presses it, on any controller's icons and on the original's.
+				const EPadButton Button = MenuRoleButton(Roles[Role], bJapanese);
+				CHECK(ButtonGlyph(Button, Played, EButtonIconSet::Nintendo).Icon == ButtonIcon(EButtonIconSet::Nintendo, Each.Keys[Role]));
+				FControlBindings Original = Played;
+				Original.bOriginalButtonIcons = true;
+				CHECK(ButtonGlyph(Button, Original, EButtonIconSet::Xbox).Icon == ButtonIcon(EButtonIconSet::PlayStation, Each.Keys[Role]));
+			}
+			// The keyboard's keys do what the Controls page says of them in every game and layout.
+			CHECK(RoleOf(Played, "Enter") == Confirm);
+			CHECK(RoleOf(Played, "Escape") == Cancel);
+			CHECK(RoleOf(Played, "SpaceBar") == Jump);
+			CHECK(RoleOf(Played, "F") == Menu);
+		}
+		// The player's own confirm confirms, whatever the game's layout.
+		FControlBindings Own = FControlBindings::Defaults();
+		Own.Rebind(EControlAction::Cross, 0, Top);
+		CHECK(RoleOf(Own.ForGame(bJapanese), Top) == Confirm);
+	}
+	// Without the Japanese commands the game plays through the bindings themselves.
+	FControlBindings Same = FControlBindings::Defaults(EButtonLayout::Japan);
+	CHECK(Same.ForGame(false) == Same);
 }

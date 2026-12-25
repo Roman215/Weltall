@@ -232,7 +232,7 @@ namespace Weltall
 		int32 Unread = 0;
 		int32 Pages = 0;
 		std::vector<FFoundTextureFile> Layouts;
-		FindTextureFiles(Folder, Root, Report, [&](FFoundTextureFile&& Found)
+		FindTextureFiles(Folder, Root, OpenLinked, Report, [&](FFoundTextureFile&& Found)
 		{
 			const FNameParts Parts = PartsOf(Found.Within);
 			if (Parts.Extension == "tsv")

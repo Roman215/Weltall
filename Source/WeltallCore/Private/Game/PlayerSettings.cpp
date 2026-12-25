@@ -223,8 +223,8 @@ namespace Weltall
 		void VisitSettings(TSettings& Settings, TVisitor& Visitor, FBoundKeys& Bindings)
 		{
 			Visitor.Name("discs.folder", Settings.DiscFolder);
-			Visitor.Choice("discs.language", Settings.GameLanguage, {"auto", "english", "japanese", "french", "italian", "spanish", "portuguese", "other"});
-			Visitor.Choice("menu.language", Settings.MenuLanguage, {"auto", "english", "french", "italian", "spanish", "portuguese", "japanese"});
+			Visitor.Choice("discs.language", Settings.GameLanguage, {"auto", "english", "japanese", "french", "italian", "spanish", "portuguese", "russian", "other"});
+			Visitor.Choice("menu.language", Settings.MenuLanguage, {"auto", "english", "french", "italian", "spanish", "portuguese", "japanese", "russian"});
 			auto& Fixes = Settings.Fixes;
 			Visitor.Flag("fix.recover_party_hp_heals_hp", Fixes.Field.bRecoverPartyHpGivesHp);
 			Visitor.Flag("fix.zero_frame_fades_snap", Fixes.Field.bZeroFrameFadeSnaps);
@@ -357,6 +357,8 @@ namespace Weltall
 			Visitor.Choice("game.battle_text_boxes", Settings.BattleMessageBoxes, {"original", "fitted"});
 			Visitor.Choice("game.battle_speed", Settings.BattleSpeed, {"normal", "2x", "4x"});
 			Visitor.Flag("game.check_for_updates", Settings.bCheckForUpdates);
+			Visitor.Flag("game.achievement_messages", Settings.bAchievementMessages);
+			Visitor.Flag("game.achievement_sound", Settings.bAchievementSound);
 
 			auto& Balance = Settings.Balance;
 			Visitor.Choice("balance.experience", Balance.Experience, {"0x", "0.25x", "0.5x", "0.75x", "original", "1.5x", "2x", "3x", "4x"});
@@ -368,6 +370,7 @@ namespace Weltall
 			Visitor.Choice("balance.battle_rules", Balance.BattleRules, {"original", "rebalanced"});
 			Visitor.Choice("balance.arena_rules", Balance.ArenaRules, {"original", "basic", "expert"});
 			Visitor.Flag("balance.damage_cap", Balance.bDamageCap);
+		Visitor.Flag("balance.system_id", Balance.bIdsForm);
 			Visitor.Flag("balance.story_mode", Balance.bStoryMode);
 			Visitor.Flag("game.party_change_anywhere", Settings.bPartyChangeAnywhere);
 			Visitor.Flag("game.new_game_plus_any_time", Settings.bNewGamePlusAnyTime);
@@ -412,7 +415,8 @@ namespace Weltall
 			Visitor.Choice("controls.camera_buttons", Settings.Controls.CameraButtons, {"rotate", "zoom"});
 			Visitor.Flag("controls.original_button_icons", Settings.Controls.bOriginalButtonIcons);
 			Visitor.Choice("controls.controller_icons", Settings.Controls.ControllerIcons, {"automatic", "xbox", "playstation", "nintendo", "steam_deck"});
-			Visitor.Choice("controls.button_layout", Settings.Controls.ButtonLayout, {"usa", "circle_confirms", "japan"});
+			// The word usa was once the default's, on every disc: read as no word there is, it stays the default.
+			Visitor.Choice("controls.button_layout", Settings.Controls.ButtonLayout, {"original", "circle_confirms", "japan", "cross_confirms"});
 			Visitor.Level("controls.mouse_sensitivity", Settings.Controls.MouseSensitivity, LowestSensitivity, HighestSensitivity);
 			Visitor.Level("controls.stick_sensitivity", Settings.Controls.StickSensitivity, LowestSensitivity, HighestSensitivity);
 			Visitor.Choice("controls.touch_movement", Settings.Controls.TouchMovement, {"cross", "stick"});

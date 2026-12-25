@@ -90,6 +90,8 @@ namespace Weltall
 		ActorFlash,
 		/** The member has boarded its gear: its panel takes a gear's labels. */
 		BoardedPanel,
+		/** The party's portraits drawn again, a member drawn otherwise since they were. */
+		Portraits,
 		/** A battle event's message is set up: the kernel's window its text types in is made for it. */
 		EventText,
 		/** The "more" arrow where a battle event's text has stopped (Arg 1), gone as the player goes on (Arg 0). */

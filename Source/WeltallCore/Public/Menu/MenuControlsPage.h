@@ -46,7 +46,7 @@ namespace Weltall
 
 		/**
 		 * Shows the device the player last used; Keys must outlive the page. With the Japanese commands
-		 * (FKernelPad::HasJapaneseCommands) the help names the buttons the game reads for each part.
+		 * (FKernelPad::HasJapaneseCommands) a layout the player has not chosen is the Japanese release's.
 		 */
 		WELTALLCORE_API explicit FMenuControlsPage(IMenuKeys& InKeys, bool bInJapaneseCommands = false);
 		/** Listening stops with the page. */
@@ -87,6 +87,10 @@ namespace Weltall
 		std::size_t DeviceWords() const { return Shown == EInputFamily::KeyboardAndMouse ? 0 : 1; }
 		std::array<std::string, 3> Help(int32 Row) const;
 		void Tell(int32 Row, std::string Line);
+		/** The bindings to change a key of the device shown in: a gamepad's as this game lays them out, as the rows show them. */
+		FControlBindings Editable(const FControlBindings& Bindings) const;
+		/** The player's bindings take Editable's as Changed; a layout they never chose stays unchosen where it can. */
+		void Keep(FControlBindings Changed, FControlBindings& Bindings) const;
 		/** The layout's row stepped: the bindings take the next layout, and the row tells when the player's own buttons stay. */
 		void StepLayout(int32 Row, int32 Direction, FControlBindings& Bindings);
 		void StopListening();

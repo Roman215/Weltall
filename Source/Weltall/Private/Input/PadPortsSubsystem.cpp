@@ -100,7 +100,7 @@ void UPadPortsSubsystem::SetSecondRead(bool bRead)
 
 Weltall::FPadState UPadPortsSubsystem::SecondHeld() const
 {
-	return Ports.SecondHeld(GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().Controls);
+	return Ports.SecondHeld(GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->PlayedControls());
 }
 
 bool UPadPortsSubsystem::FirstHasMotor() const

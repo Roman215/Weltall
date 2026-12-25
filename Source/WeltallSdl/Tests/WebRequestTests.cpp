@@ -32,7 +32,7 @@ TEST_CASE("A web request nobody answers ends with no status and no page", "[Sdl]
 	for (const char* Address : {"http://127.0.0.1:1/latest", "no address"})
 	{
 		CAPTURE(Address);
-		SdlKit::FWebRequest Request(Address, "Weltall/Test");
+		SdlKit::FWebRequest Request({Address, "Weltall/Test"});
 		const std::optional<SdlKit::FWebPage> Page = AnswerTo(Request);
 		REQUIRE(Page);
 		CHECK(Page->Status == 0);
@@ -45,7 +45,7 @@ TEST_CASE("A web request can be given up before its answer", "[Sdl]")
 {
 	const Uint64 Begun = SDL_GetTicks();
 	{
-		const SdlKit::FWebRequest Request("http://127.0.0.1:1/latest", "Weltall/Test");
+		const SdlKit::FWebRequest Request({"http://127.0.0.1:1/latest", "Weltall/Test"});
 	}
 	CHECK(SDL_GetTicks() - Begun < 10000);
 }

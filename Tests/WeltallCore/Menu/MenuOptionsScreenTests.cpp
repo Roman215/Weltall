@@ -6,7 +6,9 @@
 #include "Menu/MenuAssetPages.h"
 #include "Menu/MenuDeviceFiles.h"
 #include "Menu/OptionsText.h"
+#include "Host/PlayerTyping.h"
 #include "Support/GameDiscs.h"
+#include "Support/MenuAchievements.h"
 #include "Support/MenuWords.h"
 #include "Support/OptionsRows.h"
 #include "Support/MenuOracleRun.h"
@@ -37,6 +39,7 @@ namespace
 		IMenuAssets* Assets() const override { return AssetExport; }
 		IMenuDeviceFiles* DeviceFiles() const override { return Files; }
 		IMenuUpdates* Updates() const override { return Newest; }
+		IMenuAchievements* Achievements() const override { return Unlocks; }
 		FMenuMods Mods() const override { return Found; }
 		FSoundSources SoundSources() const override { return Sources; }
 		bool HasExampleScenes() const override { return bExampleScenes; }
@@ -53,6 +56,7 @@ namespace
 		IMenuAssets* AssetExport = nullptr;
 		IMenuDeviceFiles* Files = nullptr;
 		IMenuUpdates* Newest = nullptr;
+		IMenuAchievements* Unlocks = nullptr;
 		FMenuMods Found;
 		FSoundSources Sources;
 		bool bExampleScenes = false;
@@ -370,7 +374,7 @@ TEST_CASE("Everything the Modding page's Disc 2 rows tell is in the game's font 
 		Rows.push_back({std::string(Text::Expansion), Value, OptionsText::Fill(Text::ExpansionHelp, {Line, Line})});
 		Rows.push_back({Value, std::string(Text::Unplayable), OptionsText::Fill(Text::UnplayableHelp, {Line})});
 		Rows.push_back({Value, std::string(Text::Unchanged), OptionsText::Fill(Text::UnchangedHelp, {Line})});
-		for (const std::string& Files : {std::string(OptionsText::Saves::OneFile), OptionsText::Fill(OptionsText::Saves::ManyFiles, {"999"})})
+		for (const std::string& Files : {std::string(OptionsText::Saves::OneFile), OptionsText::Counted(OptionsText::Saves::OneFile, OptionsText::Saves::ManyFiles, 999)})
 		{
 			Rows.push_back({Value, std::string(Text::ForAnotherDisc), OptionsText::Fill(Text::ForAnotherDiscHelp, {Line, Files})});
 		}
@@ -782,6 +786,76 @@ TEST_CASE("The Display page's updates row asks for the newest release, and opens
 	Press(Menu, EPadButton::Cross);
 	CHECK(Newest.Checks == 1);
 	CHECK(Newest.Opened == 2);
+}
+
+TEST_CASE("The achievements' page signs in with what is typed, and shows a list with its pictures", "[Menu][Content][Achievements]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const auto Executable = ReadBootExecutable(*Disc);
+	REQUIRE(Executable);
+	Testing::FMenuAchievements Unlocks;
+	FRecordedSettings Settings;
+	Settings.Unlocks = &Unlocks;
+	Testing::FPressedKeys Keys;
+	FPlayerTyping Typing;
+	auto Play = FMenuPlay::NewGame(Disc->Image(), *Executable, 1, {EMenuMode::LoadGame, 0, false}, nullptr, &Settings, &Keys, nullptr, false, &Typing);
+	REQUIRE(Play);
+	FMenuPlay& Menu = **Play;
+	Wait(Menu, 30);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Cross, 40);
+	// L1 from Display to Modding, and to the page before it, whose first row is the name.
+	Press(Menu, EPadButton::L1);
+	Press(Menu, EPadButton::L1);
+	CHECK_FALSE(Typing.IsAsked());
+	Press(Menu, EPadButton::Cross);
+	REQUIRE(Typing.IsAsked());
+	CHECK(Keys.bListening);
+	Typing.Add("Fei");
+	Wait(Menu, 2);
+	// The game's buttons are the keyboard's while it types: Down does not leave the row.
+	Press(Menu, EPadButton::Down);
+	REQUIRE(Typing.IsAsked());
+	CHECK(Typing.Text() == "Fei");
+	Keys.Press("Enter");
+	Wait(Menu, 2);
+	REQUIRE(Typing.IsAsked());
+	CHECK(Typing.IsSecret());
+	Typing.Add("Slam");
+	Wait(Menu, 1);
+	Keys.Press("Enter");
+	Wait(Menu, 2);
+	CHECK_FALSE(Typing.IsAsked());
+	CHECK_FALSE(Keys.bListening);
+	CHECK(Unlocks.SignedInWith == std::pair<std::string, std::string>("Fei", "Slam"));
+
+	Unlocks.Now = {EAchievementsState::Ready, ESignInProblem::None, "Fei", 1, 3};
+	Wait(Menu, 4);
+	// Its first row opens the list, on the first achievement under the heading, whose picture has not come yet.
+	const auto PictureTexel = [&Menu] { return Menu.Menu().Vram().ConsoleUnits()[0]; };
+	const uint16 Before = PictureTexel();
+	Press(Menu, EPadButton::Cross);
+	CHECK(PictureTexel() == Before);
+	Unlocks.Pictures["2"] = Testing::FMenuAchievements::Colored(0xFF, 0xFF, 0xFF);
+	Unlocks.Pictures["1"] = Testing::FMenuAchievements::Colored(0xFF, 0, 0);
+	Wait(Menu, 2);
+	// One still to unlock is grey, and darker.
+	CHECK(PictureTexel() == 0xBDEF);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Down);
+	CHECK(PictureTexel() == 0x801F);
+	Press(Menu, EPadButton::Circle);
+	// Back on the page; the sound's row, which Left turns off.
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Left);
+	CHECK_FALSE(Settings.Current.bAchievementSound);
+	CHECK(Settings.Current.bAchievementMessages);
+	Press(Menu, EPadButton::Down);
+	Press(Menu, EPadButton::Cross);
+	CHECK(Unlocks.SignOuts == 0);
+	Press(Menu, EPadButton::Cross);
+	CHECK(Unlocks.SignOuts == 1);
 }
 
 TEST_CASE("The CRT filter's row opens its parts, each change handed on at once, and Cancel goes back to the row", "[Menu][Content]")

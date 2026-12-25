@@ -17,6 +17,8 @@ namespace Weltall
 	{
 		std::string Line;
 		std::string Why;
+		/** The state was written. */
+		bool bSaved = false;
 	};
 
 	/**

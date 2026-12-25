@@ -914,10 +914,12 @@ int32 URenderScreenCommandlet::Main(const FString& Params)
 	}
 	if (Game.IsValid())
 	{
-		// The render's glyphs follow the bindings the Controls page changes.
-		Game->Run().Menus().SetSettingsFollowed([&Staging, &Display](const Weltall::FPlayerSettings& Changed)
+		// The render's glyphs follow the bindings the Controls page changes, as the game played reads them.
+		const bool bJapaneseCommands = Game->Run().Identity().bJapaneseCommands;
+		Staging.Glyphs.Follow(Presentation.Controls.ForGame(bJapaneseCommands));
+		Game->Run().Menus().SetSettingsFollowed([&Staging, &Display, bJapaneseCommands](const Weltall::FPlayerSettings& Changed)
 		{
-			Staging.Glyphs.Follow(Changed.Controls);
+			Staging.Glyphs.Follow(Changed.Controls.ForGame(bJapaneseCommands));
 			Display = Changed.Display;
 		});
 	}

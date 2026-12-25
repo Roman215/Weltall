@@ -7,10 +7,12 @@
 #include "BattleObjectMachine.h"
 #include "Foundation/LittleEndian.h"
 #include "Game/CharacterLooks.h"
+#include "Gears/GearTextureRegions.h"
 #include "Graphics/SpriteSystem.h"
 
 #include <algorithm>
 #include <string>
+#include <utility>
 
 namespace Weltall
 {
@@ -167,13 +169,8 @@ namespace Weltall
 		return std::nullopt;
 	}
 
-	void FBattleObjects::ReadGearModelFiles(int32 Slot)
+	std::optional<FBattleModelFiles> FBattleObjects::ReadGearFiles(int32 Slot)
 	{
-		if (Slot < 0 || Slot >= FBattleContext::PartySlotCount)
-		{
-			Fail("a gear model is read for slot " + std::to_string(Slot) + ", past the party's");
-			return;
-		}
 		const FBattleCombatant& Combatant = Context->Combatants[static_cast<std::size_t>(Slot)];
 		const FCharacterLooks Looks = Context->PartyLooks();
 		// Regurus fights as Vierge wearing its own model (BattleRegurus); the looks' gears as the player has them drawn.
@@ -183,7 +180,7 @@ namespace Weltall
 		if (!Files)
 		{
 			Fail(Files.Error().Message);
-			return;
+			return std::nullopt;
 		}
 		if (bRegurusAsVierge || Looks.WearsOwnModel(Combatant.Gear))
 		{
@@ -192,7 +189,7 @@ namespace Weltall
 			if (!Own)
 			{
 				Fail(Own.Error().Message);
-				return;
+				return std::nullopt;
 			}
 			Files->Dress = FBattleGearDressFiles{PerformingGear, Combatant.Gear, std::move(Own->Model), std::move(Own->Motion)};
 		}
@@ -202,11 +199,34 @@ namespace Weltall
 			if (!Red)
 			{
 				Fail(Red.Error().Message);
-				return;
+				return std::nullopt;
 			}
 			Files->Dress = FBattleGearDressFiles{PerformingGear, Combatant.Gear, std::move(Red->Model), std::move(Red->Motion), true};
 		}
-		GearFiles[static_cast<std::size_t>(Slot)] = std::move(*Files);
+		return std::move(*Files);
+	}
+
+	FGearTexturePlace FBattleObjects::GearTexturePlaceOf(int32 Slot) const
+	{
+		FGearTexturePlace Where = Tables->GearPlaces[static_cast<std::size_t>(GearPlaceOf[static_cast<std::size_t>(Slot)])];
+		Where.ClutX = 0;
+		Where.ClutY = static_cast<int16>(PartyTextureRows + Slot);
+		return Where;
+	}
+
+	void FBattleObjects::ReadGearModelFiles(int32 Slot)
+	{
+		if (Slot < 0 || Slot >= FBattleContext::PartySlotCount)
+		{
+			Fail("a gear model is read for slot " + std::to_string(Slot) + ", past the party's");
+			return;
+		}
+		std::optional<FBattleModelFiles> Files = ReadGearFiles(Slot);
+		if (!Files)
+		{
+			return;
+		}
+		GearFiles[static_cast<std::size_t>(Slot)] = std::move(Files);
 		++ReadingGearModels;
 	}
 
@@ -228,18 +248,59 @@ namespace Weltall
 			return;
 		}
 		GearPlacesTaken = static_cast<uint16>(GearPlacesTaken | 1u << Place);
-		FGearTexturePlace Where = Tables->GearPlaces[static_cast<std::size_t>(Place)];
-		Where.ClutX = 0;
-		Where.ClutY = static_cast<int16>(PartyTextureRows + Slot);
+		GearPlaceOf[static_cast<std::size_t>(Slot)] = Place;
 		FBattleModelFiles Files = std::move(*GearFiles[static_cast<std::size_t>(Slot)]);
 		GearFiles[static_cast<std::size_t>(Slot)].reset();
-		CreateFromFiles(Slot, std::move(Files), Where);
+		CreateFromFiles(Slot, std::move(Files), GearTexturePlaceOf(Slot));
 		--ReadingGearModels;
 		Services->CreateProxy(Slot);
 		--PendingGearModels;
 		if (PendingGearModels == 0)
 		{
 			bIdleWaitAsked = true;
+		}
+	}
+
+	void FBattleObjects::ChangeGearDress(int32 Slot)
+	{
+		FBattleObject* Gear = Slot >= 0 && Slot < FBattleContext::PartySlotCount ? Object(Slot) : nullptr;
+		if (Gear == nullptr)
+		{
+			return;
+		}
+		std::optional<FBattleModelFiles> Files = ReadGearFiles(Slot);
+		if (!Files)
+		{
+			return;
+		}
+		const FGearTexturePlace Where = GearTexturePlaceOf(Slot);
+		std::shared_ptr<const FBattleGearDress> Dress = MakeDress(*Files, Files->Motion, Where);
+		if (Dress != nullptr)
+		{
+			UploadDress(*Dress, Where);
+			Gear->TextureSeeds = Dress->TextureSeeds();
+		}
+		else
+		{
+			// From the files: a gear made in a dress holds its own model without its pictures.
+			const FGearTexturePlace* Placed = (Gear->Flags & BattleObjectFlags::AbsoluteTextures) == 0 ? &Where : nullptr;
+			for (const FGearTextureBlock& Block : Files->Model.Textures)
+			{
+				const std::array<int16, 2> Corner = GearTextureBlockCorner(Block, Placed);
+				Services->UploadImage(Block, Corner[0], Corner[1]);
+			}
+			const std::vector<FTextureRegion> Regions = GearTextureRegions(Files->Model.Model, Gear->Cloths, Placed);
+			Gear->TextureSeeds = std::make_shared<const std::vector<FTexturePictureSeed>>(GearTextureSeeds(Files->Model, Placed, Regions));
+		}
+		LastDresses[static_cast<std::size_t>(Slot)] = std::exchange(Gear->Dress, std::move(Dress));
+		// The palettes its sequence animates go on from the new colours, which their end puts back.
+		for (FBattleClutAnimation& Animation : Gear->ClutAnimations)
+		{
+			if (Animation.bActive && Animation.bHasSource && Animation.Type < 2)
+			{
+				Services->StoreImage(Animation.Rect, Animation.Source);
+				Animation.Level = -1;
+			}
 		}
 	}
 

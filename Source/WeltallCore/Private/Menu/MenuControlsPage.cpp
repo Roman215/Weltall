@@ -178,6 +178,14 @@ namespace Weltall
 			return {};
 		}
 
+		/** The Button layout row's values, in its words' order. */
+		constexpr std::array<EButtonLayout, Text::ButtonLayoutValues.size()> Layouts{EButtonLayout::Usa, EButtonLayout::CircleConfirms, EButtonLayout::Japan};
+
+		std::size_t LayoutValue(EButtonLayout Layout)
+		{
+			return static_cast<std::size_t>(std::find(Layouts.begin(), Layouts.end(), Layout) - Layouts.begin());
+		}
+
 		/** The level a sensitivity's row shows and steps; none for another row. */
 		template <typename TBindings>
 		auto* SensitivityOf(ERowKind Kind, TBindings& Bindings)
@@ -216,6 +224,7 @@ namespace Weltall
 	{
 		std::vector<FSettingsRow> Rows;
 		Rows.reserve(PageRows.size());
+		const FControlBindings InGame = Bindings.LaidOutFor(bJapaneseCommands);
 		const bool bKeyboard = Shown == EInputFamily::KeyboardAndMouse;
 		for (int32 Row = 0; Row < static_cast<int32>(PageRows.size()); ++Row)
 		{
@@ -236,7 +245,7 @@ namespace Weltall
 				{
 					FButtonGlyph& Glyph = Made.Cells.emplace_back();
 					Glyph.Set = IconSet(Shown, Bindings);
-					Glyph.Key = std::string(Bindings.KeyAt(Kind.Action, Shown, Cell));
+					Glyph.Key = std::string(InGame.KeyAt(Kind.Action, Shown, Cell));
 					Glyph.Icon = Glyph.Key.empty() ? std::string() : ButtonIcon(Glyph.Set, Glyph.Key);
 				}
 				break;
@@ -259,7 +268,7 @@ namespace Weltall
 				Made.Value = std::string(Bindings.bOriginalButtonIcons ? OptionsText::On : OptionsText::Off);
 				break;
 			case ERowKind::ButtonLayout:
-				Made.Value = SettingsRows::ChoiceName(Bindings.ButtonLayout, Text::ButtonLayoutValues);
+				Made.Value = std::string(Text::ButtonLayoutValues[LayoutValue(InGame.ButtonLayout)]);
 				break;
 			case ERowKind::ControllerIcons:
 				Made.Value = SettingsRows::ChoiceName(Bindings.ControllerIcons, Text::ControllerIconsValues);
@@ -305,10 +314,10 @@ namespace Weltall
 			}
 			return {Asked, std::string(Text::StopListening), ""};
 		}
-		// The buttons the game reads for the parts the help names, by their rows' names.
-		const auto NameOf = [this](uint16 Role)
+		// The parts the help names, by their rows' names, which are the same in every game.
+		const auto NameOf = [](uint16 Role)
 		{
-			const std::optional<EControlAction> Action = ActionOf(MenuRoleButton(Role, bJapaneseCommands));
+			const std::optional<EControlAction> Action = ActionOf(MenuRoleButton(Role, false));
 			return Action ? LabelOf(*Action) : std::string_view();
 		};
 		switch (At->Kind)
@@ -514,16 +523,18 @@ namespace Weltall
 	bool FMenuControlsPage::Clear(int32 Row, FControlBindings& Bindings)
 	{
 		const FControlsRow* At = ActionRow(Row);
-		if (At == nullptr || bListening || Bindings.KeyAt(At->Action, Shown, Slot).empty())
+		FControlBindings Changed = Editable(Bindings);
+		if (At == nullptr || bListening || Changed.KeyAt(At->Action, Shown, Slot).empty())
 		{
 			return false;
 		}
-		if (IsButton(At->Action) && Bindings.Count(At->Action, Shown) == 1)
+		if (IsButton(At->Action) && Changed.Count(At->Action, Shown) == 1)
 		{
 			Tell(Row, std::string(Text::CannotClear[DeviceWords()]));
 			return false;
 		}
-		Bindings.Clear(At->Action, Shown, Slot);
+		Changed.Clear(At->Action, Shown, Slot);
+		Keep(std::move(Changed), Bindings);
 		ToldRow = -1;
 		return true;
 	}
@@ -555,9 +566,10 @@ namespace Weltall
 		const std::string Binding = (bAxisRow && Pressed.Axis * AxisWay(Pressed.Key) != Asked.Way ? "-" : "") + Pressed.Key;
 		const int32 Row = ListenRow;
 		StopListening();
-		const std::optional<FBoundPlace> Was = Bindings.Find(Binding);
-		if (Was && Was->Action != At->Action && IsButton(Was->Action) && Bindings.Count(Was->Action, Shown) == 1
-			&& !CanBindControl(Was->Action, Bindings.KeyAt(At->Action, Shown, Slot)))
+		FControlBindings Changed = Editable(Bindings);
+		const std::optional<FBoundPlace> Was = Changed.Find(Binding);
+		if (Was && Was->Action != At->Action && IsButton(Was->Action) && Changed.Count(Was->Action, Shown) == 1
+			&& !CanBindControl(Was->Action, Changed.KeyAt(At->Action, Shown, Slot)))
 		{
 			Tell(Row, OptionsText::Fill(Text::OnlyKey, {LabelOf(Was->Action)}));
 			return EControlsHeard::Refused;
@@ -566,17 +578,20 @@ namespace Weltall
 		{
 			Tell(Row, std::string(Text::Inverted));
 		}
-		Bindings.Rebind(At->Action, Slot, Binding);
+		Changed.Rebind(At->Action, Slot, Binding);
+		Keep(std::move(Changed), Bindings);
 		return EControlsHeard::Bound;
 	}
 
 	bool FMenuControlsPage::Swap(int32 Row, FControlBindings& Bindings)
 	{
 		const FControlsRow* At = ActionRow(Row);
-		if (At == nullptr || bListening || !Bindings.SwapFirstTwo(At->Action, Shown))
+		FControlBindings Changed = Editable(Bindings);
+		if (At == nullptr || bListening || !Changed.SwapFirstTwo(At->Action, Shown))
 		{
 			return false;
 		}
+		Keep(std::move(Changed), Bindings);
 		ToldRow = -1;
 		return true;
 	}
@@ -608,11 +623,33 @@ namespace Weltall
 		Told = std::move(Line);
 	}
 
+	FControlBindings FMenuControlsPage::Editable(const FControlBindings& Bindings) const
+	{
+		return Shown == EInputFamily::Gamepad ? Bindings.LaidOutFor(bJapaneseCommands) : Bindings;
+	}
+
+	void FMenuControlsPage::Keep(FControlBindings Changed, FControlBindings& Bindings) const
+	{
+		if (Bindings.ButtonLayout == EButtonLayout::Original && Changed.ButtonLayout != EButtonLayout::Original)
+		{
+			// While the face buttons are where the game's own layout has them, they go on following whichever game is played.
+			FControlBindings Followed = Changed;
+			if (Followed.ChangeButtonLayout(EButtonLayout::Original))
+			{
+				Changed = std::move(Followed);
+			}
+		}
+		Bindings = std::move(Changed);
+	}
+
 	void FMenuControlsPage::StepLayout(int32 Row, int32 Direction, FControlBindings& Bindings)
 	{
-		EButtonLayout Next = Bindings.ButtonLayout;
-		SettingsRows::StepChoice(Next, Direction, static_cast<int32>(Text::ButtonLayoutValues.size()));
-		if (Bindings.ChangeButtonLayout(Next))
+		Bindings = Bindings.LaidOutFor(bJapaneseCommands);
+		std::size_t Value = LayoutValue(Bindings.ButtonLayout);
+		SettingsRows::StepChoice(Value, Direction, static_cast<int32>(Layouts.size()));
+		// Back at the game's own, the layout follows whichever game is played again.
+		const EButtonLayout Own = bJapaneseCommands ? EButtonLayout::Japan : EButtonLayout::Usa;
+		if (Bindings.ChangeButtonLayout(Layouts[Value] == Own ? EButtonLayout::Original : Layouts[Value]))
 		{
 			CursorMoved();
 		}

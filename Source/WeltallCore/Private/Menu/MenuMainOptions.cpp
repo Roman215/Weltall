@@ -1,6 +1,7 @@
 #include "Game/GameState.h"
 #include "Game/PlayerSettings.h"
 #include "Game/WayBackPoint.h"
+#include "Graphics/Texture.h"
 #include "Input/KernelPad.h"
 #include "Menu/MenuMain.h"
 #include "Menu/MenuPortFrames.h"
@@ -63,6 +64,18 @@ namespace Weltall
 		constexpr int32 KnobFull = 0x74;
 		constexpr int32 KnobShortest = 0x10;
 		constexpr uint8 Bright = 0x80;
+		/** The help's picture, 64 x 64 texels at half their size, in the frame buffers' part of VRAM, which the menu draws nothing into; the lines beside it. */
+		constexpr int32 PictureTexels = 64;
+		constexpr int32 PictureSize = 32;
+		constexpr int32 PictureX = 0x14;
+		constexpr int32 PictureY = 0x97;
+		constexpr int32 BesidePictureX = PictureX + PictureSize + 6;
+		constexpr int32 DirectColors = 2;
+		/** The caret of a value being typed: the value ends before it, and it shows for half of each second. */
+		constexpr int32 CaretWidth = 1;
+		constexpr int32 CaretGap = 3;
+		constexpr int32 CaretHeight = 11;
+		constexpr int32 CaretFramesShown = 30;
 		/** A row's keys: the pictures' left edges (the second's ending at the list's inner edge), the arrow before one, a free one's dimness. */
 		constexpr int32 CellWidth = 12;
 		constexpr std::array<int32, ControlSlots> CellX = {ValueRight - CellWidth - 44, ValueRight - CellWidth};
@@ -105,6 +118,28 @@ namespace Weltall
 				}
 			}
 			return Row;
+		}
+
+		/** Image as VRAM's direct colours, as many texels as the help's picture has; greyed and darkened where dimmed. */
+		FVramImage PictureTexture(const FImageRgba8& Image, bool bDimmed)
+		{
+			FVramImage Texture;
+			Texture.Rect = {0, 0, PictureTexels, PictureTexels};
+			Texture.bSeparateTexture = true;
+			Texture.Units.reserve(static_cast<std::size_t>(PictureTexels * PictureTexels));
+			for (int32 Y = 0; Y < PictureTexels; ++Y)
+			{
+				for (int32 X = 0; X < PictureTexels; ++X)
+				{
+					const std::size_t At = static_cast<std::size_t>(Y * Image.Height / PictureTexels) * static_cast<std::size_t>(Image.Width)
+						+ static_cast<std::size_t>(X * Image.Width / PictureTexels);
+					const uint8* const Pixel = &Image.Pixels[At * 4];
+					const uint8 Grey = static_cast<uint8>((Pixel[0] * 77 + Pixel[1] * 150 + Pixel[2] * 29) >> 9);
+					const std::array<uint8, 4> Dimmed{Grey, Grey, Grey, Pixel[3]};
+					Texture.Units.push_back(DirectColor(bDimmed ? Dimmed.data() : Pixel));
+				}
+			}
+			return Texture;
 		}
 
 		int32 FirstRow(const std::vector<FSettingsRow>& Rows)
@@ -170,10 +205,16 @@ namespace Weltall
 		return OptionsState.SavePages && OptionsState.Turned == TurnedSettingsPages + (OptionsState.ControlsPage ? 1 : 0);
 	}
 
+	bool FMenuMain::OnAchievementsPages() const
+	{
+		return OptionsState.AchievementsPage && OptionsState.Turned == TurnedPages() - 2;
+	}
+
 	int32 FMenuMain::TurnedPages() const
 	{
 		constexpr int32 ModdingPage = 1;
-		return TurnedSettingsPages + (OptionsState.ControlsPage ? 1 : 0) + (OptionsState.SavePages ? 1 : 0) + ModdingPage;
+		return TurnedSettingsPages + (OptionsState.ControlsPage ? 1 : 0) + (OptionsState.SavePages ? 1 : 0) + (OptionsState.AchievementsPage ? 1 : 0)
+			+ ModdingPage;
 	}
 
 	void FMenuMain::FillOptionsRows()
@@ -195,6 +236,12 @@ namespace Weltall
 		{
 			State.Title = std::string(FMenuControlsPage::Title());
 			State.Rows = State.ControlsPage->Rows(State.Settings.Controls);
+			return;
+		}
+		if (OnAchievementsPages())
+		{
+			State.Title = State.AchievementsPage->Title();
+			State.Rows = State.AchievementsPage->Rows(State.Settings);
 			return;
 		}
 		const ESettingsPage Page = SettingsPage();
@@ -259,7 +306,7 @@ namespace Weltall
 		if (Point != nullptr)
 		{
 			Point->Apply(Game);
-			bGameLoaded = true;
+			TellGameLoaded();
 		}
 		return true;
 	}
@@ -273,6 +320,15 @@ namespace Weltall
 			OptionsState.Top = 0;
 		}
 		OptionsState.Row = std::min(OptionsState.Row, std::max(static_cast<int32>(OptionsState.Rows.size()) - 1, 0));
+	}
+
+	void FMenuMain::TellGameLoaded()
+	{
+		bGameLoaded = true;
+		if (Request.Mode == EMenuMode::Normal && Services.LoadedInPlay)
+		{
+			Services.LoadedInPlay();
+		}
 	}
 
 	TMenuTask<bool> FMenuMain::OptionsScreen(bool bOnExpansion)
@@ -297,6 +353,10 @@ namespace Weltall
 		if (IMenuDeviceFiles* DeviceFiles = Services.Settings->DeviceFiles())
 		{
 			OptionsState.ModFiles = std::make_unique<FMenuModFiles>(*DeviceFiles);
+		}
+		if (IMenuAchievements* Achievements = Services.Settings->Achievements(); Achievements != nullptr && Services.Typing != nullptr && Services.Keys != nullptr)
+		{
+			OptionsState.AchievementsPage = std::make_unique<FMenuAchievementsPage>(*Achievements, *Services.Typing, *Services.Keys);
 		}
 		FMenuOptionsState& State = OptionsState;
 		if (bOnExpansion)
@@ -338,7 +398,7 @@ namespace Weltall
 					bChanged = true;
 				}
 			}
-			if (RefreshModFiles() || RefreshDisc2Export())
+			if (RefreshModFiles() || RefreshDisc2Export() || RefreshAchievements())
 			{
 				bChanged = true;
 			}
@@ -385,8 +445,9 @@ namespace Weltall
 				}
 			}
 			const int32 Was = State.Row;
-			const bool bListening = OnControlsPage() && State.ControlsPage->Listening();
-			if (bListening)
+			const bool bTyping = OnAchievementsPages() && State.AchievementsPage->TypingRow().has_value();
+			const bool bListening = bTyping || (OnControlsPage() && State.ControlsPage->Listening());
+			if (bListening && !bTyping)
 			{
 				bChanged = HearKeys() || bChanged;
 				if (State.ControlsPage->Waited())
@@ -472,6 +533,11 @@ namespace Weltall
 					State.ControlsPage->CursorMoved();
 					FillOptionsRows();
 				}
+				else if (OnAchievementsPages())
+				{
+					State.AchievementsPage->CursorMoved();
+					FillOptionsRows();
+				}
 				else if (State.ModFiles && OnModdingTurned() && !State.Opened && !State.bAssetsOpened)
 				{
 					State.ModFiles->CursorMoved();
@@ -525,6 +591,16 @@ namespace Weltall
 			FillOptionsRows();
 			return true;
 		}
+		if (OnAchievementsPages())
+		{
+			if (!State.AchievementsPage->Step(State.Row, State.Settings))
+			{
+				return false;
+			}
+			Services.Settings->Change(State.Settings);
+			FillOptionsRows();
+			return true;
+		}
 		if (SettingsPage() == ESettingsPage::Modding && State.Row >= FSettingsPages::RowCount(ESettingsPage::Modding))
 		{
 			return StepModdingRow(Direction);
@@ -541,9 +617,10 @@ namespace Weltall
 	void FMenuMain::TurnOptionsPage(int32 Direction)
 	{
 		FMenuOptionsState& State = OptionsState;
-		if (State.Opened || State.bAssetsOpened || (OnSavesPages() && State.SavePages->Page() != ESavesPage::Saves))
+		if (State.Opened || State.bAssetsOpened || (OnSavesPages() && State.SavePages->Page() != ESavesPage::Saves)
+			|| (OnAchievementsPages() && State.AchievementsPage->Page() == EAchievementsPage::List))
 		{
-			// A list opened from a page (the fixes', the CRT's, the Assets page, a folder's, a file's saves) turns a page of rows at a time.
+			// A list opened from a page (the fixes', the CRT's, the Assets page, a folder's, a file's saves, the achievements) turns a page of rows at a time.
 			const int32 LastTop = std::max(static_cast<int32>(State.Rows.size()) - FMenuOptionsScreen::Rows, 0);
 			State.Top = std::clamp(State.Top + Direction * FMenuOptionsScreen::Rows, 0, LastTop);
 			State.Row = State.Rows[static_cast<std::size_t>(State.Top)].bHeading ? NextRow(State.Rows, State.Top, 1) : State.Top;
@@ -585,6 +662,14 @@ namespace Weltall
 			const bool bDone = State.ControlsPage->Activate(State.Row, State.Settings.Controls);
 			ControlsChanged(Before);
 			FillOptionsRows();
+			return bDone;
+		}
+		if (OnAchievementsPages())
+		{
+			const uint32 Was = State.AchievementsPage->View();
+			const bool bDone = State.AchievementsPage->Activate(State.Row);
+			State.Row = State.AchievementsPage->TypingRow().value_or(State.Row);
+			ShowOptionsPage(State.AchievementsPage->View() != Was);
 			return bDone;
 		}
 		if (OnSecondDiscRow())
@@ -630,6 +715,15 @@ namespace Weltall
 		if (OnSavesPages())
 		{
 			if (!State.SavePages->Back())
+			{
+				return false;
+			}
+			ShowOptionsPage(true);
+			return true;
+		}
+		if (OnAchievementsPages())
+		{
+			if (!State.AchievementsPage->Back())
 			{
 				return false;
 			}
@@ -683,6 +777,31 @@ namespace Weltall
 			return true;
 		}
 		return false;
+	}
+
+	bool FMenuMain::RefreshAchievements()
+	{
+		FMenuOptionsState& State = OptionsState;
+		if (!OnAchievementsPages())
+		{
+			return false;
+		}
+		FMenuAchievementsPage& Page = *State.AchievementsPage;
+		const uint32 WasView = Page.View();
+		const std::optional<int32> Typed = Page.TypingRow();
+		if (!Page.Refresh(State.Row))
+		{
+			// A picture that came in, or gave way to another's, is drawn with the page.
+			return Page.Picture(State.Row) != State.ShownPicture;
+		}
+		if (Typed && Page.TypingRow() != Typed)
+		{
+			PlaySound(Page.WasTypingStopped() ? Effect::Cancel : Effect::Confirm);
+			State.bAwaitRelease = true;
+			State.Row = Page.TypingRow().value_or(Page.TypingEndedOn());
+		}
+		ShowOptionsPage(Page.View() != WasView);
+		return true;
 	}
 
 	void FMenuMain::ControlsChanged(const FControlBindings& Before)
@@ -771,6 +890,7 @@ namespace Weltall
 
 		Options.Cells.clear();
 		Options.Keys.clear();
+		Options.bCaretShown = false;
 		const int32 Count = static_cast<int32>(State.Rows.size());
 		for (int32 Slot = 0; Slot < FMenuOptionsScreen::Rows; ++Slot)
 		{
@@ -787,7 +907,15 @@ namespace Weltall
 			TypeStripPair(Slot + 1, Shown.Label, Shown.Value, Label, Value);
 			const int32 Y = (Slot + 1) * RowStep + RowTop;
 			SetLayerQuad(Label.Quad.Points, Shown.bHeading ? HeadingX : LabelX, Y, Label.Width, RowHeight);
-			SetLayerQuad(Value.Quad.Points, ValueRight - Value.Width, Y, Value.Width, RowHeight);
+			SetLayerQuad(Value.Quad.Points, ValueRight - Value.Width - (Shown.bTyping ? CaretGap : 0), Y, Value.Width, RowHeight);
+			if (Shown.bTyping)
+			{
+				Options.Caret.Code = MenuGpu::FlatQuad;
+				Options.Caret.Corners[0].Color = {0xF0, 0xF0, 0xF0};
+				SetLayerQuad(Options.Caret.Points, ValueRight - CaretWidth, Y + 1, CaretWidth, CaretHeight);
+				Options.bCaretShown = true;
+				Options.CaretFrames = 0;
+			}
 			RecordLabel(Label);
 			RecordLabel(Value);
 			DrawOptionsCells(Shown, Y);
@@ -806,6 +934,8 @@ namespace Weltall
 		const FMenuOptionsState& State = OptionsState;
 		static const FSettingsRow NoRow;
 		const FSettingsRow& Shown = State.Row < static_cast<int32>(State.Rows.size()) ? State.Rows[static_cast<std::size_t>(State.Row)] : NoRow;
+		DrawOptionsPicture();
+		const int32 Left = OnAchievementsPages() && State.AchievementsPage->Page() == EAchievementsPage::List ? BesidePictureX : HelpX;
 		FVramImage Strip{{HelpStripX, HelpStripY, StripWidth, RowHeight}, std::vector<uint16>(static_cast<std::size_t>(StripWidth * RowHeight), 0)};
 		for (std::size_t Line = 0; Line < Options.Help.size(); ++Line)
 		{
@@ -821,10 +951,30 @@ namespace Weltall
 			Help.Width = static_cast<uint8>(RenderPlain(OptionsTyping, Strip, Shown.Help[Line], Plane));
 			SetPlainTexture(Help, HelpStripX, Strip.Rect.Y, Plane);
 			MirrorLabelTexture(Help);
-			SetLayerQuad(Help.Quad.Points, HelpX, HelpY + Index * HelpLineStep, Help.Width, RowHeight);
+			SetLayerQuad(Help.Quad.Points, Left, HelpY + Index * HelpLineStep, Help.Width, RowHeight);
 			RecordLabel(Help);
 		}
 		Upload(Strip);
+	}
+
+	void FMenuMain::DrawOptionsPicture()
+	{
+		FMenuOptionsState& State = OptionsState;
+		const FImageRgba8* const Image = OnAchievementsPages() ? State.AchievementsPage->Picture(State.Row) : nullptr;
+		const bool bDimmed = Image != nullptr && State.AchievementsPage->IsPictureDimmed(State.Row);
+		Options.bPictureShown = Image != nullptr;
+		if (Image != nullptr && (Image != State.ShownPicture || bDimmed != State.bShownPictureDimmed))
+		{
+			Upload(PictureTexture(*Image, bDimmed));
+			FMenuPrimitive& Picture = Options.Picture;
+			Picture.Code = MenuGpu::TexturedQuad;
+			Picture.Corners[0].Color = {Bright, Bright, Bright};
+			Picture.Page = MenuGpu::TexturePage(DirectColors, 0, 0, 0);
+			SetTexelRect(Picture, 0, 0, PictureTexels, PictureTexels);
+			SetLayerQuad(Picture.Points, PictureX, PictureY, PictureSize, PictureSize);
+		}
+		State.ShownPicture = Image;
+		State.bShownPictureDimmed = bDimmed;
 	}
 
 	void FMenuMain::CloseOptions()
@@ -846,6 +996,14 @@ namespace Weltall
 		AddProjected(Options.Title.Quad, true, PiecesEntry);
 		AddLayered(Options.Hints);
 		AddLayered(Options.Cells);
+		if (Options.bPictureShown)
+		{
+			AddProjected(Options.Picture, true, PiecesEntry);
+		}
+		if (Options.bCaretShown && Options.CaretFrames++ / CaretFramesShown % 2 == 0)
+		{
+			AddProjected(Options.Caret, true, PiecesEntry);
+		}
 		for (std::size_t Slot = 0; Slot < Options.RowShown.size(); ++Slot)
 		{
 			if (Options.RowShown[Slot])

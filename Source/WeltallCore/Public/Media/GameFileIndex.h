@@ -43,6 +43,8 @@ namespace Weltall
 
 		/** Whether it is a disc of the Japanese release, whose programs are laid out otherwise (ReadProgramFile). */
 		bool IsJapanese() const { return bJapanese; }
+		/** Whether it is a disc of the Russian translation, whose kernel types Cyrillic letters (FMesEncoding::Russian). */
+		bool IsRussian() const { return bRussian; }
 
 		const std::vector<FIndexRecord>& Records() const { return AllRecords; }
 
@@ -75,6 +77,7 @@ namespace Weltall
 		FMovieSubtitleTable Subtitles;
 		std::optional<std::size_t> TranslationStart;
 		bool bJapanese = false;
+		bool bRussian = false;
 	};
 
 	/**

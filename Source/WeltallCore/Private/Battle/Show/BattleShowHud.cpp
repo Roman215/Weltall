@@ -695,6 +695,11 @@ namespace Weltall
 		InitGauges();
 	}
 
+	void FBattleHud::RefreshPortraits()
+	{
+		LoadPortraits(Resources.Portraits, FBattleHudResources::PortraitFrame);
+	}
+
 	void FBattleHud::LoadPortraits(std::span<const uint8> Portraits, int32 FirstFrame)
 	{
 		const FBattleContext& Context = *Battle;

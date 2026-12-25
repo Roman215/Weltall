@@ -154,7 +154,7 @@ TEST_CASE("The Modding page's balance rows show the original first and step thro
 {
 	FPlayerSettings Settings;
 	bool bCustomPicked = false;
-	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Modding) == 13);
+	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Modding) == 14);
 	const FSettingsRow Heading = FSettingsPages::Row(ESettingsPage::Modding, 0, Settings);
 	CHECK(Heading.bHeading);
 	CHECK(Heading.Label == Text::Modding::Balance);
@@ -252,6 +252,11 @@ TEST_CASE("The Modding page's balance rows show the original first and step thro
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 12, 1, Settings, bCustomPicked));
 	CHECK(Settings.Balance.bExplorationFastForward);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 12, Settings).Value == "On");
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 13, Settings).Label == Text::Modding::SystemId.Label);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 13, Settings).Value == "Off");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 13, 1, Settings, bCustomPicked));
+	CHECK(Settings.Balance.bIdsForm);
+	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 13, Settings).Value == "On");
 	CHECK(FSettingsPages::Title(ESettingsPage::Modding) == Text::Titles::Modding);
 }
 
@@ -689,6 +694,11 @@ TEST_CASE("The Sound page steps through the menus' languages, and the game's whe
 	Settings.MenuLanguage = EMenuLanguageChoice::Japanese;
 	CHECK(FSettingsPages::Row(ESettingsPage::Sound, SoundRow::MenuLanguage, Settings, false, Usa).Value == "Auto");
 	Settings.MenuLanguage = EMenuLanguageChoice::Automatic;
+	// The Russian translation, whose font alone has Russian: after the others in its game, passed over elsewhere.
+	FSettingsContext Russian = Usa;
+	Russian.Sound.Languages = {{EDiscLanguage::Russian}, EDiscLanguage::Russian};
+	CHECK(Values(SoundRow::MenuLanguage, Russian, 7) == std::vector<std::string>{"Auto", "English", "Français", "Italiano", "Español", "Português", "Русский"});
+	CHECK(Settings.MenuLanguage == EMenuLanguageChoice::Automatic);
 
 	// Discs of three languages, the Japanese release playing.
 	constexpr int32 GameLanguage = SoundRow::MenuLanguage + 1;
@@ -957,7 +967,7 @@ TEST_CASE("Every row's words are in the game's font and fit their places on the 
 			Shown.push_back({Page, WideDisplay});
 		}
 		const FGameLanguages AllLanguages{{EDiscLanguage::English, EDiscLanguage::Japanese, EDiscLanguage::French, EDiscLanguage::Italian, EDiscLanguage::Spanish,
-											  EDiscLanguage::Portuguese, EDiscLanguage::Other},
+											  EDiscLanguage::Portuguese, EDiscLanguage::Russian, EDiscLanguage::Other},
 			EDiscLanguage::English};
 		for (const FSoundSources& Sources : {FSoundSources{}, FSoundSources{true, false, false, false}, FSoundSources{false, true, false, false},
 				 FSoundSources{true, false, true, false}, FSoundSources{true, true, true, true, true, false, AllLanguages}, FSoundSources{false, false, false, false, false, true, AllLanguages}})

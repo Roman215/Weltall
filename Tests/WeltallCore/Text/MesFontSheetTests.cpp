@@ -104,7 +104,7 @@ TEST_CASE("A sheet of the player's redraws its glyphs and names their characters
 	CHECK((*Sheet)->Characters().CodeAt("\xC3\xA9")->Code == FMesCode{0, 0x93});
 	CHECK_FALSE((*Sheet)->Characters().CodeAt("ぁ"));
 	CHECK((*Sheet)->Widths() == FMesGlyphWidths{{0x93, 2}});
-	(*Sheet)->DrawInto(Text.Font);
+	(*Sheet)->DrawInto(Text.Font, FMesFont(Text.Font));
 	const FMesFont::FGlyphRows Accent = {0, 0x0800, 0, 0, 0, 0, 0x1000, 0, 0, 0, 0};
 	CHECK(Text.Font.Rows({0, 0x93}) == Accent);
 	CHECK(Text.Font.Cell({0, 0x93})[2 * 12 + 5] == 1);

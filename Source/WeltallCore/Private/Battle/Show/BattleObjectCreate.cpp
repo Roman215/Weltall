@@ -166,6 +166,22 @@ namespace Weltall
 		return Made ? std::make_shared<const FBattleGearDress>(std::move(*Made)) : nullptr;
 	}
 
+	void FBattleObjects::UploadDress(const FBattleGearDress& Dress, const FGearTexturePlace& Place)
+	{
+		const bool bPlaced = (Dress.Model().Header.Flags & GearModelFlags::AbsoluteTextures) == 0;
+		for (const FGearTextureBlock& Block : Dress.Model().Textures)
+		{
+			const std::array<int16, 2> Corner = GearTextureBlockCorner(Block, bPlaced ? &Place : nullptr);
+			Services->UploadImage(Block, Corner[0], Corner[1]);
+		}
+		// The performer's own, for the pieces of it the dress keeps, where the wearer's leave them whole.
+		for (const FGearTextureBlock& Block : Dress.PerformerTextures())
+		{
+			const std::array<int16, 2> Corner = GearTextureBlockCorner(Block, &Dress.PerformerPlace());
+			Services->UploadToPortRows(Block, Corner[0], Corner[1]);
+		}
+	}
+
 	void FBattleObjects::CreateFromFiles(int32 Slot, FBattleModelFiles&& Files, const FGearTexturePlace& Place)
 	{
 		FGearMotionPack* Motion = HoldPack(std::move(Files.Motion));
@@ -176,18 +192,7 @@ namespace Weltall
 			// in their place before the object is made, as its own would, for a palette animation its first sequence starts
 			// to read.
 			Files.Model.Textures.clear();
-			const bool bPlaced = (Dress->Model().Header.Flags & GearModelFlags::AbsoluteTextures) == 0;
-			for (const FGearTextureBlock& Block : Dress->Model().Textures)
-			{
-				const std::array<int16, 2> Corner = GearTextureBlockCorner(Block, bPlaced ? &Place : nullptr);
-				Services->UploadImage(Block, Corner[0], Corner[1]);
-			}
-			// The performer's own, for the pieces of it the dress keeps, where the wearer's leave them whole.
-			for (const FGearTextureBlock& Block : Dress->PerformerTextures())
-			{
-				const std::array<int16, 2> Corner = GearTextureBlockCorner(Block, &Dress->PerformerPlace());
-				Services->UploadToPortRows(Block, Corner[0], Corner[1]);
-			}
+			UploadDress(*Dress, Place);
 		}
 		Create(Slot, 0, Motion, std::make_shared<const FGearModelPack>(std::move(Files.Model)), Place);
 		FBattleObject* Made = Object(Slot);

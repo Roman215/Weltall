@@ -61,7 +61,7 @@ namespace Weltall
 		{
 			return {OptionsText::Fill(Text::NotWritten, {Number}), Failed->Message};
 		}
-		return {OptionsText::Fill(Text::Saved, {Number}), {}};
+		return {OptionsText::Fill(Text::Saved, {Number}), {}, true};
 	}
 
 	std::optional<FSaveState> FSaveStateSlots::Read(FSaveStateTold& Told) const

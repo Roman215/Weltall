@@ -7,6 +7,14 @@
 
 namespace SdlKit
 {
+	/** What a server is asked. Agent: what the program names itself. Form: the fields of a form to send, as a browser writes them; none, and the page alone is asked for. */
+	struct FWebQuery
+	{
+		std::string Address;
+		std::string Agent;
+		std::string Form{};
+	};
+
 	/** What a server answered: its HTTP status, 0 where no answer came, and the page. */
 	struct FWebPage
 	{
@@ -18,8 +26,8 @@ namespace SdlKit
 	class FWebRequest
 	{
 	public:
-		/** Asks for the page at Address at once. Agent: what the program names itself to the server. */
-		FWebRequest(std::string Address, std::string Agent);
+		/** Asks at once. */
+		explicit FWebRequest(FWebQuery Query);
 		~FWebRequest();
 		FWebRequest(const FWebRequest&) = delete;
 		FWebRequest& operator=(const FWebRequest&) = delete;

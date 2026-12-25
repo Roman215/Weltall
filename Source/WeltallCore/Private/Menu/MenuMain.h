@@ -3,6 +3,7 @@
 #include "Game/CharacterEquipment.h"
 #include "Game/StoryMode.h"
 #include "Graphics/Vram.h"
+#include "Menu/MenuAchievementsPage.h"
 #include "Menu/MenuMainFileParts.h"
 #include "Menu/MenuMainParts.h"
 #include "Menu/MenuModule.h"
@@ -251,6 +252,8 @@ namespace Weltall
 		// The options screen (MenuMainOptions.cpp), the port's: the player's settings over pages, in the lists' style.
 		/** The arcs as this menu shows them: the title's Sound as Options and its Exit orb, the Normal Menu's eighth orb, its place. */
 		void InitArcs();
+		/** A save loaded took the place of the game; in play the game around the menu is told. */
+		void TellGameLoaded();
 		/** The options screen until it closes; bOnExpansion opens it on the Modding page, at the expansion offered. */
 		TMenuTask<bool> OptionsScreen(bool bOnExpansion = false);
 		ESettingsPage SettingsPage() const;
@@ -285,7 +288,11 @@ namespace Weltall
 		bool StepAssetOption();
 		bool ActivateAssetOption();
 		bool OnControlsPage() const;
-		/** How many pages L1 and R1 turn through: the settings', the controls' and the saves' where the menu has them, then Modding. */
+		/** RetroAchievements' pages, before Modding. */
+		bool OnAchievementsPages() const;
+		/** Follows what is typed there and what RetroAchievements answers: true when the page is to be drawn anew. */
+		bool RefreshAchievements();
+		/** How many pages L1 and R1 turn through: the settings', the controls', the saves' and the achievements' where the menu has them, then Modding. */
 		int32 TurnedPages() const;
 		/** The page's title and rows as they stand. */
 		void FillOptionsRows();
@@ -308,6 +315,8 @@ namespace Weltall
 		/** A row's keys as pictures at the row's height Y, each named in the frame's keys. */
 		void DrawOptionsCells(const FSettingsRow& Shown, int32 Y);
 		void DrawOptionsHelp();
+		/** The highlighted row's picture beside its help, where it has one. */
+		void DrawOptionsPicture();
 		void CloseOptions();
 		void AddOptionsScreen();
 		/**
@@ -578,6 +587,10 @@ namespace Weltall
 			int32 Top = 0;
 			std::unique_ptr<FMenuSavePages> SavePages;
 			std::unique_ptr<FMenuControlsPage> ControlsPage;
+			std::unique_ptr<FMenuAchievementsPage> AchievementsPage;
+			/** The picture in VRAM, as the achievements' pages gave it. */
+			const FImageRgba8* ShownPicture = nullptr;
+			bool bShownPictureDimmed = false;
 			/** The Modding page's rows for the device's mods, where its files go through its picker. */
 			std::unique_ptr<FMenuModFiles> ModFiles;
 			/** Where the device's rows started as the Modding page's rows were last filled. */

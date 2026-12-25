@@ -88,6 +88,8 @@ namespace Weltall
 		bool bReadOnly = false;
 		/** Keys shown as their pictures in the value's place, side by side (an empty Icon a free place); none for a value. */
 		std::vector<FButtonGlyph> Cells{};
+		/** The value is being typed: a caret stands at its end. */
+		bool bTyping = false;
 	};
 
 	/**

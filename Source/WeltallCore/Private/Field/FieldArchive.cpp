@@ -14,6 +14,8 @@ namespace Weltall
 		constexpr std::size_t SlotBytes = 8;
 		constexpr std::size_t SectionSizesAt = 0x10C;
 		constexpr std::size_t SectionOffsetsAt = 0x130;
+		/** The most bytes a section's room may have past its stream (the sizes are otherwise the streams', rounded). */
+		constexpr uint32 MostRoomPastStream = 8;
 		constexpr std::size_t LightsAt = 0x154;
 		constexpr std::size_t LightBytes = 0x10;
 		constexpr std::size_t AmbientAt = LightsAt + 0x30;
@@ -86,13 +88,17 @@ namespace Weltall
 		{
 			const uint32 Size = ReadU32(Sectors, SectionSizesAt + Section * 4);
 			const uint32 Offset = ReadU32(Sectors, SectionOffsetsAt + Section * 4);
-			TResult<std::vector<uint8>> Unpacked = Offset < Sectors.size()
-				? UnpackLzssPrefix(Sectors.subspan(Offset), Size)
+			// The game unpacks a stream whole into room of the header's size, which in a translation's maps can be a byte past it.
+			const std::span<const uint8> Stream = Offset < Sectors.size() ? Sectors.subspan(Offset) : std::span<const uint8>();
+			const uint32 Held = Stream.size() >= 4 ? ReadU32(Stream, 0) : 0;
+			const bool bRoomPast = Size > Held && Size - Held < MostRoomPastStream;
+			TResult<std::vector<uint8>> Unpacked = !Stream.empty() ? UnpackLzssPrefix(Stream, bRoomPast ? Held : Size)
 				: TResult<std::vector<uint8>>(MakeError("it lies past the archive"));
 			if (!Unpacked)
 			{
 				return MakeError("field archive section " + std::to_string(Section) + ": " + Unpacked.Error().Message);
 			}
+			Unpacked->resize(Size);
 			Archive.Sections[Section] = std::move(*Unpacked);
 		}
 		return Archive;

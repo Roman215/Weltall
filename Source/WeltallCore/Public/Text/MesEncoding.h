@@ -24,6 +24,9 @@ namespace Weltall
 		uint8 FirstWideGlyph = 0x61;
 		/** The glyphs of the first lead byte's page below this are 8 pixels wide too. */
 		uint8 SecondNarrow = 0;
+		/** So are the one-byte glyphs from FirstLetter to below PastLetters: a translation's letters in the kana's place. */
+		uint8 FirstLetter = 0;
+		uint8 PastLetters = 0;
 		/** The controller's buttons: Circle, Square, Triangle, Cross. */
 		std::array<FMesCode, 4> Buttons{{{0, 0x6E}, {0, 0x6F}, {0, 0x70}, {0, 0x7F}}};
 		/** The glyphs of two bytes, from LeadByte 00 on. */
@@ -36,7 +39,16 @@ namespace Weltall
 		WELTALLCORE_API static const FMesEncoding& Usa();
 		/** The Japanese release's, with glyphs of its own for every kana and kanji. */
 		WELTALLCORE_API static const FMesEncoding& Japanese();
+		/** The Russian translation's: the USA release's, with its own Cyrillic letters in the place of some kana. */
+		WELTALLCORE_API static const FMesEncoding& Russian();
 
 		bool IsJapanese() const { return LeadByte == 0xF8; }
+		bool IsRussian() const { return PastLetters != 0; }
+		/** Whether Code's glyph is 8 pixels wide. */
+		bool IsNarrow(FMesCode Code) const
+		{
+			return Code.Lead == 0 ? Code.Code < FirstWideGlyph || (Code.Code >= FirstLetter && Code.Code < PastLetters)
+				: Code.Lead == LeadByte && Code.Code < SecondNarrow;
+		}
 	};
 }

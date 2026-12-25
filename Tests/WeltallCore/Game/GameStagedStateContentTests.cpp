@@ -40,6 +40,8 @@ TEST_CASE("A staged state fills the menus, and a staged party takes the place of
 	CHECK(State.CharacterPoints(3, EPoints::Hp) == 1);
 	MakeMightyParty(State);
 	CHECK((State.CharacterPoints(3, EPoints::Hp) == 999 && *State.GearMaxHp(0) == 60000));
+	// Fei's eight abilities.
+	CHECK((State.Block()[0x16C2] == 0 && State.Block()[0x16C3] == 0xFF));
 	SetTurnAp(State, 6);
 	SetNearNextLevel(State);
 }

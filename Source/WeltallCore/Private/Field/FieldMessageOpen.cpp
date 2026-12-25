@@ -168,6 +168,18 @@ namespace Weltall::EventOps
 			return Free;
 		}
 
+		/** The Russian translation's field, which types two glyphs a tick at any rate and lets a window beside a face, or of the fixed width, take more lines. */
+		bool IsRussian(const FFieldMessages& Messages)
+		{
+			return Messages.Text.Font != nullptr && Messages.Text.Font->Encoding().IsRussian();
+		}
+
+		/** The lines of a window beside a face or of the fixed width whose message asks for Lines. */
+		int32 LinesBesidePortrait(const FFieldMessages& Messages, int32 Lines)
+		{
+			return IsRussian(Messages) ? std::max(Lines, PortraitLines) : PortraitLines;
+		}
+
 		/** Where a window's message goes, before the field lays its window out. */
 		struct FPlacement
 		{
@@ -239,7 +251,7 @@ namespace Weltall::EventOps
 			{
 				Window.Flags |= FieldMessageWindowFlags::PortraitOnRight;
 			}
-			Window.Text->SetSpeed(Messages.OpenTicks == FFieldMessages::FullRateOpenTicks ? 1 : 2);
+			Window.Text->SetSpeed(Messages.OpenTicks == FFieldMessages::FullRateOpenTicks && !IsRussian(Messages) ? 1 : 2);
 			Window.Text->HideBox();
 			Window.Message = Messages.Table.String(Place.Message);
 			Window.bOpen = true;
@@ -376,14 +388,14 @@ namespace Weltall::EventOps
 				if (bPortrait)
 				{
 					Place.Width = std::max(Place.Width, PortraitMinWidth) + PortraitWidth;
-					Place.Lines = PortraitLines;
+					Place.Lines = LinesBesidePortrait(Messages, Place.Lines);
 					Y = bLower ? LowerY : UpperY;
 				}
 			}
 			else
 			{
 				Place.Width = FixedWidth;
-				Place.Lines = PortraitLines;
+				Place.Lines = LinesBesidePortrait(Messages, Place.Lines);
 				Y = bLower ? LowerY : UpperY;
 			}
 		}
@@ -411,7 +423,7 @@ namespace Weltall::EventOps
 			Place.Y = State.WindowY != 0 ? static_cast<int16>(State.WindowY) : Place.Y;
 			Place.Width = State.WindowWidth != 0 ? State.WindowWidth : Place.Width;
 			Place.Lines = State.WindowLines != 0 ? State.WindowLines : Place.Lines;
-			Place.Lines = bPortrait ? PortraitLines : Place.Lines;
+			Place.Lines = bPortrait ? LinesBesidePortrait(Messages, Place.Lines) : Place.Lines;
 		}
 		if (Messages.Replaced != nullptr)
 		{

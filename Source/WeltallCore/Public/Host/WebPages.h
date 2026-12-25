@@ -7,6 +7,17 @@
 
 namespace Weltall
 {
+	/** What is asked of a server. */
+	struct FWebQuery
+	{
+		/** An https address. */
+		std::string Address;
+		/** The fields of a form, as a browser writes them, which the server is sent; none: the page alone is asked for. */
+		std::string Form{};
+		/** What the program names itself to the server; the game's name and version where it is empty. */
+		std::string Agent{};
+	};
+
 	/** What a server answered. */
 	struct FWebAnswer
 	{
@@ -15,15 +26,15 @@ namespace Weltall
 		std::string Body{};
 	};
 
-	/** The web as the computer reaches it: one page asked for at a time, and the player's browser. */
+	/** The web as the computer reaches it: what servers are asked, several questions at a time, and the player's browser. */
 	class IWebPages
 	{
 	public:
 		virtual ~IWebPages() = default;
-		/** Asks for the page at Address (https) without waiting for it; false when it cannot, or while an answer is still to come. */
-		virtual bool Ask(const std::string& Address) = 0;
-		/** The answer, once, when it has come: with no status where the server was not reached in time. */
-		virtual std::optional<FWebAnswer> TakeAnswer() = 0;
+		/** Asks without waiting; the number the answer is taken by, 0 when it cannot ask. */
+		virtual uint32 Ask(const FWebQuery& Query) = 0;
+		/** The answer to question Number, once, when it has come: with no status where the server was not reached in time. */
+		virtual std::optional<FWebAnswer> TakeAnswer(uint32 Number) = 0;
 		/** Opens Address in the player's browser; false when it cannot. */
 		virtual bool Open(const std::string& Address) = 0;
 	};

@@ -42,6 +42,8 @@ namespace Weltall
 		FBattleStartSounds StartSounds;
 		/** Weltall's two gear records' attack multiplier in the new game's state (FBattleContext::NewGameWeltallMultipliers). */
 		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
+		/** Id's figures in the story's battle with him (FBattleContext::IdsStats). */
+		FBattleIdsStats IdsStats{};
 
 		/** From the disc and its executable; the files keep pointers to Image and Index, which must outlive them. */
 		WELTALLCORE_API static TResult<std::unique_ptr<FBattleGameFiles>> Load(const FCdImage& Image, const FGameFileIndex& Index,

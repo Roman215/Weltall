@@ -65,7 +65,7 @@ jobs:
       # Without discs the app opens its window, makes everything it draws with, and asks for them.
       - name: The macOS app starts
         run: |
-          log="$HOME/Library/Application Support/Weltall/Logs/Weltall.log"
+          log="$HOME/Library/Application Support/Romasters/Weltall/Logs/Weltall.log"
           SDL_AUDIODRIVER=dummy out/package/Weltall/WeltallSdl.app/Contents/MacOS/WeltallSdl &
           app=$!
           sleep 20

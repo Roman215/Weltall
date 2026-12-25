@@ -24,3 +24,13 @@ target_include_directories(WeltallCore PUBLIC "${WELTALL_CORE_DIR}/Public" PRIVA
 target_compile_options(WeltallCore PUBLIC ${WELTALL_LANGUAGE_OPTIONS} PRIVATE ${WELTALL_WARNINGS})
 # Unreal's build exports the core's API from its module; built on its own, the core exports nothing.
 target_compile_definitions(WeltallCore PUBLIC ${WELTALL_LANGUAGE_DEFINITIONS} WELTALLCORE_API=)
+
+# RetroAchievements' own library, in C as its makers give it, which the game calls from one thread alone.
+enable_language(C)
+set(RCHEEVOS_DIR "${WELTALL_CORE_DIR}/../ThirdParty/Rcheevos")
+file(GLOB_RECURSE RCHEEVOS_SOURCES CONFIGURE_DEPENDS "${RCHEEVOS_DIR}/src/*.c")
+add_library(Rcheevos STATIC ${RCHEEVOS_SOURCES})
+target_include_directories(Rcheevos SYSTEM PUBLIC "${RCHEEVOS_DIR}/include")
+target_include_directories(Rcheevos PRIVATE "${RCHEEVOS_DIR}/src")
+target_compile_definitions(Rcheevos PUBLIC RC_STATIC PRIVATE RC_NO_THREADS)
+target_link_libraries(WeltallCore PRIVATE Rcheevos)

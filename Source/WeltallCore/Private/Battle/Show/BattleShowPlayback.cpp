@@ -238,6 +238,8 @@ namespace Weltall
 		case EPlayRoutine::ReloadGearModels: return RunReloadGearModels(Routine);
 		case EPlayRoutine::LoadRequested: return RunLoadRequested(Routine);
 		case EPlayRoutine::BoardGear: return RunBoardGear(Routine);
+		case EPlayRoutine::ChangeForm: return RunChangeForm(Routine);
+		case EPlayRoutine::ChangeGearForm: return RunChangeGearForm(Routine);
 		case EPlayRoutine::EventFinishPerform: return RunEventFinishPerform(Routine);
 		case EPlayRoutine::EventAttack: return RunEventAttack(Routine);
 		case EPlayRoutine::EventSpecialAttack: return RunEventSpecialAttack(Routine);

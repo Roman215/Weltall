@@ -106,12 +106,16 @@ namespace Weltall::Sdl
 	}
 
 	FSdlApp::FSdlApp(const std::filesystem::path& Games)
-		: Files(Games), Updates(Web, WELTALL_VERSION, [](const std::string& Line) { LogReport(EReport::Note, Line); }), Controls(Files.Settings.Settings().Controls),
+		: Files(Games), Updates(Web, WELTALL_VERSION, [](const std::string& Line) { LogReport(EReport::Note, Line); }), Controls(Files.Settings.PlayedControls()),
 		  Input(Controls)
 	{
 		if (Files.Settings.Settings().bCheckForUpdates && !SdlKit::IsUnattended())
 		{
 			Updates.Check();
+		}
+		if (!SdlKit::IsUnattended())
+		{
+			Achievements = std::make_unique<FAchievements>(Web, WELTALL_VERSION, Files.Profile.Achievements(), LogReport);
 		}
 #if defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_ANDROID)
 		// A phone's player has the screen in hand before anything else.
@@ -158,7 +162,7 @@ namespace Weltall::Sdl
 	void FSdlApp::FollowSettings()
 	{
 		const FPlayerSettings& Settings = Files.Settings.Settings();
-		Controls.SetBindings(Settings.Controls);
+		Controls.SetBindings(Files.Settings.PlayedControls());
 		Files.Discs.FollowDiscFolder(Settings.DiscFolder);
 		FollowWindow();
 		if (Assets)
@@ -257,6 +261,8 @@ namespace Weltall::Sdl
 		Services.DiscsLookedFor = [this]() { Assets->GiveToDiscs(); };
 		Services.DiscFolder = FolderChooser.get();
 		Services.Updates = &Updates;
+		Services.Achievements = Achievements.get();
+		Services.Typing = &TextTyping.Typing();
 		Services.DisplayModes = [this]() { return DisplayModes(); };
 		Services.Quit = [this]() { bQuit = true; };
 		Services.Stopped = [this](const FError& Error) { Stopped(Error, true); };
@@ -368,6 +374,7 @@ namespace Weltall::Sdl
 		if (Host)
 		{
 			Play(DeltaSeconds);
+			TextTyping.Follow(Window->Get());
 		}
 		if (!Draw())
 		{
@@ -436,7 +443,10 @@ namespace Weltall::Sdl
 		default:
 			break;
 		}
-		Input.HandleEvent(Event, Window->HoldsMouse());
+		if (!TextTyping.HandleEvent(Event))
+		{
+			Input.HandleEvent(Event, Window->HoldsMouse());
+		}
 		return SDL_APP_CONTINUE;
 	}
 }

@@ -11,6 +11,8 @@ ending. Its behavior has been checked against the original game's code, automate
 battle, and I've played it through to the end myself. I fix problems as people report them. See
 [Reporting a problem](#reporting-a-problem).
 
+Join the [Discord server](https://discord.gg/R33dND9Wxs) for news, help and builds to test before they're released.
+
 Weltall is not affiliated with or endorsed by the owners of *Xenogears*. All game content and trademarks belong to
 their respective owners.
 
@@ -51,11 +53,12 @@ Almost everything here can be changed or turned off in Options, on the title scr
 - Loading from the menu anywhere, save states, and memory card import and export.
 - Sorting on the Items, Equip and Gear parts screens with □.
 - A clear save after the ending, and New Game+.
+- [RetroAchievements](#retroachievements) support.
 - Balance options for experience, gold, random battles and learning Deathblows, plus a story mode where you win
   battles in one hit.
 - Separate volumes for music, sound effects, battle voices and movies.
 - Fixes for many of the original game's bugs. You can pick which ones to use.
-- Menus in English, French, Italian, Spanish and Portuguese, and in Japanese with the Japanese version.
+- Menus in English, French, Italian, Spanish and Portuguese, and in Japanese or Russian if your discs are.
 
 **Mods**
 
@@ -75,12 +78,14 @@ Almost everything here can be changed or turned off in Options, on the title scr
 4. Run `Weltall.exe` on Windows or `Weltall.sh` on Linux. For macOS, see [below](#macos).
 
 **Windows** needs 64-bit Windows 10 or 11 and a DirectX 12 or 11 graphics card. **Linux** needs a 64-bit system with a
-Vulkan driver. People have played the Linux build on a Steam Deck and on CachyOS with an AMD graphics card.
+Vulkan driver. People have played the Linux build on a Steam Deck and on CachyOS with an AMD graphics card. On **Windows 7**,
+use the [SDL version](#sdl-version).
 
 ### macOS
 
-The macOS version needs macOS 13.3 or later and runs on both Apple silicon and Intel Macs. It's new, and I don't have a Mac
-to test it on, so please [report](#reporting-a-problem) anything that doesn't work.
+The macOS version needs macOS 13.3 or later and runs on both Apple silicon and Intel Macs. I don't have a Mac myself, but a
+player has tried it: discs, sound, full screen and a PS5 controller all worked. Please [report](#reporting-a-problem)
+anything that doesn't.
 
 The app isn't notarized by Apple, so macOS blocks it the first time. Try to open `WeltallSdl`, then go to
 **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only have to do this once. Keep the app
@@ -93,6 +98,8 @@ download and plays the same game with the same options, saves and mods. The macO
 
 On Windows and Linux, use the normal version unless it doesn't run well on your computer. The SDL version needs a graphics
 card with Vulkan support. Start it with `WeltallSdl.exe` on Windows or `WeltallSdl` on Linux.
+
+It also runs on Windows 7: a player reports that it works perfectly on 64-bit Windows 7 SP1 with a GeForce GTX 1650 SUPER.
 
 ### Disc images
 
@@ -140,8 +147,12 @@ as in the original. It has its own saves, in the `Japan` folder inside `Saves`. 
 - Italian, by SadNES cITy (version 1.2.1)
 - Spanish, by Romhack Hispano
 - Brazilian Portuguese, by TransXeno
+- Russian, by RGR and Timber Maniacs
 
 Others should work too if they only change text, pictures and movies.
+
+**Mods.** Discs patched with HexBreaker's System ID mod work too. If you'd rather keep your own discs, turn on
+**Options → Modding → System ID** to get its transformations.
 
 **Choosing a language.** Weltall plays a translation if it finds one, then the USA version, then the Japanese version.
 If you have discs in more than one language, pick one with **Options → Sound & Language → Game language** and restart.
@@ -166,6 +177,9 @@ Weltall's own menus follow the game's language. To choose another, use **Options
 | Zoom | Mouse wheel | Right stick up and down |
 | Reset the camera | Middle mouse button | Right stick click |
 
+With the Japanese version, the keyboard's keys do the same things, but a controller starts with the Japanese layout: ○
+confirms, × cancels, □ jumps and △ opens the menu.
+
 These are Xbox button names. On a PlayStation controller, A is ×, B is ○, X is □ and Y is △. On a Switch Pro Controller,
 the buttons go by position: B is ×, A is ○, Y is □ and X is △.
 
@@ -173,8 +187,8 @@ You can change all of this under **Options → Controls**. A few settings there 
 
 - **Controller icons** picks which controller's buttons the prompts show, if the automatic choice is wrong.
 - **Original PSX icons** always shows the PlayStation buttons.
-- **Button layout** can swap Confirm and Cancel, so that ○ confirms. **Japan** also swaps □ and △, as in the Japanese
-  version.
+- **Button layout** can swap Confirm and Cancel, so that ○ confirms. **Japan** also swaps □ and △. The Japanese version starts
+  with **Japan**, and you can choose **USA** there too.
 - To bind something to two buttons at once, hold one and press the other while setting it. This is handy for save states.
 
 #### Steam Controller
@@ -212,6 +226,19 @@ On the field or the world map, press **F5** to save a state and **F9** to load i
 slots. You can't save a state in dialogue, in a cutscene or while driving a vehicle; go inside the ship first.
 
 A save state may stop working after an update, so keep normal saves too.
+
+### RetroAchievements
+
+You can unlock the game's achievements on [RetroAchievements](https://retroachievements.org) as you play. Choose
+**Options → RetroAchievements** and sign in with your account, which is free to create on their site. Weltall doesn't save
+your password, and doesn't contact RetroAchievements unless you sign in.
+
+- The same page lists all the achievements with your progress. You can also turn off the unlock message or its sound there.
+- Unlocks count as casual (softcore), because RetroAchievements doesn't offer hardcore mode for ports.
+- The achievements were made for the USA version. They also work with the undub, translations and the Japanese version, but
+  their names and descriptions are always in English.
+- If an achievement doesn't unlock when it should, please [report it here](#reporting-a-problem) and not to
+  RetroAchievements.
 
 ### After the ending
 
@@ -288,15 +315,18 @@ instead.
 
 | | Windows | Linux | macOS |
 |---|---|---|---|
-| Settings | `%LOCALAPPDATA%\Weltall` | `~/.config/Weltall` | `~/Library/Application Support/Weltall` |
-| Saves | `%LOCALAPPDATA%\Weltall\Saves` | `~/.local/share/Weltall/Saves` | `Saves` in the same folder |
-| Save states | `%LOCALAPPDATA%\Weltall\States` | `~/.local/share/Weltall/States` | `States` in the same folder |
+| Settings | `%LOCALAPPDATA%\Romasters\Weltall` | `~/.config/Romasters/Weltall` | `~/Library/Application Support/Romasters/Weltall` |
+| Saves | `%LOCALAPPDATA%\Romasters\Weltall\Saves` | `~/.local/share/Romasters/Weltall/Saves` | `Saves` in the same folder |
+| Save states | `%LOCALAPPDATA%\Romasters\Weltall\States` | `~/.local/share/Romasters/Weltall/States` | `States` in the same folder |
 
 The SDL version uses the same folders, so you can switch between the two.
 
+Up to version 1.1.0, these folders weren't inside `Romasters`. Weltall moves them the first time you start 1.1.1 or later. If
+you go back to an older version, move them back yourself.
+
 **Portable installation.** To keep everything in the game's folder, close Weltall and create a folder named `Portable`
 next to `Games`. The next time it starts, Weltall copies your settings, saves and save states there and uses that copy
-from then on.
+from then on. Logs and crash reports go there too.
 
 **Other saves.** **Options → Saves → Import saves** reads PlayStation memory card images and single save files, including
 those from emulators. **Export card** writes a card as an `.mcr` file for use in an emulator, in the `Cards` folder inside
@@ -304,12 +334,12 @@ those from emulators. **Export card** writes a card as an `.mcr` file for use in
 
 ## Reporting a problem
 
-Open an [issue](https://github.com/Roman215/Weltall/issues) and describe what you were doing. A save from just before the
-problem helps a lot.
+Open an [issue](https://github.com/Roman215/Weltall/issues), or post in `#weltall-feedback` on
+[Discord](https://discord.gg/R33dND9Wxs), and describe what you were doing. A save from just before the problem helps a lot.
 
 - **The game stopped with an error message:** attach the log file it names.
-- **The game crashed:** zip the newest folder in `%LOCALAPPDATA%\Weltall\Saved\Crashes` (Windows) or
-  `~/.config/Epic/Weltall/Saved/Crashes` (Linux) and attach it.
+- **The game crashed:** zip the newest folder in `%LOCALAPPDATA%\Romasters\Weltall\Saved\Crashes` (Windows) or
+  `~/.config/Epic/Weltall/Saved/Crashes` (Linux) and attach it. In a portable installation, look in `Portable/Saved/Crashes`.
 - **In the SDL version:** attach the newest file in the `Logs` folder, next to your settings. On Windows, also attach
   `Weltall-crash.dmp` from the same place if there is one.
 - **On Android:** use **Save the log** on the error screen, or **Options → Saves → Save the log** after a crash, and
@@ -376,7 +406,7 @@ running, or on the virtual device named in `ANDROID_AVD`, with the disc image in
 `python Scripts/package_sdl.py` builds its Windows and Linux packages. The macOS app is built on GitHub by
 `.github/workflows/apple.yml`.
 
-`python Scripts/release.py 1.1.0` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
+`python Scripts/release.py 1.1.1` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
 macOS app GitHub built from the same commit, and creates a draft release on GitHub with the downloads and the release notes.
 It uses the GitHub CLI.
 

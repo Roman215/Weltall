@@ -12,7 +12,8 @@ public class WeltallCore : ModuleRules
 		PCHUsage = PCHUsageMode.NoPCHs;
 		// The core's files keep their helpers in anonymous namespaces, which unity files would merge.
 		bUseUnity = false;
-		PrivateDependencyModuleNames.Add("Core");
+		PrivateDependencyModuleNames.AddRange(new[] { "Core", "Rcheevos" });
+		PrivateDefinitions.Add(Target.LinkType == TargetLinkType.Modular ? "RC_IMPORT=1" : "RC_STATIC=1");
 
 		// WELTALLCORE_API expands to DLLEXPORT, which only Unreal's headers define; the core's own
 		// files include none, so the module defines it exactly as those headers do.

@@ -309,6 +309,16 @@ TEST_CASE("A Beetle pack's pictures of the kinds the player hides are not read",
 	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).bPending);
 	CHECK(Mods.Library.FinishDecodes());
 	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).Image);
+
+	// The folder, which may hold hundreds of thousands of pictures, is not gone through again for another kind.
+	const uint64 Late = Key + 1;
+	Mods.Folder.Put(PngName(Late), TextOf(SolidPng(4, 2)));
+	Mods.Configure(true, false, 0);
+	CHECK_FALSE(Mods.Library.Find(Late, 4, 2, MostPixels).bPending);
+	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).Image == nullptr);
+	Mods.Refresh();
+	CHECK(Mods.Library.Find(Late, 4, 2, MostPixels).bPending);
+	CHECK(Mods.Library.FinishDecodes());
 }
 
 TEST_CASE("Zipped texture packs are read in place", "[textures]")
@@ -392,4 +402,46 @@ TEST_CASE("Zipped texture packs are read in place", "[textures]")
 	Mods.Refresh();
 	CHECK(Mods.WarningsOf("Cannot read texture pack") == 1);
 	CHECK(ColorOf(0) == Red);
+}
+
+TEST_CASE("A texture pack's zip kept outside the textures folder is read through its link", "[textures]")
+{
+	FLibrary Mods("WeltallTextureLinks");
+	FVram Vram;
+	const FVramImage Clut{{0, 480, 16, 1}, std::vector<uint16>(16, 0x001F)};
+	Vram.Upload(Clut);
+	Vram.Upload({{64, 0, 4, 4}, std::vector<uint16>(16, 0x1111)});
+	const FTextureRegion Region{PackTextureView({64, 0, ETextureDepth::Indexed4}, {0, 480}), 0, 0, 16, 4};
+	const uint64 Key = TextureRegionKey(Vram, Region);
+	const std::vector<uint8> Zip = MakeZip({{"pack/wall-" + AssetKeyName(Key) + ".png", SolidPng(32, 8, FColor{0, 255, 0, 255})}});
+	const auto Shows = [&]()
+	{
+		Mods.Library.Find(Key, 16, 4, MostPixels);
+		Mods.Library.FinishDecodes();
+		return Mods.Library.Find(Key, 16, 4, MostPixels).Image != nullptr;
+	};
+	Mods.Folder.Put("Walls.zip.link", "content://downloads/7\n" + std::to_string(Zip.size()) + "\n");
+
+	// Nothing here opens one: a folder copied from another device.
+	Mods.Configure(true, false);
+	CHECK_FALSE(Shows());
+	CHECK(Mods.WarningsOf("Cannot read texture pack") == 1);
+
+	std::vector<std::string> Asked;
+	Mods.Library.SetLinkedPacks([&](const std::string& Address) -> TResult<std::unique_ptr<IByteSource>>
+	{
+		Asked.push_back(Address);
+		return std::unique_ptr<IByteSource>(std::make_unique<FMemoryByteSource>(Zip));
+	});
+	Mods.Refresh();
+	CHECK(Shows());
+	CHECK(Asked == std::vector<std::string>{"content://downloads/7"});
+	CHECK(Mods.WarningsOf("Cannot read texture pack") == 1);
+
+	// The zip moved or deleted, and a link that is none.
+	Mods.Library.SetLinkedPacks([](const std::string&) -> TResult<std::unique_ptr<IByteSource>> { return MakeError("no such file"); });
+	Mods.Folder.Put("Damaged.zip.link", "content://downloads/8\nseven\n");
+	Mods.Refresh();
+	CHECK_FALSE(Shows());
+	CHECK(Mods.WarningsOf("Cannot read texture pack") == 3);
 }

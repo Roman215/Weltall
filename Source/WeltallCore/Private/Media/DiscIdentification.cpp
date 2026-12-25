@@ -57,7 +57,23 @@ namespace Weltall
 				"SLUS_006.64", "570915f4815cd635715123bdb9f885e70bce6bb8"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (USA, patched, Japanese commands) Disc 2", true, true, true},
 				"SLUS_006.69", "e7b35cd5a410bbfc1e7d2e7473e6ce21cfce55a1"},
+			// The Russian translation: the USA's code but for its narrow letters, its field's windows and the speed they type at.
+			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (Russian translation) Disc 1", true},
+				"XENOGEAR.EXE", "c88e4af2da68306a7c9de0950637021b01851ee6"},
+			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (Russian translation) Disc 2", true},
+				"XENOGEAR.EXE", "237611e77309dca257c39bdf54640737478a359d"},
+			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (System ID mod) Disc 1", true},
+				"SLUS_006.64", "a76aaef857838e88c27acea7c3d6193bd298cb15"},
+			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (System ID mod) Disc 2", true},
+				"SLUS_006.69", "ca870ffe4f196cf245dca744f7b24e52ed82262f"},
 		};
+
+		/** Whether a disc of the game boots a program of that name, whatever its release. */
+		bool IsKnownName(std::string_view BootPath)
+		{
+			const auto Boots = [BootPath](const FKnownDisc& Known) { return Known.BootExecutable == BootPath; };
+			return std::ranges::any_of(KnownDiscs, Boots) || std::ranges::any_of(PatchableDiscs, Boots);
+		}
 
 		/**
 		 * What a patch of the game's data rewrites in the executable: the file index, for the files it moves or
@@ -162,8 +178,7 @@ namespace Weltall
 		{
 			return BootPath.Error();
 		}
-		const bool bKnownName = std::any_of(KnownDiscs.begin(), KnownDiscs.end(), [&BootPath](const FKnownDisc& Known) { return Known.BootExecutable == *BootPath; });
-		if (!bKnownName)
+		if (!IsKnownName(*BootPath))
 		{
 			return MakeError("not a supported disc (boot executable " + *BootPath + ")");
 		}
@@ -178,16 +193,14 @@ namespace Weltall
 	TResult<FDiscIdentity> IdentifyExecutable(std::string_view BootPath, std::span<const uint8> Executable)
 	{
 		const std::string Hash = FSha1::ToHex(FSha1::Hash(Executable));
-		bool bKnownName = false;
 		for (const FKnownDisc& Known : KnownDiscs)
 		{
-			bKnownName = bKnownName || BootPath == Known.BootExecutable;
 			if (BootPath == Known.BootExecutable && Hash == Known.ExecutableSha1)
 			{
 				return Known.Identity;
 			}
 		}
-		if (!bKnownName)
+		if (!IsKnownName(BootPath))
 		{
 			return MakeError("not a supported disc (boot executable " + std::string(BootPath) + ")");
 		}

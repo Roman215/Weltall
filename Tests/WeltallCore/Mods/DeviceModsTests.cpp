@@ -1,7 +1,9 @@
 #include "Mods/DeviceMods.h"
 #include "Mods/PerfectWorks.h"
+#include "Foundation/ZipArchive.h"
 
 #include "Support/AppleDouble.h"
+#include "Support/ZipWriter.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -72,6 +74,17 @@ namespace
 		Device.Pick(Folder / "gamefiles" / "script1" / "3087");
 	}
 
+	/** A zip of files of these names. */
+	std::shared_ptr<const FZipArchive> ZipOf(const std::vector<std::string>& Files)
+	{
+		std::vector<Testing::FZipped> Zipped;
+		for (const std::string& File : Files)
+		{
+			Zipped.push_back({File, {'x'}});
+		}
+		return *FZipArchive::Open(std::make_shared<FMemoryByteSource>(Testing::MakeZip(Zipped)));
+	}
+
 	std::vector<std::string> Names(const std::vector<FModItem>& Items)
 	{
 		std::vector<std::string> Listed;
@@ -89,6 +102,7 @@ TEST_CASE("Perfect Works Build is found in the folder added, put in Mods, and se
 	PickPerfectWorks(Device, "Xenogears_Perfect_Works_Edition_0.11.4", "0.11.4");
 	Device.Pick("Xenogears_Perfect_Works_Edition_0.11.4/patcher.exe");
 	FModAddition Added = AddMod(Device.Incoming(), Device.Root, "Xenogears_Perfect_Works_Edition_0.11.4");
+	INFO(Added.Detail);
 	REQUIRE(Added.Added);
 	CHECK(Added.Failure == EModAddFailure::None);
 	CHECK(Added.Added->Content == EAddedContent::PerfectWorks);
@@ -224,6 +238,87 @@ TEST_CASE("A computer's Weltall folder zipped puts its Mods' folders whole and i
 	CHECK(Names(ListMods(Device.Root)) == std::vector<std::string>{"Perfect Works 0.11.4", "Mods/Mine", "HD", "Assets/font", "Assets/text"});
 	DeleteRemovedMods(Device.Root);
 	CHECK(Device.Hidden().empty());
+}
+
+TEST_CASE("A large texture pack's zip is linked where it lies, listed, replaced and removed as a pack", "[Mods]")
+{
+	FDevice Device("weltall-device-mods-linked");
+	const fs::path Textures = Device.Root / "Assets" / "textures";
+	const FLinkedTexturePack Link{"content://media/12", 18'472'940'443};
+	// An earlier version, copied in.
+	Device.Pick("49b52d64-1a585016.png");
+	REQUIRE(AddMod(Device.Incoming(), Device.Root, "XenogearsHD_pack.zip").Added);
+
+	const std::vector<std::string> Pack{"pack/0-21be7aa3.bc7", "xhd_frames/index.txt", "xhd_frames/p/one.webp", "__MACOSX/pack/._0-21be7aa3.bc7"};
+	FModAddition Added = LinkPack(*ZipOf(Pack), Link, Device.Root, "XenogearsHD_pack.zip");
+	REQUIRE(Added.Added);
+	CHECK(Added.Added->Content == EAddedContent::Textures);
+	CHECK(Added.Added->Name == "XenogearsHD_pack");
+	CHECK(Added.Added->bLinked);
+	CHECK_FALSE(fs::exists(Textures / "XenogearsHD_pack"));
+	CHECK(ReadLinkedPack(Textures / "XenogearsHD_pack.zip.link") == Link);
+	CHECK(LinkedPackAddresses(Device.Root) == std::vector<std::string>{Link.Address});
+
+	// The zip found, then gone.
+	std::vector<FModItem> Items = ListMods(Device.Root, [&](const std::string& Address) -> TResult<std::unique_ptr<IByteSource>>
+	{
+		CHECK(Address == Link.Address);
+		return std::unique_ptr<IByteSource>(std::make_unique<FMemoryByteSource>(std::vector<uint8>{}));
+	});
+	REQUIRE(Items.size() == 1);
+	CHECK(Items[0].Kind == EModItemKind::Textures);
+	CHECK(Items[0].Name == "XenogearsHD_pack");
+	CHECK(Items[0].Bytes == Link.Bytes);
+	CHECK(Items[0].bLinked);
+	CHECK_FALSE(Items[0].bMissing);
+	Items = ListMods(Device.Root, [](const std::string&) -> TResult<std::unique_ptr<IByteSource>> { return MakeError("no such file"); });
+	REQUIRE(Items.size() == 1);
+	CHECK(Items[0].bMissing);
+
+	// Added again from elsewhere, the link follows; copied in, it goes.
+	REQUIRE(LinkPack(*ZipOf(Pack), {"content://media/13", 5}, Device.Root, "XenogearsHD_pack.zip").Added);
+	CHECK(LinkedPackAddresses(Device.Root) == std::vector<std::string>{"content://media/13"});
+	Device.Pick("49b52d64-1a585016.png");
+	REQUIRE(AddMod(Device.Incoming(), Device.Root, "XenogearsHD_pack.zip").Added);
+	CHECK(LinkedPackAddresses(Device.Root).empty());
+	CHECK(ListMods(Device.Root).size() == 1);
+
+	REQUIRE(LinkPack(*ZipOf(Pack), Link, Device.Root, "XenogearsHD_pack.zip").Added);
+	CHECK(RemoveMod(Device.Root, ListMods(Device.Root).front().Path) == EModRemoval::Removed);
+	CHECK(LinkedPackAddresses(Device.Root).empty());
+	CHECK(ListMods(Device.Root).empty());
+	DeleteRemovedMods(Device.Root);
+	CHECK(Device.Hidden().empty());
+}
+
+TEST_CASE("Only a texture pack is linked: what holds mods, Perfect Works or nothing the game reads is not", "[Mods]")
+{
+	FDevice Device("weltall-device-mods-unlinked");
+	const std::string Picture = "49b52d64-1a585016.png";
+	const auto Links = [&](const std::vector<std::string>& Files) { return LinkPack(*ZipOf(Files), {"content://1", 1}, Device.Root, "Pack.zip").Added.has_value(); };
+	CHECK(Links({Picture}));
+	CHECK(Links({"Pack/deeper/folders/" + Picture}));
+	CHECK_FALSE(Links({"Assets/textures/HD/" + Picture}));
+	CHECK_FALSE(Links({"Weltall/Assets/textures/HD/" + Picture, "Weltall/Mods/Mine/a.bin"}));
+	CHECK_FALSE(Links({Picture, "PerfectWorks/gamefiles/bug_fix1/0610", "PerfectWorks/gamefiles/script1/0038"}));
+	CHECK_FALSE(Links({"bug_fix1/0610", "script1/0038", Picture}));
+	CHECK_FALSE(Links({"holiday.jpg", "__MACOSX/" + Picture, "._" + Picture}));
+	CHECK(LinkPack(*ZipOf({"notes.txt"}), {"content://1", 1}, Device.Root, "Pack.zip").Failure == EModAddFailure::NotAMod);
+}
+
+TEST_CASE("A zip a computer's folder brought into Assets/textures is listed and removed", "[Mods]")
+{
+	FDevice Device("weltall-device-mods-zip-listed");
+	Device.Pick("Assets/textures/HD.zip", "a zip");
+	Device.Pick("Assets/textures/notes.txt");
+	REQUIRE(AddMod(Device.Incoming(), Device.Root, "Weltall").Added);
+	const std::vector<FModItem> Items = ListMods(Device.Root);
+	REQUIRE(Items.size() == 1);
+	CHECK(Items[0].Name == "HD");
+	CHECK(Items[0].Bytes == 5);
+	CHECK_FALSE(Items[0].bLinked);
+	CHECK(RemoveMod(Device.Root, Items[0].Path) == EModRemoval::Removed);
+	CHECK(ListMods(Device.Root).empty());
 }
 
 TEST_CASE("A folder holding nothing the game reads is refused and nothing of it kept", "[Mods]")

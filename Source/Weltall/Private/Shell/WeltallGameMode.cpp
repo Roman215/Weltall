@@ -18,6 +18,7 @@
 #include "Misc/Paths.h"
 #include "Screens/GameLoopScreen.h"
 #include "Screens/GameScreenSubsystem.h"
+#include "Shell/AchievementsSubsystem.h"
 #include "Shell/DeviceFilesSubsystem.h"
 #include "Shell/FolderDialog.h"
 #include "Shell/GameDiscsSubsystem.h"
@@ -349,6 +350,8 @@ bool AWeltallGameMode::StartGame()
 	Services.DeviceFiles = Game->GetSubsystem<UDeviceFilesSubsystem>()->Files();
 	Services.DiscFolder = DiscFolders->FolderChooser();
 	Services.Updates = Game->GetSubsystem<UUpdatesSubsystem>()->Updates();
+	Services.Achievements = Game->GetSubsystem<UAchievementsSubsystem>()->Achievements();
+	Services.Typing = Game->GetSubsystem<UAchievementsSubsystem>()->Typing();
 	Services.DisplayModes = [Window = Game->GetSubsystem<UGameWindowSubsystem>()]() { return Window->Modes(); };
 	Services.Quit = [Mode = TWeakObjectPtr<AWeltallGameMode>(this)]()
 	{

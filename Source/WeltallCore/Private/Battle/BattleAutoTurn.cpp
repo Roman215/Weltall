@@ -1,4 +1,5 @@
 #include "Battle/BattleAi.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattlePartySteps.h"
 #include "Battle/BattleRules.h"
 #include "Battle/BattleSteps.h"
@@ -33,6 +34,7 @@ namespace Weltall::BattleParty
 			AutoAttackStarted,
 			AutoBoarded,
 			AutoWait,
+			AutoFormChange,
 		};
 
 		/** The abilities a character's automatic turn may pick: those of the first Count whose bits are in the mask. */
@@ -190,6 +192,16 @@ namespace Weltall::BattleParty
 			switch (Frame.Pc)
 			{
 			case AutoStart:
+			case AutoFormChange:
+				if (Frame.Pc == AutoStart && BattleIdsForm::BeginTurn(Context, Slot))
+				{
+					PlayFormCue(Context, Context.ApRecords[Slot].InGear == 0 ? EBattleTurnCue::ChangeForm : EBattleTurnCue::ChangeGearForm, Slot);
+					Frame.Pc = AutoFormChange;
+				}
+				if (Frame.Pc == AutoFormChange && ShowBlocks(Context))
+				{
+					return EFlow::Yield;
+				}
 				Frame.Pc = AutoChoose;
 				return EFlow::Yield;
 			case AutoChoose:

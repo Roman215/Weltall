@@ -15,7 +15,7 @@ void UTouchControlsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 const Weltall::FControlBindings& UTouchControlsSubsystem::Controls() const
 {
-	return GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().Controls;
+	return GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->PlayedControls();
 }
 
 void UTouchControlsSubsystem::FollowWindow(const FIntPoint& Size)

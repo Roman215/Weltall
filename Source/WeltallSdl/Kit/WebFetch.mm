@@ -4,17 +4,23 @@
 
 namespace SdlKit
 {
-	FWebPage FetchWebPage(const std::string& Address, const std::string& Agent, const std::atomic<bool>& bStopped)
+	FWebPage FetchWebPage(const FWebQuery& Query, const std::atomic<bool>& bStopped)
 	{
 		@autoreleasepool
 		{
-			NSURL* const Url = [NSURL URLWithString:@(Address.c_str())];
+			NSURL* const Url = [NSURL URLWithString:@(Query.Address.c_str())];
 			if (Url == nil)
 			{
 				return {};
 			}
 			NSMutableURLRequest* const Request = [NSMutableURLRequest requestWithURL:Url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:AnswerSeconds];
-			[Request setValue:@(Agent.c_str()) forHTTPHeaderField:@"User-Agent"];
+			[Request setValue:@(Query.Agent.c_str()) forHTTPHeaderField:@"User-Agent"];
+			if (!Query.Form.empty())
+			{
+				Request.HTTPMethod = @"POST";
+				[Request setValue:@(FormType) forHTTPHeaderField:@"Content-Type"];
+				Request.HTTPBody = [NSData dataWithBytes:Query.Form.data() length:Query.Form.size()];
+			}
 			__block NSData* Body = nil;
 			__block NSInteger Status = 0;
 			const dispatch_semaphore_t Answered = dispatch_semaphore_create(0);

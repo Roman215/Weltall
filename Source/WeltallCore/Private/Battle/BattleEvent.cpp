@@ -29,6 +29,10 @@ namespace Weltall
 			{
 				return EBattleMessageLayout::PerfectWorks;
 			}
+			if (Index.IsRussian())
+			{
+				return EBattleMessageLayout::Russian;
+			}
 			const FIndexRecord* Record = Index.Find(ArchiveDirectory, ProgramFile);
 			if (Record == nullptr)
 			{

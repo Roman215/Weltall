@@ -1,5 +1,6 @@
 #include "Battle/BattleAction.h"
 #include "Battle/BattleAi.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattleItems.h"
 #include "Battle/BattleParty.h"
 #include "Battle/BattlePartySteps.h"
@@ -55,6 +56,8 @@ namespace Weltall::BattleParty
 			PerformStart,
 			PerformStarted,
 			PerformWait,
+			PerformForm,
+			PerformGearForm,
 		};
 
 		bool HighBit(uint16 Word, uint8 Bit)
@@ -79,6 +82,10 @@ namespace Weltall::BattleParty
 
 		bool EtherLearned(FBattleContext& Context, uint8 Slot, uint8 Entry)
 		{
+			if (BattleIdsForm::IsEntry(Context, Slot, Entry))
+			{
+				return BattleIdsForm::CanChange(Context, Slot);
+			}
 			const std::size_t Field = Context.ApRecords[Slot].InGear == 0 ? GameStateLayout::Skills::Abilities : GameStateLayout::Skills::GearAbilities;
 			return HighBit(LearnedWord(Context, Context.PartyCharacters[Slot], Field), Entry);
 		}
@@ -649,6 +656,26 @@ namespace Weltall::BattleParty
 	{
 		FBattlePartyInput& Party = Context.Party;
 		const uint8 Slot = Party.Actor;
+		if (Frame.Pc == PerformStart && BattleIdsForm::IsEntry(Context, Slot, Party.Choice))
+		{
+			Party.bMenuSounds = false;
+			SetMarkers(Context, 0);
+			FrameCamera(Context, Bit(Context, Slot));
+			BattleIdsForm::TakeForm(Context, Slot);
+			// The command his next wait is rolled for.
+			Context.Action.Command = static_cast<uint8>(Party.Choice + FirstAbility);
+			PlayFormCue(Context, EBattleTurnCue::ChangeForm, Slot);
+			Frame.Pc = PerformForm;
+		}
+		if (Frame.Pc == PerformForm)
+		{
+			if (ShowBlocks(Context))
+			{
+				return EFlow::Yield;
+			}
+			Party.bTurnOver = true;
+			return EFlow::Return;
+		}
 		if (Frame.Pc == PerformStart)
 		{
 			Party.bMenuSounds = false;
@@ -694,7 +721,20 @@ namespace Weltall::BattleParty
 			QueueEnd(Context, Slot);
 			Frame.Pc = PerformWait;
 		}
-		return Context.bActionsPlayed ? EFlow::Return : EFlow::Yield;
+		if (Frame.Pc == PerformWait)
+		{
+			if (!Context.bActionsPlayed)
+			{
+				return EFlow::Yield;
+			}
+			if (!BattleIdsForm::TakeGearForm(Context, Slot))
+			{
+				return EFlow::Return;
+			}
+			PlayFormCue(Context, EBattleTurnCue::ChangeGearForm, Slot);
+			Frame.Pc = PerformGearForm;
+		}
+		return ShowBlocks(Context) ? EFlow::Yield : EFlow::Return;
 	}
 
 	EFlow RunPerformItem(FBattleContext& Context, FBattlePartyFrame& Frame)

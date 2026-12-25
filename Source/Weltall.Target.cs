@@ -17,6 +17,11 @@ public class WeltallTarget : TargetRules
 			// A single-player game without navigation: neither the engine's server code nor its navigation meshes.
 			bWithServerCode = false;
 			bCompileRecast = false;
+			if (Target.Platform == UnrealTargetPlatform.Win64)
+			{
+				// The engine's logs and crash reports go where PlayerFolders.cpp keeps the settings and saves.
+				GlobalDefinitions.Add("UE_SAVED_DIR_OVERRIDE=Romasters/Weltall");
+			}
 		}
 	}
 }

@@ -41,8 +41,10 @@ namespace Weltall
 		/** The lead byte from which codes take a second byte. */
 		uint8 LeadByte() const { return SecondPageLead; }
 
-		/** What the text's codes mean with this font: the Japanese release's, or the USA's. */
+		/** What the text's codes mean with this font: the Japanese release's, or the USA's, unless a translation's kernel gives it another. */
 		WELTALLCORE_API const FMesEncoding& Encoding() const;
+		/** The font of a translation whose codes mean InEncoding's; it must live as long as the font. */
+		WELTALLCORE_API void SetEncoding(const FMesEncoding& InEncoding) { OwnEncoding = &InEncoding; }
 
 		/**
 		 * The code whose glyph is a plain character: a letter, a digit, the space or a mark. The Japanese font lacks three
@@ -136,6 +138,7 @@ namespace Weltall
 		/** The Japanese font's glyphs for the plain characters it lacks, made of its own. */
 		void AddLackingCharacters();
 
+		const FMesEncoding* OwnEncoding = nullptr;
 		std::vector<uint8> Glyphs;
 		/** The port's accented letters, in their codes' order. */
 		std::vector<uint8> Accented;

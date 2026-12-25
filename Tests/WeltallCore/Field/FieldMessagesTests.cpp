@@ -5,6 +5,7 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
@@ -127,6 +128,29 @@ TEST_CASE("A window at its speaker keeps how it was placed, so another view plac
 	FFieldMessageWindow::FHeadPlace Lower = Place;
 	Lower.bLower = true;
 	CHECK(PlaceFieldMessageAtHead(Lower, 10, 200) == std::array<int32, 2>{12, 0xD4 - 8 - 14});
+}
+
+TEST_CASE("In the Russian translation a window of the fixed width takes a message's lines past four, and types twice as fast", "[Field]")
+{
+	FMesFont Russian;
+	Russian.SetEncoding(FMesEncoding::Russian());
+	// D3's fixed box in the top band; then the thread loops on a yield.
+	const auto Opened = [&Russian](bool bRussian, uint8 Lines) {
+		FMessageMap Map({0xD3, 0x00, 0x00, 0x10, 0xC3, 0x01, 0x04, 0x00});
+		constexpr std::size_t FirstMessageLines = 9;
+		Map.MessageBytes[FirstMessageLines] = Lines;
+		if (bRussian)
+		{
+			Map.Context.Messages.Text.Font = &Russian;
+		}
+		REQUIRE(Map.Tick().empty());
+		REQUIRE(Map.Window(0).bOpen);
+		return std::array<int32, 3>{Map.Window(0).Rect.Height, Map.Window(0).Text->Lines(), Map.Window(0).Text->State().BaseSpeed};
+	};
+	CHECK(Opened(false, 1) == std::array<int32, 3>{4 * 14 + 16, 4, 1});
+	CHECK(Opened(false, 6) == std::array<int32, 3>{4 * 14 + 16, 4, 1});
+	CHECK(Opened(true, 1) == std::array<int32, 3>{4 * 14 + 16, 4, 2});
+	CHECK(Opened(true, 6) == std::array<int32, 3>{6 * 14 + 16, 6, 2});
 }
 
 TEST_CASE("A window no band and no script's place puts nowhere stops the scripts", "[Field]")

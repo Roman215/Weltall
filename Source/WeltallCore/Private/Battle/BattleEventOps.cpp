@@ -336,6 +336,10 @@ namespace Weltall::BattleEventSteps
 					Event.Text.emplace(0, 0);
 				}
 				Event.Text->Reinitialize(Run.TextUnits, Run.TextLines);
+				if (Event.Layout == EBattleMessageLayout::Russian)
+				{
+					Event.Text->SetSpeed(2);
+				}
 				if (Event.Replaced != nullptr)
 				{
 					Event.Replaced->CheckWindow(Number, Event.Messages.String(Number), Run.TextUnits, Run.TextLines);

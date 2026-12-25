@@ -633,6 +633,8 @@ namespace Weltall
 
 		/** A member boarded its gear: its panel shows the fuel (unless the gear is Chu-Chu's own form). */
 		WELTALLCORE_API void BoardGear(uint8 Slot);
+		/** The portraits of the party's panels uploaded again, as its members are drawn now. */
+		WELTALLCORE_API void RefreshPortraits();
 
 		/**
 		 * The portrait of a battle event's message: its CLUT and pixels uploaded and its
@@ -769,6 +771,8 @@ namespace Weltall
 		const FBattleCommand* SpecialCommand(uint8 Slot, int32 Special);
 		/** A help text's two lines (entry and entry + 1 of help file File) typed into the wide row and uploaded; returns their widths. */
 		std::array<int32, 2> RenderHelpLines(int32 File, int32 Entry);
+		/** Two lines of help typed and uploaded; the widths of their texts. */
+		std::array<int32, 2> RenderHelpLines(const std::array<std::span<const uint8>, 2>& Lines);
 		/** A name from the kernel's tables, or none (and a fault) past its table. */
 		std::span<const uint8> TableString(int32 Table, int32 Entry);
 		void DrawComboCells();

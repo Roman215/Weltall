@@ -25,6 +25,8 @@ public:
 	virtual void Deinitialize() override;
 
 	const Weltall::FPlayerSettings& Settings() const { return Kept->Settings(); }
+	/** The player's controls as the game played reads them. */
+	const Weltall::FControlBindings& PlayedControls() const { return Kept->PlayedControls(); }
 	/** What changes the settings and writes them. */
 	Weltall::FSettingsKeeper& Keeper() { return *Kept; }
 

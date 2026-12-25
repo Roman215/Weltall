@@ -53,7 +53,7 @@ TEST_CASE("Perfect Works scripts load their own punctuation font on both discs",
 	}
 }
 
-TEST_CASE("Disabling external font overrides restores Perfect Works punctuation at startup", "[Text][Content][Mods][Assets]")
+TEST_CASE("The disc's own font among the external assets leaves Perfect Works' punctuation, and an edited one is drawn", "[Text][Content][Mods][Assets]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	const auto Release = FPerfectWorksRelease::Find(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods" / "PerfectWorks");
@@ -84,14 +84,20 @@ TEST_CASE("Disabling external font overrides restores Perfect Works punctuation 
 		std::filesystem::path Path = std::filesystem::temp_directory_path() / "WeltallPerfectWorksFontOverrides";
 		~FFolder() { std::filesystem::remove_all(Path); }
 	} Folder;
-	for (const bool bSheet : {false, true})
+	// An A of the player's own, in the sheet and in the file.
+	constexpr FMesCode Edited{0, 0x20};
+	FMesFont Changed = Original->Font;
+	FMesFont::FGlyphRows Rows = *Changed.Rows(Edited);
+	Rows[5] = 0xA800;
+	REQUIRE(Changed.SetRows(Edited, Rows));
+	for (const auto& [bSheet, bEdited] : {std::pair{false, false}, {true, false}, {true, true}})
 	{
-		INFO((bSheet ? "font sheet" : "native font file"));
+		INFO((bSheet ? "font sheet" : "native font file") << (bEdited ? ", edited" : ""));
 		const auto Store = FDiscAssetStore::Open(Folder.Path / (bSheet ? "sheet" : "native"), "usa.disc1", Game.Image(), *Index);
 		REQUIRE(Store);
 		if (bSheet)
 		{
-			const auto Picture = MesFontSheet::Picture(Original->Font);
+			const auto Picture = MesFontSheet::Picture(bEdited ? Changed : Original->Font);
 			const auto Sheet = FMesFontSheet::Read({}, &Picture, nullptr);
 			REQUIRE(Sheet);
 			(*Store)->SetFontSheet(*Sheet);
@@ -112,8 +118,9 @@ TEST_CASE("Disabling external font overrides restores Perfect Works punctuation 
 			REQUIRE(Text);
 			for (const uint8 Code : {uint8{0x62}, uint8{0x64}})
 			{
-				CHECK(Text->Font.Rows({0, Code}) == (bEnabled ? Original->Font : Modded->Font).Rows({0, Code}));
+				CHECK(Text->Font.Rows({0, Code}) == Modded->Font.Rows({0, Code}));
 			}
+			CHECK(Text->Font.Rows(Edited) == (bEnabled && bEdited ? Changed : Modded->Font).Rows(Edited));
 		}
 	}
 }

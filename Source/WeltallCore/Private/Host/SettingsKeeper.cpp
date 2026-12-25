@@ -37,6 +37,7 @@ namespace Weltall
 		{
 			Save();
 		}
+		Played = Current.Controls.ForGame(bJapaneseCommands);
 	}
 
 	FSettingsKeeper::~FSettingsKeeper()
@@ -49,6 +50,18 @@ namespace Weltall
 		std::string DiscFolder = std::move(Current.DiscFolder);
 		Current = Settings;
 		Current.DiscFolder = std::move(DiscFolder);
+		Played = Current.Controls.ForGame(bJapaneseCommands);
+	}
+
+	void FSettingsKeeper::SetJapaneseCommands(bool bInJapaneseCommands)
+	{
+		if (bInJapaneseCommands == bJapaneseCommands)
+		{
+			return;
+		}
+		bJapaneseCommands = bInJapaneseCommands;
+		Played = Current.Controls.ForGame(bJapaneseCommands);
+		Tell();
 	}
 
 	void FSettingsKeeper::Tell() const

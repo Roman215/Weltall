@@ -13,13 +13,14 @@ namespace
 	class FFakeWeb final : public IWebPages
 	{
 	public:
-		bool Ask(const std::string& Address) override
+		uint32 Ask(const FWebQuery& Query) override
 		{
-			Asked.push_back(Address);
-			return bReaches;
+			Asked.push_back(Query.Address);
+			return bReaches ? static_cast<uint32>(Asked.size()) : 0;
 		}
-		std::optional<FWebAnswer> TakeAnswer() override
+		std::optional<FWebAnswer> TakeAnswer(uint32 Number) override
 		{
+			CHECK(Number == Asked.size());
 			std::optional<FWebAnswer> Taken;
 			Taken.swap(Answer);
 			return Taken;

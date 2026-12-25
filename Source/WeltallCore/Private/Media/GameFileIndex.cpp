@@ -25,6 +25,10 @@ namespace Weltall
 			"bfa0477ff3a9738d9aee0d96312927001b955b1e", "f27a3959bc276ba7c69edd8e158c2b584887985c"};
 		/** The undub's base for the records it appends, which the French translation's kernel counts its own pictures from too. */
 		constexpr uint32 AppendedFilesBaseAddress = 0x80010A74;
+		/** The Russian translation's code in the kernel, in the place of unused messages: which letters are narrow, and its windows' lines. */
+		constexpr uint32 RussianCodeAddress = 0x800180FC;
+		constexpr uint32 RussianCodeEnd = 0x80018174;
+		constexpr std::string_view RussianCode = "77d33fa8f5e46600af7ae0e7200ca8acd5f8b9a8";
 	}
 
 	TResult<FGameFileIndex> FGameFileIndex::ReadFrom(const FIso9660& Disc)
@@ -47,6 +51,7 @@ namespace Weltall
 		}
 		FGameFileIndex Result;
 		Result.bJapanese = Executable.IsJapanese();
+		Result.bRussian = FSha1::ToHex(FSha1::Hash(Executable.Read(RussianCodeAddress, RussianCodeEnd - RussianCodeAddress))) == RussianCode;
 		for (std::size_t Offset = 0; Offset + RecordBytes <= Index.size(); Offset += RecordBytes)
 		{
 			const uint32 Lba = Index[Offset] | Index[Offset + 1] << 8 | Index[Offset + 2] << 16;

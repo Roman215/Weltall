@@ -167,6 +167,12 @@ TEST_CASE("The Modding page's device rows add a mod from a zip or a folder, its 
 	CHECK(Rows.Refresh());
 	CHECK(Rows.Rows()[ModRow::AddZip].Help == Lines("Added music pack", "Orchestral.", ""));
 
+	REQUIRE(Rows.Activate(ModRow::AddZip));
+	Device.Shown.Added = FAddedMod{EAddedContent::Textures, "XenogearsHD_pack", 416183, false, true};
+	Device.Set(ETransferState::Done, "picked");
+	CHECK(Rows.Refresh());
+	CHECK(Rows.Rows()[ModRow::AddZip].Help == Lines("Added texture pack", "XenogearsHD pack.", "Don't move or delete the zip."));
+
 	// Why nothing was added; a cancel tells nothing.
 	REQUIRE(Rows.Activate(ModRow::AddZip));
 	Device.Fail(ETransferFailure::NotAZip);
@@ -274,6 +280,25 @@ TEST_CASE("Each mod on the device is listed with its size and removed on a secon
 	CHECK(Rows.Rows().back().Label == "Mods/Mine");
 }
 
+TEST_CASE("A pack read from the player's own zip says that the zip stays, and when it is gone", "[Menu]")
+{
+	FFakeDevice Device;
+	Device.Listed = {Item(EModItemKind::Textures, "Assets/textures/HD.zip.link", "HD", 18'472'940'443)};
+	Device.Listed[0].bLinked = true;
+	FMenuModFiles Rows(Device);
+	CHECK(Rows.Rows()[ModRow::FirstItem].Value == "18.5 GB");
+	CHECK(Rows.Rows()[ModRow::FirstItem].Help == Lines("HD", "Texture pack, 18.5 GB.", "Press Confirm to remove it."));
+	Device.Listed[0].bMissing = true;
+	++Device.Shown.Revision;
+	CHECK(Rows.Refresh());
+	CHECK(Rows.Rows()[ModRow::FirstItem].Value == "Missing");
+	CHECK(Rows.Rows()[ModRow::FirstItem].Help == Lines("HD", "Couldn't find its zip file.", "Add it again."));
+	REQUIRE(Rows.Activate(ModRow::FirstItem));
+	CHECK(Rows.Rows()[ModRow::FirstItem].Help == Lines("HD", "Press Confirm again to remove", "it. The zip file stays."));
+	REQUIRE(Rows.Activate(ModRow::FirstItem));
+	CHECK(Device.Removed == std::vector<std::filesystem::path>{"Assets/textures/HD.zip.link"});
+}
+
 TEST_CASE("Everything the Modding page's device rows tell is in the game's font and fits", "[Menu][Content]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
@@ -287,9 +312,15 @@ TEST_CASE("Everything the Modding page's device rows tell is in the game's font 
 			Device.Listed.push_back(Item(Kind, "Mods/" + std::to_string(Device.Listed.size()), Long, 888'888'888));
 		}
 		Device.Listed.push_back(Item(EModItemKind::Textures, "Assets/textures/x", "[your .cue or .m3u file name here]-texture-replacements", 9'999'999'999));
+		Device.Listed.push_back(Item(EModItemKind::Textures, "Assets/textures/y.zip.link", Long, 18'472'940'443));
+		Device.Listed.back().bLinked = Device.Listed.back().bMissing = true;
 		Device.Listed[0].bRemovedOnRestart = true;
 		FMenuModFiles Rows(Device);
 		std::vector<FSettingsRow> Told = Rows.Rows();
+		const int32 Linked = ModRow::FirstItem + static_cast<int32>(Device.Listed.size()) - 1;
+		REQUIRE(Rows.Activate(Linked));
+		Told.push_back(Rows.Rows()[Linked]);
+		Rows.CursorMoved();
 		REQUIRE(Rows.Activate(ModRow::FirstItem + 1));
 		Told.push_back(Rows.Rows()[ModRow::FirstItem + 1]);
 		Device.Removal = EModRemoval::Removed;
@@ -313,6 +344,7 @@ TEST_CASE("Everything the Modding page's device rows tell is in the game's font 
 		Transfer(EDeviceTransfer::ModFolder, [&] { Device.Set(ETransferState::Copying, Long, 4428, 4428, 99, 100); });
 		Transfer(EDeviceTransfer::ModFolder, [&] { Device.Set(ETransferState::Copying, Long, 44280, 0); });
 		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Textures, Long); });
+		Transfer(EDeviceTransfer::ModZip, [&] { Device.Shown.Added = FAddedMod{EAddedContent::Textures, Long, 1, false, true}; Device.Set(ETransferState::Done, "picked"); });
 		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Music, Long); });
 		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::Folders, Long, 12345); });
 		Transfer(EDeviceTransfer::ModZip, [&] { Device.Add(EAddedContent::PerfectWorks, "0.11.10"); });

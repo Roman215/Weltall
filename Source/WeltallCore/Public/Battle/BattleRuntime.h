@@ -49,6 +49,8 @@ namespace Weltall
 		FGameBalance Balance;
 		/** Weltall's two gear records' attack multiplier in the new game's state (FBattleContext::NewGameWeltallMultipliers). */
 		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
+		/** Id's figures in the story's battle with him (FBattleContext::IdsStats). */
+		FBattleIdsStats IdsStats{};
 		/** The player's auto-advancing text, which the battle events' messages follow. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
 		/** The player's choice of the battle events' message boxes. */

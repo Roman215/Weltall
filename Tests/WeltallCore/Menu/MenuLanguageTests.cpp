@@ -74,7 +74,7 @@ namespace
 	}
 
 	/** Texts of the header that are the same in every language, and the English one that stands beside a key of its own. */
-	const std::set<std::string> Untranslated{"", "English", "Weltall {}", "{} s", "{} x {}", "{}%", "{}: {}"};
+	const std::set<std::string> Untranslated{"", "English", "Weltall {}", "{} s", "{} x {}", "{} / {}", "{}%", "{}: {}"};
 
 	int32 CountOf(std::string_view Text, std::string_view Part)
 	{
@@ -86,8 +86,21 @@ namespace
 		return Count;
 	}
 
-	constexpr std::array<EMenuLanguage, 5> Translated{
-		EMenuLanguage::French, EMenuLanguage::Italian, EMenuLanguage::Spanish, EMenuLanguage::Portuguese, EMenuLanguage::Japanese};
+	constexpr std::array<EMenuLanguage, 6> Translated{EMenuLanguage::French, EMenuLanguage::Italian, EMenuLanguage::Spanish, EMenuLanguage::Portuguese,
+		EMenuLanguage::Japanese, EMenuLanguage::Russian};
+
+	/** Text itself, or each of its forms where it counts something in a language with several (OptionsText::Counted). */
+	std::vector<std::string_view> FormsOf(std::string_view Text)
+	{
+		std::vector<std::string_view> Forms;
+		for (std::size_t Bar = Text.find('|'); Bar != std::string_view::npos; Bar = Text.find('|'))
+		{
+			Forms.push_back(Text.substr(0, Bar));
+			Text.remove_prefix(Bar + 1);
+		}
+		Forms.push_back(Text);
+		return Forms;
+	}
 }
 
 TEST_CASE("Every text of the port's is there in each language, and none of an older wording", "[Menu][Language]")
@@ -108,7 +121,10 @@ TEST_CASE("Every text of the port's is there in each language, and none of an ol
 			CHECK(Keys.insert(std::string(Text.Key)).second);
 			CHECK_FALSE(Text.Text.empty());
 			// What the game fills in, all of it and in the same order.
-			CHECK(CountOf(Text.Text, "{}") == CountOf(Text.Key, "{}"));
+			for (const std::string_view Form : FormsOf(Text.Text))
+			{
+				CHECK(CountOf(Form, "{}") == CountOf(Text.Key, "{}"));
+			}
 		}
 		std::vector<std::string> Missing;
 		std::set_difference(Written.begin(), Written.end(), Keys.begin(), Keys.end(), std::back_inserter(Missing));
@@ -127,10 +143,13 @@ TEST_CASE("Every text of each language can be drawn with its game's font", "[Men
 		for (const FTranslation& Text : MenuTranslations(MenuLanguage()))
 		{
 			// A figure in each place the game fills in; what else goes there is tried in its page's own test.
-			for (const std::string& Line : OptionsText::BreakLines(OptionsText::Fill(Text.Text, {"8", "8", "8", "8"})))
+			for (const std::string_view Form : FormsOf(Text.Text))
 			{
-				INFO(Text.Key);
-				CHECK(Testing::WordsWidth(Font, Line) <= HelpLineWidth);
+				for (const std::string& Line : OptionsText::BreakLines(OptionsText::Fill(Form, {"8", "8", "8", "8"})))
+				{
+					INFO(Text.Key);
+					CHECK(Testing::WordsWidth(Font, Line) <= HelpLineWidth);
+				}
 			}
 		}
 	});
@@ -151,7 +170,7 @@ TEST_CASE("A help the game fills in keeps to its three lines in every language",
 	{
 		SetMenuLanguage(static_cast<EMenuLanguage>(Index));
 		INFO(MenuLanguageNames[static_cast<std::size_t>(Index)]);
-		const std::string Files = OptionsText::Fill(Saves::ManyFiles, {"888"});
+		const std::string Files = OptionsText::Counted(Saves::OneFile, Saves::ManyFiles, 888);
 		const std::string Card = OptionsText::Fill(Saves::Card, {"8"});
 		Lines(Modding::PerfectWorks.Help, {"0.11.10"});
 		Lines(Modding::PerfectWorksPicked, {"0.11.10"});
@@ -176,7 +195,7 @@ TEST_CASE("A help the game fills in keeps to its three lines in every language",
 		Lines(Saves::OverwriteHelp, {Card, "No.01 No.02 No.03 No.04 +11"});
 		Lines(Saves::OverwriteAsked, {Card, "No.01 No.02 No.03 No.04 +11"});
 		Lines(Saves::SaveHelp, {"No.15", "99:59:59"});
-		Lines(Saves::Copied, {OptionsText::Fill(Saves::ManySaves, {"15"}), Card});
+		Lines(Saves::Copied, {OptionsText::Counted(Saves::OneSave, Saves::ManySaves, 15), Card});
 		Lines(Saves::Exported, {Card});
 		Lines(Saves::Copying, {"12", "12", Name, "100"});
 		Lines(Saves::ScanningDiscs, {Name, "88888"});
@@ -184,6 +203,14 @@ TEST_CASE("A help the game fills in keeps to its three lines in every language",
 		Lines(Saves::BackedUp, {Files});
 		Lines(Saves::Restored, {Files});
 		Lines(Saves::CardSaved, {"Card 8.mcr"});
+		namespace Achievements = OptionsText::Achievements;
+		Lines(Achievements::SignOut.Help, {std::string(20, 'W')});
+		for (const OptionsText::FHelp& Help : {Achievements::Name.Help, Achievements::Password.Help, Achievements::SignIn.Help, Achievements::RefusedHelp,
+				 Achievements::ExpiredHelp, Achievements::UnreachableHelp, Achievements::List.Help, Achievements::OfflineHelp, Achievements::NotSupportedHelp,
+				 Achievements::Messages.Help, Achievements::Sound.Help, Achievements::SignOutAsked})
+		{
+			Lines(Help, {});
+		}
 		for (const OptionsText::FHelp& Help : Saves::Failures)
 		{
 			Lines(Help, {Name});
@@ -242,6 +269,29 @@ TEST_CASE("A name is cut or broken by whole characters", "[Menu][Language]")
 	CHECK(Lines[2] == std::string(28, 'b') + "..");
 }
 
+TEST_CASE("What is counted takes the word its number asks for: one of two, or in Russian one of three", "[Menu][Language]")
+{
+	namespace Saves = OptionsText::Saves;
+	const auto Files = [](int32 Count) { return OptionsText::Counted(Saves::OneFile, Saves::ManyFiles, Count); };
+	CHECK(Files(0) == "0 files");
+	CHECK(Files(1) == "1 file");
+	CHECK(Files(2) == "2 files");
+	CHECK(Files(21) == "21 files");
+	SetMenuLanguage(EMenuLanguage::Russian);
+	CHECK(Files(0) == "0 файлов");
+	CHECK(Files(1) == "1 файл");
+	CHECK(Files(2) == "2 файла");
+	CHECK(Files(4) == "4 файла");
+	CHECK(Files(5) == "5 файлов");
+	CHECK(Files(11) == "11 файлов");
+	CHECK(Files(12) == "12 файлов");
+	CHECK(Files(21) == "21 файл");
+	CHECK(Files(22) == "22 файла");
+	CHECK(Files(111) == "111 файлов");
+	CHECK(OptionsText::Counted(Saves::OneSave, Saves::ManySaves, 3) == "3 сохранения");
+	SetMenuLanguage(EMenuLanguage::English);
+}
+
 TEST_CASE("The menus are in the language chosen, or the game's own where the port has it", "[Menu][Language]")
 {
 	using enum EMenuLanguageChoice;
@@ -253,11 +303,16 @@ TEST_CASE("The menus are in the language chosen, or the game's own where the por
 	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Italian) == EMenuLanguage::Italian);
 	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Spanish) == EMenuLanguage::Spanish);
 	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Portuguese) == EMenuLanguage::Portuguese);
+	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Russian) == EMenuLanguage::Russian);
 	CHECK(ShownMenuLanguage(English, EDiscLanguage::Japanese) == EMenuLanguage::English);
 	CHECK(ShownMenuLanguage(French, EDiscLanguage::Japanese) == EMenuLanguage::French);
 	// Only the Japanese release's font has Japanese: chosen before the game was changed, it gives way to the game's own.
 	CHECK(ShownMenuLanguage(Japanese, EDiscLanguage::Japanese) == EMenuLanguage::Japanese);
 	CHECK(ShownMenuLanguage(Japanese, EDiscLanguage::Spanish) == EMenuLanguage::Spanish);
+	// So does Russian: its letters are in its translation's font alone.
+	CHECK(ShownMenuLanguage(Russian, EDiscLanguage::Russian) == EMenuLanguage::Russian);
+	CHECK(ShownMenuLanguage(Russian, EDiscLanguage::English) == EMenuLanguage::English);
+	CHECK(ShownMenuLanguage(Russian, EDiscLanguage::Japanese) == EMenuLanguage::Japanese);
 
 	SetMenuLanguage(EMenuLanguage::Spanish);
 	CHECK(std::string_view(OptionsText::Titles::Options) == "Opciones");

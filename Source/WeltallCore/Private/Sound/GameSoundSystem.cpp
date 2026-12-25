@@ -50,6 +50,7 @@ namespace Weltall
 			const std::span<int16> Samples = Stereo.subspan(Made * 2, Count * 2);
 			Spu.Render(Samples);
 			Driver.MixReplacementMusic(Samples, KindGains[static_cast<std::size_t>(ESoundKind::Music)]);
+			UnlockChime.Mix(Samples, KindGains[static_cast<std::size_t>(ESoundKind::Effect)]);
 			if (MasterGain != FSpu::FullGain)
 			{
 				for (int16& Sample : Samples)

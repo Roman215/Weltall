@@ -91,6 +91,10 @@ namespace Weltall
 
 	const FMesEncoding& FMesFont::Encoding() const
 	{
+		if (OwnEncoding != nullptr)
+		{
+			return *OwnEncoding;
+		}
 		return SecondPageLead == FMesEncoding::Japanese().LeadByte ? FMesEncoding::Japanese() : FMesEncoding::Usa();
 	}
 
@@ -259,7 +263,8 @@ namespace Weltall
 		bool bNarrow = false;
 		if (Code.Lead == 0)
 		{
-			bNarrow = static_cast<int32>(Code.Code) - static_cast<int32>(FirstCode) < static_cast<int32>(NarrowCount);
+			bNarrow = static_cast<int32>(Code.Code) - static_cast<int32>(FirstCode) < static_cast<int32>(NarrowCount)
+				|| (OwnEncoding != nullptr && OwnEncoding->IsNarrow(Code));
 		}
 		else if (Code.Lead == SecondPageLead)
 		{

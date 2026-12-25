@@ -163,6 +163,12 @@ namespace Weltall
 		case EBattleTurnCue::RefreshPoses:
 			Show.RefreshPoses();
 			break;
+		case EBattleTurnCue::ChangeForm:
+			Show.ChangeForm(Arg);
+			break;
+		case EBattleTurnCue::ChangeGearForm:
+			Show.ChangeGearForm(Arg);
+			break;
 		}
 	}
 
@@ -300,7 +306,9 @@ namespace Weltall
 		IdsSprite.reset();
 		for (int32 Slot = 0; Slot < FBattleContext::PartySlotCount; ++Slot)
 		{
-			if (Context->PartyLooks().IsId(Context->PartyCharacters[static_cast<std::size_t>(Slot)]) && !IdsSprite)
+			const uint8 Character = Context->PartyCharacters[static_cast<std::size_t>(Slot)];
+			const bool bBecomesId = Character == FCharacterLooks::Fei && Context->IdsForm.Entry != FBattleIdsForm::NoEntry;
+			if ((bBecomesId || Context->PartyLooks().IsId(Character)) && !IdsSprite)
 			{
 				TResult<FIdsBattleSprite> Read = FIdsBattleSprite::Load(*Files.Image, *Files.Index);
 				if (!Read)

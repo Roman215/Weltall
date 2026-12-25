@@ -99,6 +99,9 @@ namespace Weltall
 		/** The HUD's drawing of the party's menus for Slot, where the game calls the HUD's routine. */
 		void PlayMenuCue(FBattleContext& Context, EBattleMenuCue Cue, uint8 Slot, uint8 Arg = 0);
 
+		/** Fei's change of form played by the show: Cue ChangeForm or ChangeGearForm. */
+		void PlayFormCue(FBattleContext& Context, EBattleTurnCue Cue, uint8 Slot);
+
 		/** A slot's bit as the game's table gives it (0 for none). */
 		uint16 Bit(FBattleContext& Context, uint8 Slot);
 		bool IsDisabled(const FBattleContext& Context, uint8 Slot, int32 Command);

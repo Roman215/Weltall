@@ -116,8 +116,9 @@ shows your expansion's name. If something is wrong, the Modding page says so:
   Weltall skips that document, and the log names it.
 - **Unchanged**: none of the documents changes the disc.
 
-The log is `Weltall.log` in `%LOCALAPPDATA%\Weltall\Saved\Logs` on Windows and `~/.config/Epic/Weltall/Saved/Logs` on
-Linux. A scene that places a character off the walkable ground stops the game with an error naming the actor.
+The log is `Weltall.log` in `%LOCALAPPDATA%\Romasters\Weltall\Saved\Logs` on Windows and
+`~/.config/Epic/Weltall/Saved/Logs` on Linux. A scene that places a character off the walkable ground stops
+the game with an error naming the actor.
 
 If you build Weltall from source, the editor's `RenderScreen` commandlet previews a scene headlessly from any map and
 story value ([Checking your work](README.md#checking-your-work)).

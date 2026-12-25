@@ -107,6 +107,7 @@ namespace Weltall
 		Request.RuleOptions = Session.Settings().Fixes.BattleRules;
 		Request.Balance = Session.Balance();
 		Request.NewGameWeltallMultipliers = Session.BattleFiles().NewGameWeltallMultipliers;
+		Request.IdsStats = Session.BattleFiles().IdsStats;
 		Request.AutoAdvance = Session.Settings().AutoAdvance;
 		Request.MessageBoxes = Session.Settings().BattleMessageBoxes;
 

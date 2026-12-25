@@ -146,6 +146,20 @@ TEST_CASE("With Perfect Works' scripts a message window counts its width in 4-pi
 	CHECK(Event.Text->Lines() == 6);
 }
 
+TEST_CASE("In the Russian translation a battle event's message is typed twice as fast, its window the game's own", "[Battle]")
+{
+	FEventBattle Usa(WindowThenMessage(0));
+	FEventBattle Russian(WindowThenMessage(0), FBattleEventOptions::Original(), EBattleMessageLayout::Russian);
+	const FBattleEventWork& Theirs = RunToMessage(Usa);
+	const FBattleEventWork& Its = RunToMessage(Russian);
+	CHECK(Theirs.Text->State().BaseSpeed == 1);
+	CHECK(Its.Text->State().BaseSpeed == 2);
+	CHECK(Its.TextX == Theirs.TextX);
+	CHECK(Its.TextY == Theirs.TextY);
+	CHECK(Its.Text->WidthUnits() == Theirs.Text->WidthUnits());
+	CHECK(Its.Text->Lines() == Theirs.Text->Lines());
+}
+
 TEST_CASE("With Perfect Works' scripts a message beside a portrait has 4 lines", "[Battle]")
 {
 	FEventBattle Battle(WindowThenMessage(0), FBattleEventOptions::Original(), EBattleMessageLayout::PerfectWorks);

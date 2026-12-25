@@ -1,12 +1,16 @@
 #include "Battle/BattleContext.h"
 #include "Battle/BattleGameState.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/Show/BattleHudGpu.h"
 #include "Battle/Show/BattleHudLists.h"
 #include "Battle/Show/BattleShowHud.h"
 #include "Text/MesRender.h"
+#include "Text/MesText.h"
 #include "Text/MessageTable.h"
 
 #include <algorithm>
+#include <string_view>
+#include <vector>
 
 namespace Weltall
 {
@@ -41,6 +45,26 @@ namespace Weltall
 			return Bit >= 0 && Bit < 16 && (Word & (0x8000u >> Bit)) != 0;
 		}
 
+		/** The entry the port adds to Fei's list, which no disc names, in a release's text codes. */
+		struct FIdsEntryText
+		{
+			std::vector<uint8> Name;
+			std::array<std::vector<uint8>, 2> Help;
+
+			static FIdsEntryText In(const FMesCharacters& Characters, std::string_view Name, std::string_view First, std::string_view Second)
+			{
+				const auto Codes = [&Characters](std::string_view Line) { return MesCodesOfText(Line, Characters).value_or(std::vector<uint8>{0}); };
+				return {Codes(Name), {Codes(First), Codes(Second)}};
+			}
+
+			static const FIdsEntryText& Of(const FMesEncoding& Encoding)
+			{
+				static const FIdsEntryText English = In(FMesCharacters::Plain(), "Id", "Fei becomes Id for", "three turns.");
+				static const FIdsEntryText Japanese = In(FMesCharacters::Japanese(), "イド", "3ターンのあいだ", "イドになる");
+				return Encoding.IsJapanese() ? Japanese : English;
+			}
+		};
+
 		/** A digit's texels among the labels' digits. */
 		uint8 DigitU(uint32 Digit)
 		{
@@ -62,6 +86,10 @@ namespace Weltall
 
 	bool FBattleHud::EtherLearned(uint8 Slot, int32 Entry)
 	{
+		if (BattleIdsForm::IsEntry(*Battle, Slot, Entry))
+		{
+			return BattleIdsForm::CanChange(*Battle, Slot);
+		}
 		const std::size_t Field = Battle->ApRecords[Slot].InGear == 0 ? GameStateLayout::Skills::Abilities : GameStateLayout::Skills::GearAbilities;
 		const std::size_t Offset = BattleGameState::SkillsOffset(Battle->PartyCharacters[Slot], Field);
 		if (Battle->GameState == nullptr || Offset + 2 > FGameState::BlockSize)
@@ -105,7 +133,10 @@ namespace Weltall
 			{
 				const int32 Owner = bOnFoot ? Member.Character : Member.Gear;
 				FVramImage Name = BlankImage(NarrowUnits);
-				RenderMesString(Text, ListTyping, TableString(bOnFoot ? AbilityNameTable : GearAbilityNameTable, Owner * Entries + Entry), Name, 0);
+				const std::span<const uint8> Named = BattleIdsForm::IsAddedEntry(*Battle, Slot, Entry)
+					? std::span<const uint8>(FIdsEntryText::Of(Text.Font->Encoding()).Name)
+					: TableString(bOnFoot ? AbilityNameTable : GearAbilityNameTable, Owner * Entries + Entry);
+				RenderMesString(Text, ListTyping, Named, Name, 0);
 				Place(Name, static_cast<int16>(0x380 + Across * NarrowUnits), static_cast<int16>(0x102 + Down), NarrowUnits, TextRows);
 			}
 			if (Across == 0)
@@ -250,18 +281,27 @@ namespace Weltall
 
 	std::array<int32, 2> FBattleHud::RenderHelpLines(int32 File, int32 Entry)
 	{
-		FVramImage Help = BlankImage(WideUnits);
 		const TResult<FMessageTable> Table = FMessageTable::Parse(Resources.HelpTexts[static_cast<std::size_t>(File)]);
+		std::array<std::span<const uint8>, 2> Lines;
+		for (int32 Line = 0; Table && Line < 2; ++Line)
+		{
+			Lines[static_cast<std::size_t>(Line)] = Table->String(Entry | Line);
+		}
+		return RenderHelpLines(Lines);
+	}
+
+	std::array<int32, 2> FBattleHud::RenderHelpLines(const std::array<std::span<const uint8>, 2>& Lines)
+	{
+		FVramImage Help = BlankImage(WideUnits);
 		std::array<int32, 2> Widths{};
 		for (int32 Line = 0; Line < 2; ++Line)
 		{
-			const std::span<const uint8> Lines = Table ? Table->String(Entry | Line) : std::span<const uint8>{};
-			if (Lines.empty())
+			if (Lines[static_cast<std::size_t>(Line)].empty())
 			{
 				FaultState = EBattleHudFault::MessageOutsideTable;
 				return Widths;
 			}
-			Widths[static_cast<std::size_t>(Line)] = RenderMesString(Text, BoxTyping, Lines, Help, Line);
+			Widths[static_cast<std::size_t>(Line)] = RenderMesString(Text, BoxTyping, Lines[static_cast<std::size_t>(Line)], Help, Line);
 		}
 		Help.Rect.X = HelpX;
 		Help.Rect.Y = 0;
@@ -284,7 +324,16 @@ namespace Weltall
 			}
 			Owner = BattleGameState::Byte(*Battle->GameState, Offset);
 		}
-		const std::array<int32, 2> Widths = RenderHelpLines(bOnFoot ? FootHelp : GearHelp, Owner * HelpPerOwner + Entry * 2);
+		std::array<int32, 2> Widths{};
+		if (BattleIdsForm::IsAddedEntry(*Battle, Slot, Entry))
+		{
+			const FIdsEntryText& Ids = FIdsEntryText::Of(Text.Font->Encoding());
+			Widths = RenderHelpLines({std::span<const uint8>(Ids.Help[0]), std::span<const uint8>(Ids.Help[1])});
+		}
+		else
+		{
+			Widths = RenderHelpLines(bOnFoot ? FootHelp : GearHelp, Owner * HelpPerOwner + Entry * 2);
+		}
 		SetTextQuad(ListWork->Quads[FBattleHudListWork::Help][Buffer], 0x30, 0xB6, 0, 0, static_cast<uint8>(Widths[0]));
 		SetTextQuad(ListWork->Quads[FBattleHudListWork::Help + 1][Buffer], 0x30, 0xC6, 0, 0, static_cast<uint8>(Widths[1]));
 	}

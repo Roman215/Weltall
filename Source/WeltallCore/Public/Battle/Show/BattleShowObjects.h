@@ -393,6 +393,11 @@ namespace Weltall
 		/** The steps of a gear model's load, which its task runs a frame apart: its files read, its model made. */
 		WELTALLCORE_API void ReadGearModelFiles(int32 Slot);
 		WELTALLCORE_API void CreateGearModel(int32 Slot);
+		/**
+		 * A party gear that stands put into the model it is to wear now, or out of the one it wore, its slot's member or gear
+		 * being drawn otherwise since it was made: the object itself, its place and its sequence go on.
+		 */
+		WELTALLCORE_API void ChangeGearDress(int32 Slot);
 		/** An object freed (a party slot's sub-objects too), and every slot but the stage's with the pools. */
 		WELTALLCORE_API void Free(int32 Slot);
 		WELTALLCORE_API void FreeAll();
@@ -498,8 +503,18 @@ namespace Weltall
 		void DrawTrails(const FGteMatrix& View, int32 Ticks);
 		/** The model a gear's files have it wear over the performer's moves, made for Place; none where they ask for none or it cannot be made. */
 		static std::shared_ptr<const FBattleGearDress> MakeDress(FBattleModelFiles& Files, FGearMotionPack& Motion, const FGearTexturePlace& Place);
+		/** A dress's pictures uploaded where its making had them, and the performer's for the pieces of it the dress keeps. */
+		void UploadDress(const FBattleGearDress& Dress, const FGearTexturePlace& Place);
+		/** The files of a party slot's gear, with the model it wears where it wears one; none at a fault. */
+		std::optional<FBattleModelFiles> ReadGearFiles(int32 Slot);
+		/** The textures' place of the gear a party slot's was last made in. */
+		FGearTexturePlace GearTexturePlaceOf(int32 Slot) const;
 		/** The gear model files read and waiting to be made, by party slot. */
 		std::array<std::optional<FBattleModelFiles>, 3> GearFiles;
+		/** The VRAM place each party slot's gear model was last made in. */
+		std::array<int32, 3> GearPlaceOf{};
+		/** The dress each party slot's gear last let go: the frame drawn before it did still points into it. */
+		std::array<std::shared_ptr<const FBattleGearDress>, 3> LastDresses;
 		std::optional<FBattleModelFiles> SpecialFiles;
 		/** The model a create keeps for the next object that shares it, and the last motion pack a create made. */
 		std::shared_ptr<const FGearModelPack> KeptModel;

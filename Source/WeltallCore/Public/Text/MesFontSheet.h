@@ -96,10 +96,11 @@ namespace Weltall
 		bool HasOutlines() const { return bOutlines; }
 
 		/**
-		 * Font with the sheet's glyphs drawn in it, and their widths. The fine glyphs go with them, but not into a font of
+		 * Font with the sheet's glyphs drawn in it, and their widths. A glyph left as the disc's own font (Stock) has it
+		 * is none of the sheet's: where Font is a mod's, the mod's stays. The fine glyphs go with them, but not into a font of
 		 * variable widths, whose program draws its glyphs in a way of its own (a drop shadow, at any pixel).
 		 */
-		WELTALLCORE_API void DrawInto(FMesFont& Font) const;
+		WELTALLCORE_API void DrawInto(FMesFont& Font, const FMesFont& Stock) const;
 
 	private:
 		std::vector<std::pair<FMesCode, FMesFont::FGlyphRows>> Drawn;

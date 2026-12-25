@@ -101,7 +101,7 @@ namespace Weltall
 		const FBattleSpriteFiles* SpriteFiles = nullptr;
 		const FBattleStageFiles* Stage = nullptr;
 		const FBattleSceneGraphics* SceneGraphics = nullptr;
-		/** Id's battle sprite, where the party has Fei drawn as Id; null otherwise. */
+		/** Id's battle sprite, where the party has Fei drawn as Id or able to become him; null otherwise. */
 		const FIdsBattleSprite* IdsSprite = nullptr;
 		const FBattleHudSheet* Sheet = nullptr;
 		/** The kernel's pyramid the target markers draw. */
@@ -189,6 +189,9 @@ namespace Weltall
 		WELTALLCORE_API void RefreshPoses();
 		/** A party member's boarding animation, its sprite removed and its gear's model loaded; the rules wait (HoldsRules). */
 		WELTALLCORE_API void BoardGear(uint8 Slot);
+		/** Fei on foot, or his gear, changed for the form PartyLooks now gives it; the rules wait (HoldsRules). */
+		WELTALLCORE_API void ChangeForm(uint8 Slot);
+		WELTALLCORE_API void ChangeGearForm(uint8 Slot);
 		/** From the rules' code at the battle's end: the loads finished; the rules wait (HoldsRules). */
 		WELTALLCORE_API void FinishLoads();
 		/** The battle event's load, once its work is made: its own sound effects registered, the battle's own bank loaded. */

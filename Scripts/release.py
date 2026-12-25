@@ -51,60 +51,36 @@ of the game: the USA version, the original Japanese version or a supported Engli
 
 ## What's new
 
-### macOS and the SDL version
+### RetroAchievements
 
-- Weltall now runs on macOS 13.3 or later, on Apple silicon and Intel Macs. I don't have a Mac, so please tell me how it goes.
-- It's a second version of Weltall that uses SDL instead of Unreal Engine, with the same options, saves and mods. It's also
-  available for Windows and Linux, as a much smaller download. Use it if the normal version doesn't run well for you.
+- You can now unlock the game's achievements on [RetroAchievements](https://retroachievements.org) as you play. Sign in
+  under **Options → RetroAchievements**, where you can also see the whole list. Unlocks count as casual (softcore).
+  [Issue #81](https://github.com/Roman215/Weltall/issues/81)
 
 ### Languages
 
-- You can now play the original Japanese version, with its own text, voices, movies and saves.
-  [Issue #73](https://github.com/Roman215/Weltall/issues/73)
-- Weltall's menus are now also in French, Italian, Spanish and Portuguese, and in Japanese with the Japanese version. They
-  follow the game's language. To choose another, use **Menu language** under **Options → Sound & Language**.
-- If you have discs in more than one language, choose which to play with **Game language** under
-  **Options → Sound & Language**.
-- I rewrote many of the option names and descriptions to make them clearer.
-
-### Options
-
-- **Story mode** lets you win battles in one hit and turns off random battles.
-- **Deathblow practice** makes Deathblows faster to learn. [Issue #77](https://github.com/Roman215/Weltall/issues/77)
-- **New Game+ anytime** offers New Game+ without a clear save. [Issue #84](https://github.com/Roman215/Weltall/issues/84)
-- **Damage cap** can be turned off to do more than 9,999 damage.
-- **Battle text boxes** can fit the boxes in story battles to their text.
-- **Weight units** shows characters' weight in kilograms.
-- **Lock mouse to window** can be turned off to use the mouse freely when you play in a window.
-  [Issue #69](https://github.com/Roman215/Weltall/issues/69)
-- The camera can tilt lower on the field. [Issue #71](https://github.com/Roman215/Weltall/issues/71)
-- Press □ to sort your items, equipment and Gear parts. [Issue #58](https://github.com/Roman215/Weltall/issues/58)
-- The title screen now tells you when a new version is out, and Options opens the download page. You can turn this off with
-  **Check at startup**. [Issue #71](https://github.com/Roman215/Weltall/issues/71)
+- The Russian translation by RGR and Timber Maniacs now works. Weltall's own menus are in Russian with it too.
+  [Issue #85](https://github.com/Roman215/Weltall/issues/85)
+- Fixed **Button layout** with the Japanese version: choosing **Japan** swapped the buttons back to the USA layout. On a
+  keyboard, Enter now confirms and Escape cancels there too. If you changed the face buttons yourself for the Japanese
+  version, check them once under **Options → Controls**. [Issue #90](https://github.com/Roman215/Weltall/issues/90)
 
 ### Mods
 
-- The Xenogears HD texture pack works without its own program. Put its zip file in `Assets/textures`.
-  [Issue #79](https://github.com/Roman215/Weltall/issues/79)
-- Texture packs can stay in their zip files.
-- You can use a font of your own that's drawn at your screen's resolution.
-  [Issue #78](https://github.com/Roman215/Weltall/issues/78)
-- Discs patched with Perfect Works Build 0.12.1 can be played directly. If you add the mod to the `Mods` folder instead,
-  its rebalances and battle dialogue windows still need version 0.11.4.
+- Discs patched with HexBreaker's System ID mod now work. You can also turn its transformations on for any discs with
+  **Options → Modding → System ID**. [Issue #88](https://github.com/Roman215/Weltall/issues/88)
+- On Android, large texture packs like Xenogears HD are no longer unpacked. Weltall reads the zip file where you keep it, so
+  the pack doesn't take up any extra space. [Issue #79](https://github.com/Roman215/Weltall/issues/79)
+- Fixed Perfect Works Build showing numbers instead of some punctuation when `Assets/text` also has an unedited copy of the
+  game's font. [Issue #74](https://github.com/Roman215/Weltall/issues/74)
 
-### Fixes
+### Settings and saves
 
-- If DirectX 12 freezes at startup, Weltall now uses DirectX 11 the next time. You can also choose it with **Graphics API**
-  under **Options → Display**. [Issue #87](https://github.com/Roman215/Weltall/issues/87)
-- Fixed a crash at startup on phones with Adreno 6xx graphics. [Issue #70](https://github.com/Roman215/Weltall/issues/70)
-- Fixed movies that stopped early on discs patched with Perfect Works Build.
-  [Issue #60](https://github.com/Roman215/Weltall/issues/60)
-- Fixed a battle with Chu-Chu that could hang when a move was cut short.
-- Fixed Xenogears and Crescens standing at the wrong height or angle, and camera stutter while turning.
-  [Issue #67](https://github.com/Roman215/Weltall/issues/67)
-- Fixed files with names in other languages stopping the game on some Windows systems.
-- Fixed more of the original game's mistakes: scenes that emptied before the screen was dark, slips in some towns, and the
-  arrow in battle dialogue. Each has its own row on the Fixes page.
+- Your settings and saves now live in a `Romasters` folder that my other ports will share, for example
+  `%LOCALAPPDATA%\\Romasters\\Weltall` on Windows. Weltall moves them there the first time it starts. If you go back to
+  an older version, move the `Weltall` folder back out of `Romasters`.
+- If you use a `Portable` folder, logs and crash reports now go there too. If copying your saves into it failed partway, older
+  saves could come back the next time you started. That's fixed.
 
 ## Playing
 
@@ -113,6 +89,7 @@ of the game: the USA version, the original Japanese version or a supported Engli
 2. Put your disc images in the `Games` folder, or press **Choose folder** when Weltall starts. Use BIN/CUE or CHD if you
    can: most ISO files have no sound in the movies.
 3. Run `Weltall.exe` on Windows 10 or 11 (64-bit, DirectX 12 or 11), or `Weltall.sh` on Linux (64-bit, Vulkan).
+   On Windows 7, use the `Windows-SDL` zip and run `WeltallSdl.exe`.
 
 On a Mac, download the `macOS-SDL` zip. macOS blocks the app the first time: try to open it, then click **Open Anyway** under
 **System Settings → Privacy & Security**.
@@ -127,8 +104,10 @@ The game is playable from start to finish on both discs. I've played it through 
 map and story battle, and I fix problems as people report them.
 
 If something goes wrong, please open a
-[bug report](https://github.com/Roman215/Weltall/issues/new?template=bug_report.md). The README explains
-[which files to attach](https://github.com/Roman215/Weltall#reporting-a-problem).
+[bug report](https://github.com/Roman215/Weltall/issues/new?template=bug_report.md) or post in `#weltall-feedback` on
+[Discord](https://discord.gg/R33dND9Wxs). The README explains
+[which files to attach](https://github.com/Roman215/Weltall#reporting-a-problem). The Discord server also has news and
+builds to test before they're released.
 
 ## Support
 

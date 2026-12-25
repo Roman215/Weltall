@@ -106,7 +106,8 @@ namespace Weltall
 		const FBattleEventWork& Event = Battle->Event;
 		ListCursor.Count = DrawSheet(ArrowFrames + Event.ArrowFrame, ListCursor.Parts, 0, Event.ArrowX, Event.ArrowY, FullScale);
 		FMenuPrimitive& First = ListCursor.Parts[0][Buffer];
-		if (Event.Layout != EBattleMessageLayout::Original || Battle->EventOptions.bMessageArrowTurned)
+		const bool bLaidOnItsOwn = Event.Layout == EBattleMessageLayout::French || Event.Layout == EBattleMessageLayout::PerfectWorks;
+		if (bLaidOnItsOwn || Battle->EventOptions.bMessageArrowTurned)
 		{
 			// The cursor's picture laid on a quad of its own, 11 by 8 from its first corner, which points it down, each corner
 			// reading a row higher (the second and fourth the first's and third's), as the French translation has it.

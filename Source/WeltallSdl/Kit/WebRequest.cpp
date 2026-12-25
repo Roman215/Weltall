@@ -16,11 +16,11 @@ namespace SdlKit
 		std::optional<FWebPage> Page;
 	};
 
-	FWebRequest::FWebRequest(std::string Address, std::string Agent) : State(std::make_shared<FState>())
+	FWebRequest::FWebRequest(FWebQuery Query) : State(std::make_shared<FState>())
 	{
-		Asking = std::thread([Kept = State, Address = std::move(Address), Agent = std::move(Agent)]()
+		Asking = std::thread([Kept = State, Query = std::move(Query)]()
 		{
-			FWebPage Page = FetchWebPage(Address, Agent, Kept->bStopped);
+			FWebPage Page = FetchWebPage(Query, Kept->bStopped);
 			const std::lock_guard Lock(Kept->Access);
 			Kept->Page = std::move(Page);
 		});

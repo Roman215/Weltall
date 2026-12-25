@@ -274,7 +274,7 @@ namespace Weltall
 			}
 			Codes = Codes.subspan(Taken);
 		}
-		return Text;
+		return Characters.InItsLetters(std::move(Text));
 	}
 
 	std::optional<std::vector<uint8>> MesCodesOfText(std::string_view Text, const FMesCharacters& Characters)
@@ -346,7 +346,7 @@ namespace Weltall
 			else if (Code >= FirstGlyph)
 			{
 				Taken = Code >= Encoding.LeadByte && Codes.size() > 1 ? 2 : 1;
-				const bool bNarrow = Taken == 2 ? Code == Encoding.LeadByte && Codes[1] < Encoding.SecondNarrow : Code < Encoding.FirstWideGlyph;
+				const bool bNarrow = Encoding.IsNarrow(Taken == 2 ? FMesCode{Code, Codes[1]} : FMesCode{0, Code});
 				const auto Own = Widths.empty() ? Widths.end() : Widths.find(static_cast<uint16>(Taken == 2 ? Code << 8 | Codes[1] : Code));
 				LineUnits += Own != Widths.end() ? Own->second : bNarrow ? NarrowUnits : WideUnits;
 			}

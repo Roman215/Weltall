@@ -3,6 +3,7 @@
 #include "Host/WebPages.h"
 #include "Kit/WebRequest.h"
 
+#include <map>
 #include <memory>
 
 namespace Weltall::Sdl
@@ -11,11 +12,13 @@ namespace Weltall::Sdl
 	class FSystemWebPages final : public IWebPages
 	{
 	public:
-		bool Ask(const std::string& Address) override;
-		std::optional<FWebAnswer> TakeAnswer() override;
+		uint32 Ask(const FWebQuery& Query) override;
+		std::optional<FWebAnswer> TakeAnswer(uint32 Number) override;
 		bool Open(const std::string& Address) override;
 
 	private:
-		std::unique_ptr<SdlKit::FWebRequest> Request;
+		/** The questions not yet answered, by their numbers. */
+		std::map<uint32, std::unique_ptr<SdlKit::FWebRequest>> Requests;
+		uint32 LastNumber = 0;
 	};
 }

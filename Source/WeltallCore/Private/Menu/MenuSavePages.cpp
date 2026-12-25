@@ -85,12 +85,12 @@ namespace Weltall
 
 		std::string SaveCount(int32 Count)
 		{
-			return Count == 1 ? std::string(Text::OneSave) : OptionsText::Fill(Text::ManySaves, {std::to_string(Count)});
+			return OptionsText::Counted(Text::OneSave, Text::ManySaves, Count);
 		}
 
 		std::string FileCount(int32 Count)
 		{
-			return Count == 1 ? std::string(Text::OneFile) : OptionsText::Fill(Text::ManyFiles, {std::to_string(Count)});
+			return OptionsText::Counted(Text::OneFile, Text::ManyFiles, Count);
 		}
 
 		/** What a transfer's row tells while it runs, and at its end; nothing once cancelled. */

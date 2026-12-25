@@ -33,7 +33,8 @@ namespace Weltall
 
 	/**
 	 * Every character and gear far stronger than the story's battles ask for, as the story sweep makes them: full points
-	 * at their caps, attack, defense and ether well above any enemy's, a gear's armor, output and fuel likewise.
+	 * at their caps, attack, defense and ether well above any enemy's, a gear's armor, output and fuel likewise, and
+	 * every Ether, gear attack and Special learned.
 	 */
 	WELTALLCORE_API void MakeMightyParty(FGameState& State);
 

@@ -32,7 +32,7 @@ set(PROJECT_SETTINGS "${REPO_ROOT}/Config/DefaultGame.ini")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SETTINGS}")
 file(STRINGS "${PROJECT_SETTINGS}" WELTALL_VERSION REGEX "^ProjectVersion=")
 string(REPLACE "ProjectVersion=" "" WELTALL_VERSION "${WELTALL_VERSION}")
-target_compile_definitions(WeltallSdlFrontend PRIVATE WELTALL_VERSION="${WELTALL_VERSION}")
+target_compile_definitions(WeltallSdlFrontend PUBLIC WELTALL_VERSION="${WELTALL_VERSION}")
 
 set(SHADERS "${CMAKE_CURRENT_SOURCE_DIR}/Shaders")
 sdlkit_shader(WeltallSdlFrontend "${SHADERS}/ScreenDrawList.hlsl" MainVS vs)
@@ -60,11 +60,13 @@ else()
 endif()
 
 # The licenses of what is linked into the program.
-set(NOTICES "Weltall includes SDL (https://www.libsdl.org), under these licenses.\n")
+set(NOTICES "Weltall includes SDL (https://www.libsdl.org) and rcheevos (https://github.com/RetroAchievements/rcheevos), under these licenses.\n")
 foreach(LICENSE LICENSE.txt src/hidapi/LICENSE-bsd.txt src/video/yuv2rgb/LICENSE)
 	file(READ "${SDL3_SOURCE_DIR}/${LICENSE}" LICENSE_TEXT)
 	string(APPEND NOTICES "\n---- SDL: ${LICENSE}\n\n${LICENSE_TEXT}")
 endforeach()
+file(READ "${RCHEEVOS_DIR}/LICENSE" LICENSE_TEXT)
+string(APPEND NOTICES "\n---- rcheevos: LICENSE\n\n${LICENSE_TEXT}")
 file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/NOTICES.txt" CONTENT "${NOTICES}" @ONLY)
 
 # The port's story documents and example scenes, which the program reads beside itself (in a bundle's resources on macOS and iOS),

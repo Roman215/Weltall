@@ -252,6 +252,9 @@ namespace Weltall
 		case EBattleMenuCue::BoardedPanel:
 			Hud->BoardGear(Slot);
 			break;
+		case EBattleMenuCue::Portraits:
+			Hud->RefreshPortraits();
+			break;
 		case EBattleMenuCue::EventText:
 			Hud->BeginEventText();
 			break;

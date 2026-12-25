@@ -3,6 +3,10 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformProperties.h"
+#include "Misc/CommandLine.h"
+#include "Misc/CoreDelegates.h"
+#include "Misc/DelayedAutoRegister.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "WeltallLog.h"
 
@@ -14,20 +18,49 @@ namespace
 		const std::filesystem::path Folder(FPlatformMisc::GamePersistentDownloadDir());
 		return {Folder / "Settings", Folder / "Saves"};
 #else
+		// The engine's own switch for another user folder.
+		FString Given;
+		if (FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Given))
+		{
+			const std::filesystem::path Folder(*FPaths::ConvertRelativePathToFull(Given));
+			return {Folder, Folder / "Saves"};
+		}
 #if PLATFORM_WINDOWS
-		const Weltall::FPlayerProfile User = Weltall::UserProfile(std::filesystem::path(FPlatformProcess::UserSettingsDir()));
+		const std::filesystem::path Base(FPlatformProcess::UserSettingsDir());
 #else
-		const Weltall::FPlayerProfile User = Weltall::UserProfile(std::filesystem::path(FPlatformProcess::UserHomeDir()));
+		const std::filesystem::path Base(FPlatformProcess::UserHomeDir());
 #endif
 #if PLATFORM_WINDOWS || PLATFORM_LINUX
 		if (FPlatformProperties::RequiresCookedData())
 		{
-			return Weltall::ProfileOfProgram(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::RootDir())), User, LogReport);
+			return Weltall::ProfileOfProgram(std::filesystem::path(*FPaths::ConvertRelativePathToFull(FPaths::RootDir())), Base, LogReport);
 		}
 #endif
-		return User;
+		return Weltall::UserProfile(Base);
 #endif
 	}
+
+#if PLATFORM_WINDOWS || PLATFORM_LINUX
+	/** Finds, and moves, the profile before the engine opens its log there; the engine's own files go into a portable one. */
+	void FindBeforeTheLog()
+	{
+		if (!FPlatformProperties::RequiresCookedData())
+		{
+			return;
+		}
+		const Weltall::FPlayerProfile& Profile = PlayerProfile();
+		if (Profile.bPortable)
+		{
+			FCommandLine::Append(*FString::Printf(TEXT(" -UserDir=\"%s\""), *EnginePath(Profile.Settings)));
+		}
+	}
+
+	// The engine settles its folders for good as it looks for pak files, right after this delegate.
+	FDelayedAutoRegisterHelper HookBeforeTheLog(EDelayedRegisterRunPhase::StartOfEnginePreInit, []
+	{
+		FCoreDelegates::OnOutputDevicesInit.AddStatic(&FindBeforeTheLog);
+	});
+#endif
 }
 
 const Weltall::FPlayerProfile& PlayerProfile()

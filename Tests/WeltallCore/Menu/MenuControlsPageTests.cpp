@@ -660,6 +660,49 @@ TEST_CASE("The Button layout row moves the controller's face buttons and tells w
 	CHECK(Bindings == FControlBindings::Defaults(EButtonLayout::CircleConfirms));
 }
 
+TEST_CASE("In a game with the Japanese commands the Controls page shows its layout and names its buttons by what they do", "[Menu][Input]")
+{
+	FPressedKeys Keys;
+	Keys.Family = EInputFamily::Gamepad;
+	Keys.Icons = EButtonIconSet::PlayStation;
+	FMenuControlsPage Page(Keys, true);
+	FControlBindings Bindings = FControlBindings::Defaults();
+	const int32 Row = RowOf(Page, Text::ButtonLayout.Label);
+	const auto Value = [&] { return RowNamed(Page, Bindings, Text::ButtonLayout.Label).Value; };
+	const auto Icon = [&](const OptionsText::FRow& Action) { return RowNamed(Page, Bindings, Action.Label).Cells[0].Icon; };
+	CHECK(Value() == Text::ButtonLayoutValues[2]);
+	CHECK(Icon(Text::Confirm) == "Circle");
+	CHECK(Icon(Text::Cancel) == "Cross");
+	CHECK(Icon(Text::Menu) == "Triangle");
+	CHECK(Icon(Text::Jump) == "Square");
+	CHECK(RowNamed(Page, Bindings, Text::AlwaysRun.Label).Help == OptionsText::Fill(Text::AlwaysRun.Help, {Text::Cancel.Label}));
+
+	// The three in their order, and round to the game's own again, which is as if none had been chosen.
+	REQUIRE(Page.Step(Row, 1, Bindings));
+	CHECK(Value() == Text::ButtonLayoutValues[0]);
+	CHECK(Bindings == FControlBindings::Defaults(EButtonLayout::Usa));
+	CHECK(Icon(Text::Confirm) == "Cross");
+	REQUIRE(Page.Step(Row, 1, Bindings));
+	CHECK(Value() == Text::ButtonLayoutValues[1]);
+	CHECK(Icon(Text::Confirm) == "Circle");
+	CHECK(Icon(Text::Jump) == "Triangle");
+	REQUIRE(Page.Step(Row, 1, Bindings));
+	CHECK(Bindings == FControlBindings::Defaults());
+
+	// Another button bound leaves the layout unchosen; a face button moved is moved from where the page showed it.
+	REQUIRE(Page.Activate(RowOf(Page, Text::Map.Label), Bindings));
+	REQUIRE(Page.Heard({"Gamepad_RightThumbstick"}, Bindings) == EControlsHeard::Bound);
+	CHECK(Bindings.ButtonLayout == EButtonLayout::Original);
+	CHECK(Icon(Text::Map) == "R3");
+	REQUIRE(Page.Activate(RowOf(Page, Text::Confirm.Label), Bindings));
+	REQUIRE(Page.Heard({"Gamepad_FaceButton_Top"}, Bindings) == EControlsHeard::Bound);
+	CHECK(Icon(Text::Confirm) == "Triangle");
+	CHECK(Icon(Text::Menu) == "Circle");
+	CHECK(Icon(Text::Cancel) == "Cross");
+	CHECK(Icon(Text::Jump) == "Square");
+	CHECK(Value() == Text::ButtonLayoutValues[2]);
+}
+
 TEST_CASE("The Controls page's sensitivity rows step the mouse's and the stick's levels", "[Menu]")
 {
 	Testing::FPressedKeys Keys;

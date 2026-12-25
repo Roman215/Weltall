@@ -3,6 +3,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "Rendering/TextureMods.h"
+#include "Shell/DeviceFilesSubsystem.h"
 #include "Shell/GameDiscsSubsystem.h"
 #include "Shell/PackagedContent.h"
 #include "Shell/PlayerSettingsSubsystem.h"
@@ -13,6 +14,8 @@ void UGameAssetsSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	Super::Initialize(Collection);
 	Collection.InitializeDependency<UGameDiscsSubsystem>();
 	Collection.InitializeDependency<UPlayerSettingsSubsystem>();
+	// Opens the packs the player keeps outside the game's folders.
+	Collection.InitializeDependency<UDeviceFilesSubsystem>();
 	UPlayerSettingsSubsystem* const Settings = GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>();
 	Held.emplace(GetGameInstance()->GetSubsystem<UGameDiscsSubsystem>()->Discs(), Settings->Keeper(), PackagedContent(), TextureMods(), LogReport);
 	SettingsChanged = Settings->OnSettingsChanged.AddWeakLambda(this, [this]() { Held->FollowSettings(); });

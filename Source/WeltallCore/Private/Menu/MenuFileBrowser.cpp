@@ -131,7 +131,8 @@ namespace Weltall
 				const char Plain = Character.front() == '_' ? ' ' : Character.front();
 				Shown.push_back(MesCodeOfCharacter(Plain) ? Plain : '?');
 			}
-			else if (FMesFont::AccentedCodeOf(Character) || (MenuLanguage() == EMenuLanguage::Japanese && FMesCharacters::Japanese().CodeAt(Character)))
+			else if (FMesFont::AccentedCodeOf(Character) || (MenuLanguage() == EMenuLanguage::Japanese && FMesCharacters::Japanese().CodeAt(Character))
+				|| (MenuLanguage() == EMenuLanguage::Russian && FMesCharacters::Russian().CodeAt(Character)))
 			{
 				Shown += Character;
 			}

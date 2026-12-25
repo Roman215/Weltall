@@ -42,19 +42,20 @@ namespace Weltall
 		}
 		WaitForCaptures();
 		FinishDecodes();
+		const bool bFound = Settings.bReplacements && Settings.Folder == InSettings.Folder;
 		Settings = InSettings;
 		Root = CanonicalTextureRoot(Settings.Folder);
 		Files.ShowPackKinds(Settings.ShownPackKinds);
 		++Configured;
 		Loaded.clear();
 		CacheBytes = 0;
-		if (Settings.bReplacements)
-		{
-			Files.Find(Settings.Folder, Root);
-		}
-		else
+		if (!Settings.bReplacements)
 		{
 			Files.Empty();
+		}
+		else if (!bFound)
+		{
+			Files.Find(Settings.Folder, Root);
 		}
 		Saved.clear();
 		if (Settings.bCapture)

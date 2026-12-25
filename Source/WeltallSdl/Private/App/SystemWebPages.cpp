@@ -8,24 +8,21 @@
 
 namespace Weltall::Sdl
 {
-	bool FSystemWebPages::Ask(const std::string& Address)
+	uint32 FSystemWebPages::Ask(const FWebQuery& Query)
 	{
-		if (Request)
-		{
-			return false;
-		}
-		Request = std::make_unique<SdlKit::FWebRequest>(Address, "Weltall/" WELTALL_VERSION);
-		return true;
+		Requests[++LastNumber] = std::make_unique<SdlKit::FWebRequest>(SdlKit::FWebQuery{Query.Address, Query.Agent.empty() ? "Weltall/" WELTALL_VERSION : Query.Agent, Query.Form});
+		return LastNumber;
 	}
 
-	std::optional<FWebAnswer> FSystemWebPages::TakeAnswer()
+	std::optional<FWebAnswer> FSystemWebPages::TakeAnswer(uint32 Number)
 	{
-		std::optional<SdlKit::FWebPage> Page = Request ? Request->Take() : std::nullopt;
+		const auto Asked = Requests.find(Number);
+		std::optional<SdlKit::FWebPage> Page = Asked != Requests.end() ? Asked->second->Take() : std::nullopt;
 		if (!Page)
 		{
 			return std::nullopt;
 		}
-		Request.reset();
+		Requests.erase(Asked);
 		return FWebAnswer{Page->Status, std::move(Page->Body)};
 	}
 

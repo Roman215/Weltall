@@ -21,6 +21,7 @@ namespace Weltall
 		Italian,
 		Spanish,
 		Portuguese,
+		Russian,
 		/** Another a translation is in. */
 		Other,
 	};
@@ -42,8 +43,8 @@ namespace Weltall
 
 	/**
 	 * The language a patched disc's text is in, by the small words of its menus' help, whose plain letters every
-	 * translation keeps at their places: English for a patch that translates nothing, Other where no known language's
-	 * words are among them.
+	 * translation keeps at their places, or by its kernel's letters (the Russian): English for a patch that translates
+	 * nothing, Other where no known language's words are among them.
 	 */
 	WELTALLCORE_API EDiscLanguage LanguageOfText(const FIso9660& Disc);
 }

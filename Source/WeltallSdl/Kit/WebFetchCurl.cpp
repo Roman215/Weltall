@@ -26,6 +26,7 @@ namespace SdlKit
 			UserAgent = 10018,
 			ProgressData = 10057,
 			WriteFunction = 20011,
+			PostFields = 10015,
 			ProgressFunction = 20219,
 		};
 		constexpr int ResponseCode = 0x200002;
@@ -88,7 +89,7 @@ namespace SdlKit
 		}
 	}
 
-	FWebPage FetchWebPage(const std::string& Address, const std::string& Agent, const std::atomic<bool>& bStopped)
+	FWebPage FetchWebPage(const FWebQuery& Query, const std::atomic<bool>& bStopped)
 	{
 		static const FCurl Curl;
 		void* const Request = Curl.bLoaded ? Curl.Init() : nullptr;
@@ -97,8 +98,13 @@ namespace SdlKit
 			return {};
 		}
 		FWebPage Page;
-		Curl.Set(Request, Url, Address.c_str());
-		Curl.Set(Request, UserAgent, Agent.c_str());
+		Curl.Set(Request, Url, Query.Address.c_str());
+		Curl.Set(Request, UserAgent, Query.Agent.c_str());
+		if (!Query.Form.empty())
+		{
+			// Sent as a form's fields are, which the library names by itself.
+			Curl.Set(Request, PostFields, Query.Form.c_str());
+		}
 		Curl.Set(Request, Timeout, static_cast<long>(AnswerSeconds));
 		Curl.Set(Request, NoSignal, 1L);
 		Curl.Set(Request, FollowRedirects, 1L);

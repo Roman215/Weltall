@@ -130,7 +130,8 @@ namespace Weltall
 
 	/**
 	 * The options screen (the port's): its page's title between the L1 and R1 hints, seven rows of a label and a
-	 * value under it, and the highlighted row's three lines of help in the window below.
+	 * value under it, and the highlighted row's three lines of help in the window below, a picture at their left where the
+	 * row has one.
 	 */
 	struct FMenuOptionsScreen
 	{
@@ -144,6 +145,12 @@ namespace Weltall
 		/** The pictures of the rows' keys, and the keys they show (the frame's FMenuFrame::Keys). */
 		std::vector<FMenuPrimitive> Cells;
 		std::vector<FButtonGlyph> Keys;
+		/** The picture beside the help, and the caret of a value being typed, which blinks by the frames since the last letter. */
+		FMenuPrimitive Picture;
+		bool bPictureShown = false;
+		FMenuPrimitive Caret;
+		bool bCaretShown = false;
+		int32 CaretFrames = 0;
 		/** The page is drawn (the screen is open). */
 		bool bShown = false;
 	};

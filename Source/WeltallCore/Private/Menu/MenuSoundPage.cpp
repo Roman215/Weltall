@@ -88,7 +88,7 @@ namespace Weltall::SoundPage
 			return std::find(Found.begin(), Found.end(), Settings.GameLanguage) != Found.end() ? Settings.GameLanguage : Sources.Languages.Played;
 		}
 
-		/** A disc's language by its own name, the Japanese in the menus' where their font cannot write it. */
+		/** A disc's language by its own name, in the menus' words where their font cannot write it. */
 		std::string NameOf(EDiscLanguage Language, const FSoundSources& Sources)
 		{
 			const auto Own = [](EMenuLanguage Named) { return std::string(MenuLanguageNames[static_cast<std::size_t>(Named)]); };
@@ -106,6 +106,8 @@ namespace Weltall::SoundPage
 				return Own(EMenuLanguage::Spanish);
 			case EDiscLanguage::Portuguese:
 				return Own(EMenuLanguage::Portuguese);
+			case EDiscLanguage::Russian:
+				return ShowsMenuLanguage(EMenuLanguage::Russian, TextLanguage(Sources)) ? Own(EMenuLanguage::Russian) : std::string(Text::RussianDiscs);
 			case EDiscLanguage::Automatic:
 			case EDiscLanguage::Other:
 				break;

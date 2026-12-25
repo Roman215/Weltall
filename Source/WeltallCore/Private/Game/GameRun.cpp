@@ -1,6 +1,8 @@
 #include "Game/GameRun.h"
 
+#include "Achievements/Achievements.h"
 #include "Field/FieldPlayerCamera.h"
+#include "Game/AchievementBanner.h"
 #include "Game/BattlingGameProgram.h"
 #include "Game/FieldProgram.h"
 #include "Game/GameLoop.h"
@@ -58,7 +60,7 @@ namespace Weltall
 
 	FGameRun::FGameRun(FGameRunSetup InSetup, IGameRunView& InView)
 		: Setup(std::move(InSetup)), View(InView), ExpansionTrials(std::make_unique<FExpansionTrials>(Setup.Report)), MessageLog(std::make_unique<FMessageLog>()),
-		  Vblanks(PsxTiming::FrameSeconds), StateNotice(std::make_unique<FStateNotice>())
+		  Vblanks(PsxTiming::FrameSeconds), StateNotice(std::make_unique<FStateNotice>()), AchievementBanner(std::make_unique<FAchievementBanner>())
 	{
 		HeldPerVblank.reserve(MostVblanksPerFrame);
 		SecondHeldPerVblank.reserve(MostVblanksPerFrame);
@@ -171,6 +173,10 @@ namespace Weltall
 		HeldPerVblank.clear();
 		SecondHeldPerVblank.clear();
 		ProgramRuns = -1;
+		if (Achievements != nullptr)
+		{
+			Achievements->StartConsole();
+		}
 		View.StartConsole();
 		View.Follow(true);
 		return std::nullopt;
@@ -193,6 +199,7 @@ namespace Weltall
 	void FGameRun::Update(double DeltaSeconds, FPadState Held)
 	{
 		StateNotice->Advance(DeltaSeconds);
+		UpdateAchievements(DeltaSeconds);
 		ExpansionTrials->Take();
 		if (Console)
 		{
@@ -254,6 +261,7 @@ namespace Weltall
 		{
 			Report(EReport::Warning, "The game carried on past a case no script reaches: " + Case);
 		}
+		FollowAchievements();
 		HeldPerVblank.clear();
 		if (GameLoop->Stage() == EGameLoopStage::SoftReset)
 		{

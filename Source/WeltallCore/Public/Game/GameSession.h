@@ -179,6 +179,11 @@ namespace Weltall
 		/** The line told since the host last took one; an empty line where none was. */
 		FToldLine TakeTold() { return std::exchange(ToldLine, {}); }
 
+		/** A save loaded in play took the place of the game played. */
+		void GameLoaded() { bGameLoaded = true; }
+		/** Whether one did since the host last asked. */
+		bool TakeGameLoaded() { return std::exchange(bGameLoaded, false); }
+
 		/** The player's settings (their defaults until the host gives its own). */
 		const FPlayerSettings& Settings() const { return PlayerSettings; }
 		/**
@@ -301,6 +306,7 @@ namespace Weltall
 		const FStoryPacks* StoryPacks = nullptr;
 		const FStoryLibrary* Library = nullptr;
 		FToldLine ToldLine;
+		bool bGameLoaded = false;
 		IGameDiscDrive* DiscDrive = nullptr;
 		FPlayerSettings PlayerSettings;
 		uint32 SettingsSet = 0;

@@ -78,6 +78,8 @@ namespace Weltall
 		 * that do not act first, and no random battles come.
 		 */
 		bool bStoryMode = false;
+		/** Fei can become Id in battle (FBattleIdsForm). */
+		bool bIdsForm = false;
 
 		/** How often random battles come: the player's choice, none in story mode. */
 		constexpr EEncounterRate EncounterRate() const { return bStoryMode ? EEncounterRate::None : Encounters; }

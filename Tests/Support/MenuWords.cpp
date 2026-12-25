@@ -41,7 +41,8 @@ namespace Weltall::Testing
 		for (int32 Index = 0; Index < MenuLanguageCount; ++Index)
 		{
 			const EMenuLanguage Language = static_cast<EMenuLanguage>(Index);
-			const FIso9660* Disc = FindDisc(Language == EMenuLanguage::Japanese ? EDiscRelease::JapanDisc1 : EDiscRelease::UsaDisc1);
+			const FIso9660* Disc = Language == EMenuLanguage::Japanese ? FindDisc(EDiscRelease::JapanDisc1)
+				: Language == EMenuLanguage::Russian ? FindRussianDisc(EDiscRelease::UsaDisc1) : FindDisc(EDiscRelease::UsaDisc1);
 			if (Disc == nullptr)
 			{
 				continue;

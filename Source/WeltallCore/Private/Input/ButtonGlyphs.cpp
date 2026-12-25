@@ -160,9 +160,13 @@ namespace Weltall
 		if (Bindings.bOriginalButtonIcons)
 		{
 			// The PlayStation's symbols at the places the layout gives each button.
-			static const std::array<FControlBindings, 3> Originals{FControlBindings::Defaults(EButtonLayout::Usa),
-				FControlBindings::Defaults(EButtonLayout::CircleConfirms), FControlBindings::Defaults(EButtonLayout::Japan)};
-			Shown = &Originals[static_cast<std::size_t>(Bindings.ButtonLayout)];
+			using FLayouts = std::array<FControlBindings, 4>;
+			const auto Made = [](bool bJapanese) {
+				const auto Of = [bJapanese](EButtonLayout Layout) { return FControlBindings::Defaults(Layout).ForGame(bJapanese); };
+				return FLayouts{Of(EButtonLayout::Original), Of(EButtonLayout::CircleConfirms), Of(EButtonLayout::Japan), Of(EButtonLayout::Usa)};
+			};
+			static const std::array<FLayouts, 2> Originals{Made(false), Made(true)};
+			Shown = &Originals[Bindings.bForJapaneseCommands ? 1 : 0][static_cast<std::size_t>(Bindings.ButtonLayout)];
 			Set = EButtonIconSet::PlayStation;
 		}
 		FButtonGlyph Glyph;

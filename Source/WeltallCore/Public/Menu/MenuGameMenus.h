@@ -9,7 +9,9 @@
 namespace Weltall
 {
 	class FMenuProgram;
+	class IMenuAchievements;
 	class IMenuKeys;
+	class IMenuTyping;
 	class IMenuAssets;
 	class IMenuDeviceFiles;
 	class IMenuDiscFolder;
@@ -54,6 +56,12 @@ namespace Weltall
 		/** Whether a newer version is out, for the Display page and the title; none: no rows for it. It must outlive the menus. */
 		void SetUpdates(IMenuUpdates* InUpdates) { NewerVersions = InUpdates; }
 		IMenuUpdates* Updates() const { return NewerVersions; }
+		/** The game's achievements at RetroAchievements, and the text typed to sign in there: a page of the options screen; none: no such page. They must outlive the menus. */
+		void SetAchievements(IMenuAchievements* InAchievements, IMenuTyping* InTyping)
+		{
+			Achievements = InAchievements;
+			Typing = InTyping;
+		}
 		/** The mods the game has found, asked as the options screen's Modding page lists them; none: none found. */
 		void SetMods(std::function<FMenuMods()> InMods) { Mods = std::move(InMods); }
 		/** Copies the game's example scenes into the Mods folder, over a copy there with its argument; none: the game has none. */
@@ -78,6 +86,8 @@ namespace Weltall
 		IMenuDeviceFiles* DeviceFiles = nullptr;
 		IMenuDiscFolder* DiscFolder = nullptr;
 		IMenuUpdates* NewerVersions = nullptr;
+		IMenuAchievements* Achievements = nullptr;
+		IMenuTyping* Typing = nullptr;
 		std::function<FMenuMods()> Mods;
 		std::function<EExampleScenesCopy(bool)> ExampleScenes;
 		std::function<FDisplayModes()> DisplayModes;

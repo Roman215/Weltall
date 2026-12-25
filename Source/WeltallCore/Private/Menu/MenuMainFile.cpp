@@ -422,7 +422,7 @@ namespace Weltall
 					}
 					else
 					{
-						bGameLoaded = true;
+						TellGameLoaded();
 						bGoesOn = false;
 						bSoundOn = true;
 						PlaySound(Effect::CardDone);

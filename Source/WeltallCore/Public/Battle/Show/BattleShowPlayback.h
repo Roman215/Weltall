@@ -59,6 +59,9 @@ namespace Weltall
 		LoadRequested,
 		/** A member boarding its gear, which the rules call. */
 		BoardGear,
+		/** Fei on foot, or his gear, taking the form PartyLooks now gives it, which the rules call. */
+		ChangeForm,
+		ChangeGearForm,
 		/**
 		 * A battle event's instructions that take frames: a signalled sequence's end (the loads waited for, then the
 		 * battle's own bank), an attack (the attacker turned to its target with a party member's attack file read,
@@ -169,6 +172,13 @@ namespace Weltall
 		 * two frames; its gear's model queued, with frames until it is in.
 		 */
 		void BoardGear(int32 Slot);
+		/**
+		 * The port's own, for Fei's change into Id (FBattleIdsForm): the screen whitens, the sprite or the gear's model is
+		 * changed behind it for the one PartyLooks now gives, his portrait with it, and the white goes; on foot, as he
+		 * becomes Id, slowly and with his arm raised.
+		 */
+		void ChangeForm(int32 Slot);
+		void ChangeGearForm(int32 Slot);
 		/** From the rules' code (the battle's end): the drive stopped, then the wait for the loads. */
 		void FinishLoads();
 
@@ -315,6 +325,11 @@ namespace Weltall
 		EShowFlow RunReloadGearModels(FShowRoutine& Routine);
 		EShowFlow RunLoadRequested(FShowRoutine& Routine);
 		EShowFlow RunBoardGear(FShowRoutine& Routine);
+		EShowFlow RunChangeForm(FShowRoutine& Routine);
+		EShowFlow RunChangeGearForm(FShowRoutine& Routine);
+		/** The screen to white, or back from it, over Frames frames. */
+		void Whiten(bool bWhite, int32 Frames);
+		void RefreshPortraits();
 		EShowFlow RunEventFinishPerform(FShowRoutine& Routine);
 		EShowFlow RunEventAttack(FShowRoutine& Routine);
 		EShowFlow RunEventSpecialAttack(FShowRoutine& Routine);

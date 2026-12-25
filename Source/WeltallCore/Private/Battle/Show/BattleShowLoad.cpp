@@ -266,10 +266,7 @@ namespace Weltall
 			{
 				Resource.TextureX = FIdsBattleSprite::TextureX;
 				Resource.TextureY = FIdsBattleSprite::TextureY;
-				for (const FVramImage& Picture : IdsSprite->Images())
-				{
-					Show.Vram.UploadToPortRows(Picture);
-				}
+				UploadIdsImages();
 			}
 			CreateSprite(Slot, Resource);
 			if (Step == EStep::Done)
@@ -295,6 +292,46 @@ namespace Weltall
 			Sprite->SavedPoint = {static_cast<int16>(Sprite->Position[0] >> 16), static_cast<int16>(Sprite->Position[1] >> 16), static_cast<int16>(Sprite->Position[2] >> 16)};
 			Show.Sprites.SetAnimation(*Sprite, RunInAnimation);
 		}
+	}
+
+	void FBattleShowLoad::UploadIdsImages()
+	{
+		for (const FVramImage& Picture : IdsSprite->Images())
+		{
+			Show.Vram.UploadToPortRows(Picture);
+		}
+	}
+
+	void FBattleShowLoad::ChangeFeisSprite(int32 Slot)
+	{
+		FSprite* Sprite = Show.Battle.SlotSprites[static_cast<std::size_t>(Slot)];
+		// Where the player has him drawn as Id, his sprite is Id's all along.
+		if (IdsSprite == nullptr || Sprite == nullptr || !OnFoot(Slot)
+			|| Show.Context->ChosenLooks().IsId(Show.Context->PartyCharacters[static_cast<std::size_t>(Slot)]))
+		{
+			return;
+		}
+		const FResource& Own = Resources[static_cast<std::size_t>(Slot)];
+		const FBattleSpriteFile* File = Own.File;
+		FSpriteTextureSlot Place{Own.TextureX, Own.TextureY};
+		if (DrawnAsId(Slot))
+		{
+			if (!IdsFile)
+			{
+				IdsFile = IdsSprite->File();
+				Show.Battle.WritableFiles.push_back(&IdsFile->Sprite());
+				UploadIdsImages();
+			}
+			File = &*IdsFile;
+			Place = {FIdsBattleSprite::TextureX, FIdsBattleSprite::TextureY};
+		}
+		Sprite->PrimaryFile = &File->Sprite();
+		Sprite->Extra.ModeTexture = Place;
+		Show.Sprites.SetResource(*Sprite, Sprite->PrimaryFile);
+		Sprite->Resource->TextureX = Place.X;
+		Sprite->Resource->TextureY = Place.Y;
+		Sprite->ByteTableFile = Sprite->PrimaryFile;
+		Sprite->ByteTable = Sprite->PrimaryFile->ByteTable(Sprite->Resource->Tables);
 	}
 
 	void FBattleShowLoad::LoadEffects()

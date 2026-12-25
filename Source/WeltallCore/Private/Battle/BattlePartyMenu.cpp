@@ -1,4 +1,5 @@
 #include "Battle/BattleGameState.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattlePartySteps.h"
 #include "Battle/BattleSteps.h"
 #include "Battle/BattleTurn.h"
@@ -323,6 +324,7 @@ namespace Weltall::BattleParty
 			return;
 		}
 		ClearStatusesForBoarding(Context, Slot);
+		BattleIdsForm::Board(Context, Slot);
 		if (Context.Show != nullptr)
 		{
 			Context.Show->BoardGear(Slot);
@@ -333,6 +335,7 @@ namespace Weltall::BattleParty
 	{
 		constexpr uint8 BoardedInBattle = 2;
 		Context.Combatants[Slot].BattleFlags |= BattleFlags::InGear;
+		BattleIdsForm::FinishBoarding(Context, Slot);
 		BattleSteps::LeaveGroup(Context, Slot);
 		Context.ApRecords[Slot].InGear = BoardedInBattle;
 		Context.Slots[Slot].InGear = 1;

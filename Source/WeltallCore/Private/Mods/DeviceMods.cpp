@@ -2,6 +2,7 @@
 
 #include "Foundation/AssetKey.h"
 #include "Foundation/HiddenFiles.h"
+#include "Foundation/ZipArchive.h"
 #include "Graphics/BeetleTextureNames.h"
 #include "Mods/PerfectWorks.h"
 
@@ -206,24 +207,24 @@ namespace Weltall
 			return true;
 		}
 
-		/** What a zip of one folder, or a folder picked around one, wraps: down while a folder holds one folder and nothing else. */
+		bool HoldsWeltallFolders(const fs::path& Folder)
+		{
+			return IsFolder(Folder / "Mods") || IsFolder(Folder / "Assets");
+		}
+
+		/** What a zip of one folder, or a folder picked around one, wraps: down while a folder holds one folder, not one of Weltall's, and nothing else. */
 		fs::path ContentOf(const fs::path& Incoming)
 		{
 			fs::path Content = Incoming;
 			while (true)
 			{
 				const std::vector<fs::directory_entry> Listed = Entries(Content);
-				if (Listed.size() != 1 || !IsFolder(Listed.front().path()))
+				if (Listed.size() != 1 || !IsFolder(Listed.front().path()) || HoldsWeltallFolders(Content))
 				{
 					return Content;
 				}
 				Content = Listed.front().path();
 			}
-		}
-
-		bool HoldsWeltallFolders(const fs::path& Folder)
-		{
-			return IsFolder(Folder / "Mods") || IsFolder(Folder / "Assets");
 		}
 
 		/** A release of Perfect Works Build below Folder, the nearest its top: the folder holding gamefiles, or gamefiles itself (bBare). */
@@ -263,22 +264,50 @@ namespace Weltall
 			return std::nullopt;
 		}
 
-		/** A picture a texture pack names as Beetle PSX HW's do, or by a Weltall key; a sheet's layout beside its picture. */
-		bool IsTextureFile(const fs::path& File)
+		/** A picture a texture pack names as Beetle PSX HW's do, or by a Weltall key. */
+		bool IsTextureName(const fs::path& File)
 		{
 			static constexpr std::array<std::string_view, 7> Pictures{".png", ".jpg", ".jpeg", ".bmp", ".tga", ".webp", ".bc7"};
 			const std::string Extension = Lower(Utf8(File.extension()));
 			const std::string Stem = Utf8(File.stem());
-			if (std::find(Pictures.begin(), Pictures.end(), Extension) != Pictures.end() && BeetleTextureNameOf(Stem))
-			{
-				return true;
-			}
-			if (Extension == ".png" && AssetKeyOfName(Stem))
-			{
-				return true;
-			}
+			return (std::find(Pictures.begin(), Pictures.end(), Extension) != Pictures.end() && BeetleTextureNameOf(Stem)) || (Extension == ".png" && AssetKeyOfName(Stem));
+		}
+
+		/** Such a picture, or a sheet's layout beside its picture. */
+		bool IsTextureFile(const fs::path& File)
+		{
 			std::error_code Error;
-			return Extension == ".tsv" && fs::is_regular_file(fs::path(File).replace_extension(".png"), Error);
+			return IsTextureName(File) || (Lower(Utf8(File.extension())) == ".tsv" && fs::is_regular_file(fs::path(File).replace_extension(".png"), Error));
+		}
+
+		/**
+		 * Whether a zip is a texture pack and nothing else AddMod would look for: no Weltall folder's Mods or Assets at its top
+		 * (below the one folder it may wrap), no Perfect Works.
+		 */
+		bool IsTexturePack(const FZipArchive& Zip)
+		{
+			bool bPictures = false;
+			for (std::size_t Entry = 0; Entry < Zip.Num(); ++Entry)
+			{
+				const std::string_view Name = Zip.Name(Entry);
+				const std::size_t First = Name.find('/');
+				const std::size_t Second = First == std::string_view::npos ? First : Name.find('/', First + 1);
+				const std::string_view Top = Name.substr(0, First == std::string_view::npos ? 0 : First);
+				const std::string_view Below = Second == std::string_view::npos ? std::string_view() : Name.substr(First + 1, Second - First - 1);
+				for (const std::string_view Folder : {Top, Below})
+				{
+					if (Folder == "Mods" || Folder == "Assets")
+					{
+						return false;
+					}
+				}
+				if (Name.starts_with("gamefiles/") || Name.starts_with("bug_fix1/") || Name.find("/gamefiles/") != std::string_view::npos || Name.find("/bug_fix1/") != std::string_view::npos)
+				{
+					return false;
+				}
+				bPictures = bPictures || (IsPlayers(PathOf(Name)) && Top != "__MACOSX" && IsTextureName(PathOf(Name)));
+			}
+			return bPictures;
 		}
 
 		bool IsMusicFile(const fs::path& File)
@@ -391,8 +420,47 @@ namespace Weltall
 			return true;
 		}
 
-		/** The mods and packs below Root, each one's bytes counted where bSizes asks. */
-		std::vector<FModItem> ModsBelow(const fs::path& Root, bool bSizes)
+		fs::path TexturesFolder(const fs::path& Root)
+		{
+			return AssetsFolder(Root) / "textures";
+		}
+
+		bool IsLink(const fs::path& File)
+		{
+			return Lower(Utf8(File.filename())).ends_with(LinkedPackExtension);
+		}
+
+		/** A pack's place in Assets/textures as a link. */
+		fs::path LinkOf(const fs::path& Root, const std::string& Name)
+		{
+			return TexturesFolder(Root) / PathOf(Name + std::string(LinkedPackExtension));
+		}
+
+		/** A zip in Assets/textures, or a link to one, as the list shows it; none for another file. */
+		std::optional<FModItem> ZippedPack(const fs::path& Root, const fs::path& File, bool bSizes, const FOpenLinkedPack& OpenLinked)
+		{
+			const std::string Name = Utf8(File.filename());
+			const bool bLink = IsLink(File);
+			if (!bLink && !Lower(Name).ends_with(".zip"))
+			{
+				return std::nullopt;
+			}
+			FModItem Item;
+			Item.Kind = EModItemKind::Textures;
+			Item.Path = File.lexically_relative(Root);
+			Item.Name = Name.substr(0, Name.size() - (bLink ? LinkedPackExtension.size() : 4));
+			Item.bLinked = bLink;
+			if (bSizes)
+			{
+				const std::optional<FLinkedTexturePack> Link = bLink ? ReadLinkedPack(File) : std::nullopt;
+				Item.Bytes = bLink ? (Link ? Link->Bytes : 0) : BytesBelow(File);
+				Item.bMissing = bLink && (!Link || (OpenLinked && !OpenLinked(Link->Address)));
+			}
+			return Item;
+		}
+
+		/** The mods and packs below Root, each one's bytes counted and its zip looked for where bSizes asks. */
+		std::vector<FModItem> ModsBelow(const fs::path& Root, bool bSizes, const FOpenLinkedPack& OpenLinked = {})
 		{
 			std::vector<FModItem> Items;
 			const auto Add = [&Items, &Root, bSizes](EModItemKind Kind, const fs::path& Path, std::string Name)
@@ -429,6 +497,10 @@ namespace Weltall
 					{
 						Add(Kind, Entry.path(), Utf8(Entry.path().filename()));
 					}
+					else if (std::optional<FModItem> Zipped = Kind == EModItemKind::Textures ? ZippedPack(Root, Entry.path(), bSizes, OpenLinked) : std::nullopt)
+					{
+						Items.push_back(std::move(*Zipped));
+					}
 				}
 			}
 			for (const fs::directory_entry& Entry : Entries(Assets))
@@ -464,7 +536,8 @@ namespace Weltall
 		{
 			Added.Content = bTextures ? EAddedContent::Textures : EAddedContent::Music;
 			Added.Files = CountFiles(Content);
-			bDone = Replace(Root, Content, AssetsFolder(Root) / (bTextures ? "textures" : "music") / PathOf(Added.Name), Result.Detail);
+			bDone = Replace(Root, Content, AssetsFolder(Root) / (bTextures ? "textures" : "music") / PathOf(Added.Name), Result.Detail)
+				&& (!bTextures || SetAside(Root, LinkOf(Root, Added.Name), Result.Detail));
 		}
 		else
 		{
@@ -484,9 +557,48 @@ namespace Weltall
 		return Result;
 	}
 
-	std::vector<FModItem> ListMods(const fs::path& Root)
+	FModAddition LinkPack(const FZipArchive& Zip, const FLinkedTexturePack& Link, const fs::path& Root, std::string_view Name)
 	{
-		return ModsBelow(Root, true);
+		FModAddition Result;
+		if (!IsTexturePack(Zip))
+		{
+			Result.Failure = EModAddFailure::NotAMod;
+			Result.Detail = "not a texture pack alone";
+			return Result;
+		}
+		FAddedMod Added;
+		Added.Content = EAddedContent::Textures;
+		Added.Name = PackName(Name);
+		Added.Files = static_cast<int32>(Zip.Num());
+		Added.bLinked = true;
+		std::error_code Error;
+		fs::create_directories(TexturesFolder(Root), Error);
+		if (!SetAside(Root, TexturesFolder(Root) / PathOf(Added.Name), Result.Detail) || !WriteLinkedPack(LinkOf(Root, Added.Name), Link))
+		{
+			Result.Failure = EModAddFailure::Unwritable;
+			Result.Detail = Result.Detail.empty() ? "cannot write " + Utf8(LinkOf(Root, Added.Name)) : Result.Detail;
+			return Result;
+		}
+		Result.Added = std::move(Added);
+		return Result;
+	}
+
+	std::vector<FModItem> ListMods(const fs::path& Root, const FOpenLinkedPack& OpenLinked)
+	{
+		return ModsBelow(Root, true, OpenLinked);
+	}
+
+	std::vector<std::string> LinkedPackAddresses(const fs::path& Root)
+	{
+		std::vector<std::string> Addresses;
+		for (const fs::directory_entry& Entry : Entries(TexturesFolder(Root)))
+		{
+			if (const std::optional<FLinkedTexturePack> Link = IsLink(Entry.path()) ? ReadLinkedPack(Entry.path()) : std::nullopt)
+			{
+				Addresses.push_back(Link->Address);
+			}
+		}
+		return Addresses;
 	}
 
 	EModRemoval RemoveMod(const fs::path& Root, const fs::path& Path)

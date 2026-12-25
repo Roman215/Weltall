@@ -148,8 +148,8 @@ namespace Weltall
 		};
 		// The Japanese kernel reads each face button as itself, where the USA's swaps them: the USA's Cross (confirm) is
 		// Circle there and its Square (the menu) Triangle.
-		const bool bCircleConfirms = Layout != EButtonLayout::Usa;
 		const bool bJapan = Layout == EButtonLayout::Japan;
+		const bool bCircleConfirms = bJapan || Layout == EButtonLayout::CircleConfirms;
 		Set(EControlAction::Up, {"W", "Up", "Gamepad_DPad_Up", "Gamepad_LeftStick_Up"});
 		Set(EControlAction::Down, {"S", "Down", "Gamepad_DPad_Down", "Gamepad_LeftStick_Down"});
 		Set(EControlAction::Left, {"A", "Left", "Gamepad_DPad_Left", "Gamepad_LeftStick_Left"});
@@ -314,6 +314,36 @@ namespace Weltall
 		}
 		ButtonLayout = Layout;
 		return bMoved;
+	}
+
+	EButtonLayout FControlBindings::LayoutFor(bool bJapanese) const
+	{
+		if (ButtonLayout != EButtonLayout::Original)
+		{
+			return ButtonLayout;
+		}
+		return bJapanese ? EButtonLayout::Japan : EButtonLayout::Usa;
+	}
+
+	FControlBindings FControlBindings::LaidOutFor(bool bJapanese) const
+	{
+		FControlBindings Bindings = *this;
+		Bindings.ChangeButtonLayout(LayoutFor(bJapanese));
+		return Bindings;
+	}
+
+	FControlBindings FControlBindings::ForGame(bool bJapanese) const
+	{
+		FControlBindings Bindings = LaidOutFor(bJapanese);
+		if (bJapanese)
+		{
+			for (const auto& [First, Second] : FacePairs)
+			{
+				std::swap(Bindings.Bound[static_cast<std::size_t>(First)], Bindings.Bound[static_cast<std::size_t>(Second)]);
+			}
+			Bindings.bForJapaneseCommands = true;
+		}
+		return Bindings;
 	}
 
 	std::string_view FControlBindings::KeyAt(EControlAction Action, EInputFamily Family, int32 Slot) const

@@ -19,6 +19,10 @@ namespace Weltall
 		ReadyNext,
 		/** The combatants' idle poses chosen again from their states. */
 		RefreshPoses,
+		/** Fei on foot (Arg his slot) becomes Id, or himself again, as PartyLooks now has him. */
+		ChangeForm,
+		/** His gear (Arg his slot) becomes Id's, or its own again. */
+		ChangeGearForm,
 	};
 
 	/** A turn under way: where it stopped for the next frame, and what its steps keep between frames. */

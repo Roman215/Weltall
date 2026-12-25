@@ -1,5 +1,7 @@
 #include "Game/GameRun.h"
 
+#include "Achievements/Achievements.h"
+#include "Game/AchievementBanner.h"
 #include "Game/GameLoop.h"
 #include "Game/GameSession.h"
 #include "Game/KernelState.h"
@@ -7,6 +9,8 @@
 #include "Game/SaveState.h"
 #include "Game/SaveStateSlots.h"
 #include "Game/StateNotice.h"
+#include "Graphics/Texture.h"
+#include "Sound/GameSoundSession.h"
 #include "Text/MessageLog.h"
 
 namespace Weltall
@@ -27,7 +31,12 @@ namespace Weltall
 		case EControlAction::SaveState:
 			if (!HasStopped())
 			{
-				Tell(StateSlots->Save(*GameLoop, *Console));
+				const FSaveStateTold Told = StateSlots->Save(*GameLoop, *Console);
+				if (Told.bSaved && Achievements != nullptr)
+				{
+					Achievements->SaveProgress(StateSlots->File(StateSlots->Chosen()));
+				}
+				Tell(Told);
 			}
 			break;
 		case EControlAction::LoadState:
@@ -69,6 +78,10 @@ namespace Weltall
 			}
 			return;
 		}
+		if (Achievements != nullptr)
+		{
+			Achievements->LoadProgress(StateSlots->File(StateSlots->Chosen()));
+		}
 		Report(EReport::Note, "Save state slot " + std::to_string(StateSlots->Chosen()) + " loaded");
 		Tell({StateSlots->Loaded(), {}});
 	}
@@ -80,6 +93,57 @@ namespace Weltall
 			Report(EReport::Warning, Told.Line + ": " + Told.Why);
 		}
 		StateNotice->Show(Told.Line);
+	}
+
+	void FGameRun::FollowAchievements()
+	{
+		if (Achievements == nullptr)
+		{
+			return;
+		}
+		if (const int32 Number = Console->DiscNumber(); Number != AchievementsDisc)
+		{
+			const FIso9660* const Inserted = DiscIdentity.DiscNumber == Number + 1 ? Setup.Disc : Setup.OtherDisc;
+			if (Inserted != nullptr)
+			{
+				AchievementsDisc = Number;
+				Achievements->InsertDisc(*Inserted);
+			}
+		}
+		if (Console->TakeGameLoaded())
+		{
+			Achievements->ForgetProgress();
+		}
+		Achievements->Follow(*GameLoop, *Console, HeldPerVblank);
+	}
+
+	void FGameRun::UpdateAchievements(double DeltaSeconds)
+	{
+		FAchievementBanner& Banner = *AchievementBanner;
+		Banner.Advance(DeltaSeconds);
+		if (Achievements == nullptr)
+		{
+			return;
+		}
+		Achievements->Update(DeltaSeconds);
+		while (std::optional<FAchievementNotice> Unlocked = Achievements->TakeNotice())
+		{
+			if (Settings().bAchievementMessages)
+			{
+				Banner.Show(Unlocked->Title, Unlocked->Points, Unlocked->Badge);
+			}
+			if (Settings().bAchievementSound && Console)
+			{
+				Console->Sound().Sound()->PlayUnlockChime();
+			}
+		}
+		if (const std::string Wanted = Banner.WantedPicture(); !Wanted.empty())
+		{
+			if (const FImageRgba8* const Picture = Achievements->Badge(Wanted))
+			{
+				Banner.SetPicture(*Picture);
+			}
+		}
 	}
 
 	void FGameRun::ToggleMessageLog()

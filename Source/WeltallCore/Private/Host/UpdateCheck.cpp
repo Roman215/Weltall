@@ -83,7 +83,7 @@ namespace Weltall
 	{
 		if (Known.State == EUpdateState::Asking)
 		{
-			if (const std::optional<FWebAnswer> Answer = Web.TakeAnswer())
+			if (const std::optional<FWebAnswer> Answer = Web.TakeAnswer(Asked))
 			{
 				Known = {EUpdateState::Failed};
 				if (Answer->Status == 200)
@@ -123,9 +123,9 @@ namespace Weltall
 		{
 			return false;
 		}
-		const bool bAsked = Web.Ask(std::string(ReleaseAddress));
-		Known = {bAsked ? EUpdateState::Asking : EUpdateState::Failed};
-		return bAsked;
+		Asked = Web.Ask({std::string(ReleaseAddress)});
+		Known = {Asked != 0 ? EUpdateState::Asking : EUpdateState::Failed};
+		return Asked != 0;
 	}
 
 	bool FUpdateCheck::OpenPage()

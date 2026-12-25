@@ -31,6 +31,7 @@ namespace Weltall
 		constexpr std::size_t LearnedAbilities = 0x02;
 		constexpr std::size_t LearnedGearDeathblows = 0x04;
 		constexpr std::size_t ApPerTurn = 0x17;
+		constexpr std::size_t LearnedSpecials = 0x1A;
 		constexpr std::size_t ExpToNextLevel = 0x44;
 		constexpr std::size_t EtherExpToNextLevel = 0x48;
 
@@ -191,8 +192,12 @@ namespace Weltall
 		}
 		// Every gear Deathblow and the three Infinity attacks a pilot learns at levels 50, 60 and 70.
 		constexpr uint16 EveryGearAttack = 0x1FFE;
+		constexpr std::array<int32, FGameState::CharacterCount> AbilityCounts{8, 12, 11, 10, 10, 4, 8, 8, 5, 11, 8};
 		for (int32 Character = 0; Character < FGameState::CharacterCount; ++Character)
 		{
+			const int32 Unlearned = 16 - AbilityCounts[static_cast<std::size_t>(Character)];
+			Put16(Block, Learned(Character) + LearnedAbilities, static_cast<uint16>(0xFFFF << Unlearned));
+			Put16(Block, Learned(Character) + LearnedSpecials, 0xF000);
 			Put16(Block, Learned(Character) + LearnedGearDeathblows, EveryGearAttack);
 		}
 	}

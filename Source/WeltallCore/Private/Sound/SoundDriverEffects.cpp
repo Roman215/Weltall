@@ -377,4 +377,9 @@ namespace Weltall
 		}
 		return Mask;
 	}
+
+	uint8 FSoundDriver::EffectRepeatsLeft(int32 Track) const
+	{
+		return Track >= 0 && Track < FState::EffectTracks ? State->EffectPlayer.Tracks[static_cast<std::size_t>(Track)].Repeats[0].Count : uint8{0};
+	}
 }

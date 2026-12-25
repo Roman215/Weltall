@@ -271,8 +271,7 @@ namespace Weltall
 			case EModdingRow::ForAnotherDisc:
 			{
 				const FMenuExpansion& Partial = Mods.Expansions[Row.Expansion];
-				const std::string HowMany = Partial.ForAnotherDisc == 1 ? std::string(OptionsText::Saves::OneFile)
-					: OptionsText::Fill(OptionsText::Saves::ManyFiles, {std::to_string(Partial.ForAnotherDisc)});
+				const std::string HowMany = OptionsText::Counted(OptionsText::Saves::OneFile, OptionsText::Saves::ManyFiles, Partial.ForAnotherDisc);
 				OptionsState.Rows.push_back({Shown(Partial.Info.Name, ValueLetters), std::string(Text::ForAnotherDisc),
 					OptionsText::Fill(Text::ForAnotherDiscHelp, {Shown(Partial.Info.Name, LineLetters), HowMany})});
 				break;

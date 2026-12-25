@@ -15,7 +15,8 @@ namespace Weltall
 	FMenuPlay::~FMenuPlay() = default;
 
 	TResult<std::unique_ptr<FMenuPlay>> FMenuPlay::NewGame(const FCdImage& Image, const FPsxExecutable& Executable, int32 Disc, const FMenuRequest& Request,
-		IMenuSound* Sound, IMenuSettings* Settings, IMenuKeys* Keys, std::function<void()> Quit, bool bArrangesParty)
+		IMenuSound* Sound, IMenuSettings* Settings, IMenuKeys* Keys, std::function<void()> Quit, bool bArrangesParty,
+		IMenuTyping* Typing)
 	{
 		TResult<FGameFileIndex> Index = FGameFileIndex::Read(Executable);
 		if (!Index)
@@ -50,6 +51,7 @@ namespace Weltall
 		Services.Sound = Sound;
 		Services.Settings = Settings;
 		Services.Keys = Keys;
+		Services.Typing = Typing;
 		Services.Quit = std::move(Quit);
 		Services.bArrangesParty = bArrangesParty;
 		Services.Text.Font = &Play->Text.Font;

@@ -137,6 +137,8 @@ namespace Weltall
 		WELTALLCORE_API void SetEffectPanOn(int32 Channel, int32 Pan);
 		/** Bit n set: effect track n (channel n) plays effect Id (AnyEffect: any effect). */
 		WELTALLCORE_API uint32 PlayingEffects(uint32 Id) const;
+		/** How many passes are left of the outermost repeat effect track Track last ran: 0 on its last, FFh once it is over. */
+		WELTALLCORE_API uint8 EffectRepeatsLeft(int32 Track) const;
 
 		/** The main volume, 0-3FFFh, at once or over Steps of two interrupts. */
 		WELTALLCORE_API void SetMasterVolume(int32 Volume, int32 Steps);

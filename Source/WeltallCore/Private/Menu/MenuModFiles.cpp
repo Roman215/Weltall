@@ -49,8 +49,7 @@ namespace Weltall
 
 		std::string FileCount(int32 Count)
 		{
-			namespace Saves = OptionsText::Saves;
-			return Count == 1 ? std::string(Saves::OneFile) : OptionsText::Fill(Saves::ManyFiles, {std::to_string(Count)});
+			return OptionsText::Counted(OptionsText::Saves::OneFile, OptionsText::Saves::ManyFiles, Count);
 		}
 
 		/** Perfect Works' version as the lines that add it take it: after a space, nothing where it names none. */
@@ -93,7 +92,7 @@ namespace Weltall
 				case EAddedContent::PerfectWorks:
 					return OptionsText::Fill(Added.bOnRestart ? Text::PerfectWorksNext : Text::PerfectWorksAdded, {VersionAfterSpace(Added.Name)});
 				case EAddedContent::Textures:
-					return OptionsText::Fill(Text::TexturesAdded, {Pack});
+					return OptionsText::Fill(Added.bLinked ? Text::TexturesLinked : Text::TexturesAdded, {Pack});
 				case EAddedContent::Music:
 					return OptionsText::Fill(Text::MusicAdded, {Pack});
 				case EAddedContent::Folders:
@@ -157,11 +156,19 @@ namespace Weltall
 			}
 			else if (static_cast<int32>(Rows.size()) == AskedRow)
 			{
-				Row.Help = OptionsText::Fill(Text::RemoveAsked, {Name});
+				Row.Help = OptionsText::Fill(Item.bLinked ? Text::LinkedRemoveAsked : Text::RemoveAsked, {Name});
 			}
 			else if (Item.bReplacedOnRestart)
 			{
 				Row.Help = OptionsText::Fill(Text::ReplacedOnRestart, {Name});
+			}
+			else if (Item.bMissing)
+			{
+				Row.Help = OptionsText::Fill(Text::LinkMissing, {Name});
+			}
+			if (Item.bMissing)
+			{
+				Row.Value = std::string(Text::Missing);
 			}
 			Rows.push_back(std::move(Row));
 		}

@@ -103,6 +103,19 @@ TEST_CASE("Every glyph of the game's font draws as the kernel draws it", "[Text]
 	CHECK(FSha1::ToHex(Digest.Finish()) == "6607f649c90574f2bd0a3c5f67b5dbfc12a0f39b");
 }
 
+TEST_CASE("The Russian translation's letters are narrow among the kana's wide glyphs", "[Text]")
+{
+	FMesFont Font = MakeFont();
+	CHECK(Font.WidthUnits({0, 0x93}) == 3);
+	Font.SetEncoding(FMesEncoding::Russian());
+	CHECK(Font.WidthUnits({0, 0x60}) == 2);
+	CHECK(Font.WidthUnits({0, 0x92}) == 3);
+	CHECK(Font.WidthUnits({0, 0x93}) == 2);
+	CHECK(Font.WidthUnits({0, 0xB6}) == 2);
+	CHECK(Font.WidthUnits({0, 0xB7}) == 3);
+	CHECK(Font.WidthUnits({0xFE, 0x93}) == 3);
+}
+
 TEST_CASE("The font's narrow glyphs keep within their 8 pixels: a glyph typed over the one before leaves nothing of it", "[Text][Content]")
 {
 	// The kernel clears each glyph's 12-pixel cell in its plane before drawing it over the glyph before

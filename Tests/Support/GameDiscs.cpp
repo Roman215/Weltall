@@ -92,9 +92,21 @@ namespace Weltall::Testing
 		return Library ? Library->Find(Release) : nullptr;
 	}
 
+	const FIso9660* FindSystemIdDisc(EDiscRelease Release)
+	{
+		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_SYSTEM_ID_GAMES");
+		return Library ? Library->Find(Release) : nullptr;
+	}
+
 	const FIso9660* FindBrazilianDisc(EDiscRelease Release)
 	{
 		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_BRAZILIAN_GAMES");
+		return Library ? Library->Find(Release) : nullptr;
+	}
+
+	const FIso9660* FindRussianDisc(EDiscRelease Release)
+	{
+		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_RUSSIAN_GAMES");
 		return Library ? Library->Find(Release) : nullptr;
 	}
 }

@@ -33,9 +33,6 @@ namespace Weltall
 			return All[static_cast<std::size_t>(Language)];
 		}
 
-		/** A help line's width, in the 4-pixel units of the message font. */
-		constexpr int32 LineWidth = 61;
-
 		constexpr std::string_view Closing = "、。」』）？！：ーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ…,.)!?:%";
 		constexpr std::string_view Opening = "「『（(";
 
@@ -90,8 +87,8 @@ namespace Weltall
 			return Breaks == EBreaks::Characters || Before.IsIn(EndsWord) || (Before.IsHiragana() && !Before.IsIn(Honorific) && !After.IsHiragana());
 		}
 
-		/** Paragraph's lines, added to Lines; false for a word wider than a line, broken where it has to be. */
-		bool BreakParagraph(std::string_view Paragraph, EBreaks Breaks, std::vector<std::string>& Lines)
+		/** Paragraph's lines of LineWidth, added to Lines; false for a word wider than a line, broken where it has to be. */
+		bool BreakParagraph(std::string_view Paragraph, int32 LineWidth, EBreaks Breaks, std::vector<std::string>& Lines)
 		{
 			const std::vector<FCharacter> Characters = CharactersOf(Paragraph);
 			bool bWhole = true;
@@ -138,7 +135,7 @@ namespace Weltall
 
 	bool ShowsMenuLanguage(EMenuLanguage Language, EDiscLanguage Game)
 	{
-		return Language != EMenuLanguage::Japanese || Game == EDiscLanguage::Japanese;
+		return (Language != EMenuLanguage::Japanese || Game == EDiscLanguage::Japanese) && (Language != EMenuLanguage::Russian || Game == EDiscLanguage::Russian);
 	}
 
 	EMenuLanguage ShownMenuLanguage(EMenuLanguageChoice Choice, EDiscLanguage Game)
@@ -163,6 +160,8 @@ namespace Weltall
 			return EMenuLanguage::Spanish;
 		case EDiscLanguage::Portuguese:
 			return EMenuLanguage::Portuguese;
+		case EDiscLanguage::Russian:
+			return EMenuLanguage::Russian;
 		case EDiscLanguage::Automatic:
 		case EDiscLanguage::English:
 		case EDiscLanguage::Other:
@@ -195,6 +194,8 @@ namespace Weltall
 			return MenuTexts::Portuguese();
 		case EMenuLanguage::Japanese:
 			return MenuTexts::Japanese();
+		case EMenuLanguage::Russian:
+			return MenuTexts::Russian();
 		case EMenuLanguage::English:
 			break;
 		}
@@ -215,7 +216,7 @@ namespace Weltall
 
 	namespace OptionsText
 	{
-		std::vector<std::string> BreakLines(std::string_view Text)
+		std::vector<std::string> BreakLines(std::string_view Text, int32 Width)
 		{
 			std::vector<std::string> Lines;
 			if (Text.empty())
@@ -229,7 +230,7 @@ namespace Weltall
 				for (std::size_t At = 0; At <= Text.size();)
 				{
 					const std::size_t End = std::min(Text.find('\n', At), Text.size());
-					bWhole = BreakParagraph(Text.substr(At, End - At), Breaks, Lines) && bWhole;
+					bWhole = BreakParagraph(Text.substr(At, End - At), Width, Breaks, Lines) && bWhole;
 					At = End + 1;
 				}
 				return bWhole;
@@ -298,6 +299,23 @@ namespace Weltall
 			}
 			Filled += Text.substr(At);
 			return Filled;
+		}
+
+		std::string Counted(const FWords& One, const FWords& Many, int32 Count)
+		{
+			if (Count == 1)
+			{
+				return std::string(One);
+			}
+			std::string_view Words = Many;
+			const bool bTeen = Count / 10 % 10 == 1;
+			const int32 Last = Count % 10;
+			const int32 Forms = bTeen || Last == 0 || Last > 4 ? 2 : Last > 1 ? 1 : 0;
+			for (int32 Form = 0; Form < Forms && Words.find('|') != std::string_view::npos; ++Form)
+			{
+				Words.remove_prefix(Words.find('|') + 1);
+			}
+			return Fill(Words.substr(0, Words.find('|')), {std::to_string(Count)});
 		}
 
 		FHelpLines Fill(const FHelp& Help, std::initializer_list<std::string_view> Values)

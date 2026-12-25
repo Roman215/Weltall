@@ -479,10 +479,10 @@ TEST_CASE("Everything the saves pages tell is in the game's font and fits the he
 		{
 			Told.push_back({"", "", OptionsText::Fill(Lines)});
 		}
-		Told.push_back({"", "", OptionsText::Fill(Text::Copied, {OptionsText::Fill(Text::ManySaves, {"15"}), Card})});
+		Told.push_back({"", "", OptionsText::Fill(Text::Copied, {OptionsText::Counted(Text::OneSave, Text::ManySaves, 15), Card})});
 		Told.push_back({"", "", OptionsText::Fill(Text::Exported, {Card})});
 		Told.push_back({"", "", OptionsText::Fill(Text::SaveHelp, {"No.15", "99:59:59"})});
-		Told.push_back({OptionsText::Fill(Text::Copy.Label, {OptionsText::Fill(Text::ManySaves, {"15"})}), OptionsText::Fill(Text::Overwrites, {"15"}),
+		Told.push_back({OptionsText::Fill(Text::Copy.Label, {OptionsText::Counted(Text::OneSave, Text::ManySaves, 15)}), OptionsText::Fill(Text::Overwrites, {"15"}),
 			OptionsText::Fill(Text::OverwriteHelp, {Card, "No.01 No.02 No.03 No.04 +11"})});
 		Told.push_back({std::string(Text::NoFolders), std::string(Text::Drive), OptionsText::Fill(Text::OverwriteAsked, {Card, "No.01 No.02 No.03 No.04 +11"})});
 
@@ -499,9 +499,9 @@ TEST_CASE("Everything the saves pages tell is in the game's font and fits the he
 		Told.push_back({"", "", OptionsText::Fill(Text::Copying, {"12", "12", Name, "100"})});
 		Told.push_back({"", "", OptionsText::Fill(Text::ScanningDiscs, {Name, "1234"})});
 		Told.push_back({std::string(Text::AddDiscFolder.Label), "", OptionsText::Fill(Text::AddDiscFolder.Help)});
-		Told.push_back({"", "", OptionsText::Fill(Text::DiscsCopied, {OptionsText::Fill(Text::ManyFiles, {"12"})})});
-		Told.push_back({"", "", OptionsText::Fill(Text::BackedUp, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
-		Told.push_back({"", "", OptionsText::Fill(Text::Restored, {OptionsText::Fill(Text::ManyFiles, {"128"})})});
+		Told.push_back({"", "", OptionsText::Fill(Text::DiscsCopied, {OptionsText::Counted(Text::OneFile, Text::ManyFiles, 12)})});
+		Told.push_back({"", "", OptionsText::Fill(Text::BackedUp, {OptionsText::Counted(Text::OneFile, Text::ManyFiles, 128)})});
+		Told.push_back({"", "", OptionsText::Fill(Text::Restored, {OptionsText::Counted(Text::OneFile, Text::ManyFiles, 128)})});
 		Told.push_back({"", "", OptionsText::Fill(Text::CardSaved, {"Card 8.mcr"})});
 		Told.push_back({std::string(Text::DiscFolder.Label), "Xenogears 12", OptionsText::Fill(Text::DiscFolder.Help)});
 		Told.push_back({std::string(Text::DiscFolder.Label), std::string(Text::NoDiscFolder), OptionsText::Fill(Text::ChoosingDiscFolder)});

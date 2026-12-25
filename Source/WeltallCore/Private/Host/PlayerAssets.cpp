@@ -157,8 +157,9 @@ namespace Weltall
 				continue;
 			}
 			FTextMods Text;
-			Text.FontSheet = FindFontSheet(FontFolder(Edition), CharactersOf(Edition), Report);
-			Text.Messages = FindMessageOverrides(TextFolder(Edition), Text.FontSheet.get(), CharactersOf(Edition), Report);
+			const FMesCharacters& Characters = CharactersOf(Edition, Discs.Library().PlayedLanguage());
+			Text.FontSheet = FindFontSheet(FontFolder(Edition), Characters, Report);
+			Text.Messages = FindMessageOverrides(TextFolder(Edition), Text.FontSheet.get(), Characters, Report);
 			TextMods.emplace(Edition, std::move(Text));
 		}
 	}

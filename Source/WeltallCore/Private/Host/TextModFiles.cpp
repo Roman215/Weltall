@@ -39,9 +39,9 @@ namespace Weltall
 		}
 	}
 
-	const FMesCharacters& CharactersOf(EDiscEdition Edition)
+	const FMesCharacters& CharactersOf(EDiscEdition Edition, EDiscLanguage Language)
 	{
-		return Edition == EDiscEdition::Japanese ? FMesCharacters::Japanese() : FMesCharacters::Font();
+		return Edition == EDiscEdition::Japanese ? FMesCharacters::Japanese() : Language == EDiscLanguage::Russian ? FMesCharacters::Russian() : FMesCharacters::Font();
 	}
 
 	std::shared_ptr<const FMesFontSheet> FindFontSheet(const std::filesystem::path& Folder, const FMesCharacters& Characters, const FReportLine& Report)
@@ -101,7 +101,7 @@ namespace Weltall
 
 	std::optional<FError> GiveTextMods(const FGameLibrary& Library, const std::filesystem::path& AssetsFolder, const FReportLine& Report)
 	{
-		const FMesCharacters& Characters = CharactersOf(Library.PlayedEdition());
+		const FMesCharacters& Characters = CharactersOf(Library.PlayedEdition(), Library.PlayedLanguage());
 		const std::shared_ptr<const FMesFontSheet> Sheet = FindFontSheet(AssetsFolder / "font", Characters, Report);
 		const std::shared_ptr<const FMessageOverrides> Messages = FindMessageOverrides(AssetsFolder / "text", Sheet.get(), Characters, Report);
 		for (const EDiscRelease Release : Library.Releases())

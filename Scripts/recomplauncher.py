@@ -24,10 +24,13 @@ KINDS = "(" + ", ".join(f".{kind}" for kind in DISC_FILES[:-1]) + f" or .{DISC_F
 DISC = {"id": "disc1", "label": f"Disc 1 {KINDS}, with Disc 2 in the same folder", "serial": "SLUS-00664", "size": 718738272,
         "crc32": "c75e45ff"}
 PORTABLE = "{install}/Portable"
-# Where each platform keeps the user's settings, saves and logs when the game is not portable.
+# Where each platform keeps the user's settings, saves and logs when the game is not portable. "before" is where the
+# versions up to 1.1.0 kept the settings: the launcher writes there while that file exists, and the game then moves it.
 USER = {
-    "Windows": {"settings": "{local}/Weltall", "saves": "{local}/Weltall", "logs": "{local}/Weltall/Saved/Logs"},
-    "Linux": {"settings": "{config}/Weltall", "saves": "{local}/Weltall", "logs": "{config}/Epic/Weltall/Saved/Logs"},
+    "Windows": {"settings": "{local}/Romasters/Weltall", "before": "{local}/Weltall/Settings.txt", "saves": "{local}/Romasters/Weltall",
+                "logs": "{local}/Romasters/Weltall/Saved/Logs"},
+    "Linux": {"settings": "{config}/Romasters/Weltall", "before": "{config}/Weltall/Settings.txt", "saves": "{local}/Romasters/Weltall",
+              "logs": "{config}/Epic/Weltall/Saved/Logs"},
 }
 PROGRAM = {"Windows": "Weltall.exe", "Linux": "Weltall.sh"}
 SHT_GNU_VERNEED = 0x6FFFFFFE
@@ -50,13 +53,14 @@ def manifest(platform, glibc=None):
         "start": {"program": [PROGRAM[platform]]},
         "config": [{
             "format": "ini",
-            "file": [{"path": f"{PORTABLE}/Settings.txt", "if": PORTABLE}, {"path": f"{user['settings']}/Settings.txt"}],
+            "file": [{"path": f"{PORTABLE}/Settings.txt", "if": PORTABLE}, {"path": user["before"], "if": user["before"]},
+                     {"path": f"{user['settings']}/Settings.txt"}],
             "game_path": "discs.folder",
         }],
         "saves": saves,
         "folders": {
             "saves": [{"path": f"{PORTABLE}/Saves", "if": PORTABLE}, {"path": f"{user['saves']}/Saves"}],
-            "logs": [{"path": user["logs"]}],
+            "logs": [{"path": f"{PORTABLE}/Saved/Logs", "if": PORTABLE}, {"path": user["logs"]}],
         },
         "system": system,
     }

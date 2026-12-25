@@ -103,6 +103,32 @@ TEST_CASE("A message's symbols are written as the font's characters and read bac
 	CHECK_FALSE(MesCodesOfText("Wait…"));
 }
 
+TEST_CASE("The Russian translation's text is written in Cyrillic, the letters it borrows included, and read back", "[Text]")
+{
+	const FMesCharacters& Russian = FMesCharacters::Russian();
+	// Its own letters stand where the kana did; the others are the Latin letters and digits of their look.
+	CHECK(Russian.CharacterOf({0, 0x93}) == "Б");
+	CHECK(Russian.CodeAt("ж")->Code == FMesCode{0, 0xA7});
+	CHECK(Russian.CodeAt("А")->Code == Russian.CodeAt("A")->Code);
+	CHECK(Russian.CodeAt("З")->Code == Russian.CodeAt("3")->Code);
+	CHECK(Russian.CodeAt("ё")->Code == Russian.CodeAt("e")->Code);
+	CHECK_FALSE(FMesCharacters::Font().CodeAt("Б"));
+
+	const auto Typed = [&Russian](std::string_view Text) {
+		const std::optional<std::vector<uint8>> Codes = MesCodesOfText(Text, Russian);
+		REQUIRE(Codes);
+		const std::string Spelled = MesTextOfCodes(*Codes, Russian);
+		CHECK(MesCodesOfText(Spelled, Russian) == Codes);
+		return Spelled;
+	};
+	CHECK(Typed("Фей: \"Что?{wait 14} Здесь трое.\"\n{more}Нажми {Circle}!") == "Фей: \"Что?{wait 14} Здесь трое.\"\n{more}Нажми {Circle}!");
+	// Numbers stay numbers, and a word with a letter only Latin has stays Latin.
+	CHECK(Typed("Часть 3, 1034 из 340") == "Часть 3, 1034 из 340");
+	CHECK(Typed("Weltall и Vierge") == "Weltall и Vierge");
+	// The letters its font lacks, as its text writes them.
+	CHECK(Typed("Всё съел") == "Все сьел");
+}
+
 TEST_CASE("A message takes the bytes its text's reading takes", "[Text]")
 {
 	// A pause of 0 is no end; a box glyph takes two bytes; what follows the 00 is the next message's.

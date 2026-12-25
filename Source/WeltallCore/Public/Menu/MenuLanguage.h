@@ -22,12 +22,13 @@ namespace Weltall
 		Spanish,
 		Portuguese,
 		Japanese,
+		Russian,
 	};
 
-	inline constexpr int32 MenuLanguageCount = 6;
+	inline constexpr int32 MenuLanguageCount = 7;
 
 	/** Each language's name in itself, in EMenuLanguage's order. */
-	inline constexpr std::array<std::string_view, MenuLanguageCount> MenuLanguageNames{"English", "Français", "Italiano", "Español", "Português", "日本語"};
+	inline constexpr std::array<std::string_view, MenuLanguageCount> MenuLanguageNames{"English", "Français", "Italiano", "Español", "Português", "日本語", "Русский"};
 
 	/** The player's choice of the menus' language: the game's own, or one of EMenuLanguage's, in its order. */
 	enum class EMenuLanguageChoice : uint8
@@ -39,9 +40,10 @@ namespace Weltall
 		Spanish,
 		Portuguese,
 		Japanese,
+		Russian,
 	};
 
-	/** Whether the menus can show Language in a game of Game's: Japanese with the Japanese release alone, whose font has its characters. */
+	/** Whether the menus can show Language in a game of Game's: Japanese and Russian with the discs in it alone, whose font has its characters. */
 	WELTALLCORE_API bool ShowsMenuLanguage(EMenuLanguage Language, EDiscLanguage Game);
 
 	/** The language the menus show for the player's choice in a game of Game's: its own where they can, English in another's. */
@@ -91,12 +93,15 @@ namespace Weltall
 
 		using FHelpLines = std::array<std::string, 3>;
 
+		/** A help line's width, in the 4-pixel units of the message font: a letter takes 2. */
+		inline constexpr int32 HelpWidth = 61;
+
 		/**
-		 * Text broken into lines as wide as the options screen's help: between words, also those of Japanese as far as its
-		 * characters tell them, or between any of its characters where that would take more than a help's lines; never
+		 * Text broken into lines as wide as the options screen's help, or Width: between words, also those of Japanese as far
+		 * as its characters tell them, or between any of its characters where that would take more than a help's lines; never
 		 * before a mark that closes or after one that opens.
 		 */
-		WELTALLCORE_API std::vector<std::string> BreakLines(std::string_view Text);
+		WELTALLCORE_API std::vector<std::string> BreakLines(std::string_view Text, int32 Width = HelpWidth);
 
 		/** Name cut to Letters letters' width, two dots for what is left out. */
 		WELTALLCORE_API std::string Shorten(std::string_view Name, int32 Letters);
@@ -106,6 +111,12 @@ namespace Weltall
 
 		/** Text with each "{}" replaced by the next of Values, in order. */
 		WELTALLCORE_API std::string Fill(std::string_view Text, std::initializer_list<std::string_view> Values);
+
+		/**
+		 * Count of something: One for one, else Many with the number in its "{}". Russian has three words for many, a "|"
+		 * between them: for numbers that end in 1, in 2 to 4, and the rest.
+		 */
+		WELTALLCORE_API std::string Counted(const FWords& One, const FWords& Many, int32 Count);
 
 		/** A help's lines, each "{}" replaced by the next of Values before they are broken. */
 		WELTALLCORE_API FHelpLines Fill(const FHelp& Help, std::initializer_list<std::string_view> Values = {});

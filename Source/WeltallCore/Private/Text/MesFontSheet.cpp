@@ -74,11 +74,6 @@ namespace Weltall
 			return bGlyph || Code == BoxGlyph ? std::optional<FMesCode>(Code) : std::nullopt;
 		}
 
-		bool IsNarrow(FMesCode Code, const FMesEncoding& Encoding)
-		{
-			return Code.Lead == 0 ? Code.Code < Encoding.FirstWideGlyph : Code.Lead == Encoding.LeadByte && Code.Code < Encoding.SecondNarrow;
-		}
-
 		std::optional<int32> CellNumber(std::string_view Digits, const FMesEncoding& Encoding)
 		{
 			if (Digits.empty() || Digits.size() > 4 || !std::all_of(Digits.begin(), Digits.end(), [](char Digit) { return Digit >= '0' && Digit <= '9'; }))
@@ -283,7 +278,7 @@ namespace Weltall
 			if (Width == "8" || Width == "12")
 			{
 				const int32 Units = Width == "8" ? 2 : 3;
-				if (Units != (IsNarrow(*Code, Encoding) ? 2 : 3))
+				if (Units != (Encoding.IsNarrow(*Code) ? 2 : 3))
 				{
 					Sheet->OwnWidths[Key] = Units;
 				}
@@ -343,7 +338,7 @@ namespace Weltall
 				Sheet->FineCells[static_cast<uint16>(Cell.Code.Lead << 8 | Cell.Code.Code)] = Cell.Cell;
 			}
 			const auto Own = Sheet->OwnWidths.find(static_cast<uint16>(Cell.Code.Lead << 8 | Cell.Code.Code));
-			const bool bNarrow = Own != Sheet->OwnWidths.end() ? Own->second == 2 : IsNarrow(Cell.Code, Encoding);
+			const bool bNarrow = Own != Sheet->OwnWidths.end() ? Own->second == 2 : Encoding.IsNarrow(Cell.Code);
 			if (bNarrow && std::any_of(Rows.begin(), Rows.end(), [](uint16 Row) { return (Row & PastNarrowColumns) != 0; }))
 			{
 				Say("font.png: glyph " + CodeName(Cell.Code) + " draws past its first " + std::to_string(NarrowColumns)
@@ -355,11 +350,14 @@ namespace Weltall
 		return std::shared_ptr<const FMesFontSheet>(std::move(Sheet));
 	}
 
-	void FMesFontSheet::DrawInto(FMesFont& Font) const
+	void FMesFontSheet::DrawInto(FMesFont& Font, const FMesFont& Stock) const
 	{
 		for (const auto& [Code, Rows] : Drawn)
 		{
-			Font.SetRows(Code, Rows);
+			if (Rows != Stock.Rows(Code))
+			{
+				Font.SetRows(Code, Rows);
+			}
 		}
 		for (const auto& [Key, Units] : OwnWidths)
 		{

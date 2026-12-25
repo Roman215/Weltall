@@ -103,6 +103,7 @@ namespace Weltall
 			Overlays.AddSpeedMark(ActiveGameSpeed(*Loop, Session->Settings()), Font, Frame);
 		}
 		Overlays.AddStateNotice(Game.Notice(), Font, Frame);
+		Overlays.AddAchievementBanner(Game.UnlockBanner(), Font, Frame);
 		Overlays.AddMessageLog(Game.OpenMessageLog(), Game.ButtonGlyphs(), Frame);
 	}
 

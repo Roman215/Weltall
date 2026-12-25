@@ -4,6 +4,7 @@
 #include "Battle/BattleCommand.h"
 #include "Battle/BattleEndingState.h"
 #include "Battle/BattleEventState.h"
+#include "Battle/BattleIdsFormState.h"
 #include "Battle/BattleMessageBoxes.h"
 #include "Battle/BattlePartyState.h"
 #include "Battle/BattleResultState.h"
@@ -458,6 +459,10 @@ namespace Weltall
 		 * in the story where the original's give 10; the setup keeps them.
 		 */
 		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
+		/** Id's figures in the story's battle with him, which Fei takes as he becomes Id; the setup keeps them. */
+		FBattleIdsStats IdsStats{};
+		/** Fei's change into Id. */
+		FBattleIdsForm IdsForm;
 		/** The player's auto-advancing text, which the events' messages follow; the setup keeps it. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
 		/** The player's choice of the events' message boxes; the setup keeps it. */
@@ -563,15 +568,17 @@ namespace Weltall
 		 * How the party is drawn: as its player has it (FCharacterLooks); where an event stages the battle or a special
 		 * party is formed, whose scripts play their sprites' animations by number, the second Citan and the grown Emeralda
 		 * as the story has them, since their looks are other records numbering those animations otherwise (Fei as Id and
-		 * Elly's hair stay). The rules play the story's records but for Fei as Id's own: his one press on foot and True Id
-		 * in Xenogears.
+		 * Elly's hair stay). While he has become Id in the battle, Fei is Id whatever the player's looks. The rules play the
+		 * story's records but for Fei as Id's own: his one press on foot and True Id in Xenogears.
 		 */
 		WELTALLCORE_API FCharacterLooks PartyLooks() const;
+		/** The same as the player and the battle's staging have it alone, without Fei's change in the battle. */
+		WELTALLCORE_API FCharacterLooks ChosenLooks() const;
 		uint16 UsableDeathblows(uint8 Character, uint16 Learned) const;
 
 		/**
-		 * Whether Slot's gear Special Special is True Id: Fei drawn as Id keeps Xenogears' second Special, the
-		 * Infinity the original takes from it, at no fuel and by that name.
+		 * Whether Slot's gear Special Special is True Id: Fei whom the player has drawn as Id keeps Xenogears' second
+		 * Special, the Infinity the original takes from it, at no fuel and by that name.
 		 */
 		WELTALLCORE_API bool IsTrueId(int32 Slot, int32 Special) const;
 

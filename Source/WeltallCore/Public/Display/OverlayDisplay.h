@@ -8,12 +8,14 @@
 #include "Input/ButtonGlyphs.h"
 #include "Menu/MenuButtonIcons.h"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace Weltall
 {
+	class FAchievementBanner;
 	class FFieldProgram;
 	class FGameSession;
 	class FMesFont;
@@ -23,7 +25,7 @@ namespace Weltall
 
 	/**
 	 * What the port draws over its programs' frames, each in the game's message font from pictures of its own: a chapter's
-	 * card, the port's name on the title, the battle speed's mark, what the states' keys told, and the message log. Each is
+	 * card, the port's name on the title, the battle speed's mark, what the states' keys told, an achievement unlocked, and the message log. Each is
 	 * added to a frame over what it holds, or not where there is nothing to show.
 	 */
 	class FOverlayDisplay
@@ -46,6 +48,9 @@ namespace Weltall
 
 		WELTALLCORE_API void AddStateNotice(FStateNotice& Notice, const FMesFont& Font, FDisplayFrame& Frame);
 
+		/** An achievement unlocked, over everything but the message log. */
+		WELTALLCORE_API void AddAchievementBanner(FAchievementBanner& Banner, const FMesFont& Font, FDisplayFrame& Frame);
+
 		/** The message log while it is open (Log, null while closed), its text's buttons as Glyphs shows them. */
 		WELTALLCORE_API void AddMessageLog(FMessageLogScreen* Log, const IButtonGlyphs* Glyphs, FDisplayFrame& Frame);
 
@@ -65,6 +70,8 @@ namespace Weltall
 		std::shared_ptr<IDisplayVram> TitleUpdateVram;
 		std::shared_ptr<IDisplayVram> SpeedMarkVram;
 		std::shared_ptr<IDisplayVram> StateNoticeVram;
+		/** The achievement's two lines, then its picture. */
+		std::array<std::shared_ptr<IDisplayVram>, 3> BannerVrams;
 		std::shared_ptr<IDisplayVram> LogVram;
 		std::shared_ptr<IDisplayVram> LogIconVram;
 		TDisplayPool<FDisplayList> Lists;

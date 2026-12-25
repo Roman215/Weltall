@@ -38,7 +38,7 @@ namespace Weltall
 
 		std::string FileCount(int32 Count)
 		{
-			return Count == 1 ? std::string(OptionsText::Saves::OneFile) : OptionsText::Fill(OptionsText::Saves::ManyFiles, {std::to_string(Count)});
+			return OptionsText::Counted(OptionsText::Saves::OneFile, OptionsText::Saves::ManyFiles, Count);
 		}
 
 		std::string DiscTransferText(const FTransferStatus& Status)

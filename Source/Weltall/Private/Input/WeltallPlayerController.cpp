@@ -31,7 +31,7 @@ void AWeltallPlayerController::BeginPlay()
 	Super::BeginPlay();
 	Pad = UPadActions::Create(this);
 	UPlayerSettingsSubsystem* Settings = GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>();
-	Pad->Map(Settings->Settings().Controls);
+	Pad->Map(Settings->PlayedControls());
 	if (UEnhancedInputLocalPlayerSubsystem* Input = InputSubsystem())
 	{
 		Input->AddMappingContext(Pad->Mapping(), 0);
@@ -59,7 +59,7 @@ void AWeltallPlayerController::UpdateForceFeedback(IInputInterface* InputInterfa
 
 void AWeltallPlayerController::FollowBindings()
 {
-	Pad->Map(GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().Controls);
+	Pad->Map(GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->PlayedControls());
 	if (UEnhancedInputLocalPlayerSubsystem* Input = InputSubsystem())
 	{
 		Input->RequestRebuildControlMappings();

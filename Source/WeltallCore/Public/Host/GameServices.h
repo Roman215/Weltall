@@ -7,6 +7,7 @@
 
 namespace Weltall
 {
+	class FAchievements;
 	class FGameDiscs;
 	class FPlayerMods;
 	class FSettingsKeeper;
@@ -26,6 +27,9 @@ namespace Weltall
 		IMenuDeviceFiles* DeviceFiles = nullptr;
 		IMenuDiscFolder* DiscFolder = nullptr;
 		IMenuUpdates* Updates = nullptr;
+		/** The game's achievements, and the text typed to sign in for them. */
+		FAchievements* Achievements = nullptr;
+		IMenuTyping* Typing = nullptr;
 		std::function<FDisplayModes()> DisplayModes;
 		/** Closes the game, which the title's Exit orb asks for. */
 		std::function<void()> Quit;

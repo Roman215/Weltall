@@ -31,6 +31,9 @@ namespace Weltall
 		/** Each party slot's attack file (the sprite's extra block's first word), 0 for a slot without a sprite. */
 		uint32 AttackFile(int32 Slot) const { return AttackFiles[static_cast<std::size_t>(Slot)]; }
 
+		/** Slot's sprite, Fei's, takes Id's file or his own again, as he is drawn now; the next animation started is of that file. */
+		void ChangeFeisSprite(int32 Slot);
+
 	private:
 		enum class EStep : uint8
 		{
@@ -74,6 +77,8 @@ namespace Weltall
 		bool OnFoot(int32 Slot) const;
 		/** Whether the slot's member is Fei drawn as Id, with his own battle sprite. */
 		bool DrawnAsId(int32 Slot) const;
+		/** Id's images into the port's rows, where his sprite reads them. */
+		void UploadIdsImages();
 		void Fail(EBattleShowFault Fault);
 
 		FBattleShow& Show;
@@ -93,6 +98,8 @@ namespace Weltall
 		std::array<uint32, SceneEntries> SceneFileData{};
 		int32 SceneFileCount = 0;
 		std::array<std::optional<FBattleSpriteFile>, PartySlots> PartyFiles;
+		/** Id's, once Fei has become him in the battle. */
+		std::optional<FBattleSpriteFile> IdsFile;
 		std::optional<FBattleSpriteFile> CommonFile;
 		std::vector<uint8> CommonImages;
 		std::vector<uint8> CommonSounds;

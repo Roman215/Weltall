@@ -3,15 +3,23 @@
 //
 //   WeltallSdlRender -Games=<folder> [-Japanese] -Seconds=S -Size=WxH -Out=<file.png> [-Every=S [-From=S]] [-Setting=key=value;...]
 //     [-Map=N [-FieldStory=N] [-FieldEntrance=K] [-Variables=<address>:<value>,...]] [-Pad=<buttons>,... [-PadStep=S]]
-//     [-State=Full] [-Party=a,b,c] [-Ride=a,b,c] [-Menu=Mode,Parameter [-MenuAt=S]] [-Battle=Formation,Kind [-BattleAt=S]]
+//     [-State=Full] [-Mighty] [-Party=a,b,c] [-Ride=a,b,c] [-GearOf=character,gear]
+//     [-Menu=Mode,Parameter [-MenuAt=S]] [-Battle=Formation,Kind [-BattleAt=S]]
 //     [-Arena=a,b,c,d,e,f [-ArenaAt=S]] [-WorldMap=Place,Entrance,Yaw,Scene [-WorldMapAt=S]]
 //     [-Textures=<folder>] [-Assets=<folder>] [-Saves=<folder>] [-Touch=None|x,y;x,y] [-Update=Unasked|Asking|Current|Failed|<version>]
+//     [-Achievements=<folder> [-Unlock=N [-UnlockAt=S]]]
 //
 // The game is powered on, or with -Map a new one enters that field map. -Japanese plays the Japanese release's discs.
 // -Every saves a shot every S seconds of play besides the last (the first at -From), beside it as <file>-<seconds>.png.
+// -Mighty makes everyone far stronger than any battle asks for, everything learned (MakeMightyParty).
+// -Achievements plays for the RetroAchievements account that Weltall keeps in that folder, at the service itself: what is
+// unlocked is reported there. -Unlock shows the message of the N-th of the list, from 0, as if it was unlocked.
 // -Setting takes lines of the settings file. The rest is asked for as the commandlet's options of the same names are.
 
+#include "Achievements/Achievements.h"
+#include "App/SystemWebPages.h"
 #include "Foundation/PathText.h"
+#include "Game/AchievementBanner.h"
 #include "Game/GameSession.h"
 #include "Game/GameStagedState.h"
 #include "Game/GameStaging.h"
@@ -21,6 +29,8 @@
 #include "Kit/Gpu/PictureFile.h"
 #include "Host/GameHost.h"
 #include "Host/LogReport.h"
+#include "Host/PlayerControls.h"
+#include "Host/PlayerTyping.h"
 #include "Host/TextModFiles.h"
 #include "Input/TouchPad.h"
 #include "Media/GameLibrary.h"
@@ -87,6 +97,8 @@ namespace
 		double PadStep = 1.0;
 		/** The state that fills the menus in place of a new game's, and the party of either. */
 		bool bFullState = false;
+		/** Everyone's figures made far stronger than any battle asks for, everything learned. */
+		bool bMightyParty = false;
 		FStagedParty Party;
 		std::optional<FStaged> Menu;
 		std::optional<FStaged> Battle;
@@ -96,6 +108,9 @@ namespace
 		FTouchControlsDraw Touch;
 		/** What the title and the options screen know of the newest release; none: they cannot ask. */
 		std::optional<FUpdateNews> Update;
+		/** The RetroAchievements account the game plays for, empty for none, and which of its achievements is told as unlocked. */
+		std::filesystem::path Achievements;
+		std::optional<FStaged> Unlock;
 	};
 
 	/** The update check with nobody to ask. */
@@ -318,6 +333,7 @@ namespace
 		Reader.Expect(Options.PadStep > 0.0, "-PadStep");
 		Options.bFullState = Reader.Text("-State").has_value();
 		Reader.Expect(!Options.bFullState || *Reader.Text("-State") == "Full", "-State");
+		Options.bMightyParty = Reader.Has("-Mighty");
 		if (const auto Members = Reader.Numbers("-Party", 3))
 		{
 			Options.Party.Members.emplace();
@@ -327,17 +343,24 @@ namespace
 		{
 			std::transform(Ride->begin(), Ride->end(), std::back_inserter(Options.Party.Ride), [](int32 Rides) { return static_cast<uint8>(Rides); });
 		}
+		if (const auto GearOf = Reader.Numbers("-GearOf", 2))
+		{
+			Options.Party.Gears.emplace_back(static_cast<uint8>(GearOf->front()), static_cast<uint8>(GearOf->back()));
+		}
 		Options.Menu = Reader.Staged("-Menu", 2);
 		Options.Battle = Reader.Staged("-Battle", 2);
 		Options.Arena = Reader.Staged("-Arena", 6);
 		Options.WorldMap = Reader.Staged("-WorldMap", 4);
 		Options.Touch = ReadTouch(Reader, Options);
 		Options.Update = ReadUpdate(Reader);
+		Options.Achievements = std::filesystem::path(Reader.Text("-Achievements").value_or(std::string_view()));
+		Options.Unlock = Reader.Staged("-Unlock", 1);
+		Reader.Expect(!Options.Unlock || !Options.Achievements.empty(), "-Unlock");
 		return Reader.WasRead() ? std::optional(std::move(Options)) : std::nullopt;
 	}
 
 	/** Asks the game for what is staged Elapsed seconds into play, each once a field takes it. */
-	void Stage(FGameRun& Run, FOptions& Options, double Elapsed)
+	void Stage(FGameRun& Run, FAchievements* Achievements, FOptions& Options, double Elapsed)
 	{
 		FGameLoop* Loop = Run.Loop();
 		if (Loop == nullptr || Run.Session() == nullptr)
@@ -373,6 +396,17 @@ namespace
 			std::array<uint8, 6> Match{};
 			std::transform(Numbers.begin(), Numbers.end(), Match.begin(), [](int32 Number) { return static_cast<uint8>(Number); });
 			return RequestArena(Loop, Match);
+		});
+		Ask(Options.Unlock, [&Run, Achievements](const std::vector<int32>& Numbers)
+		{
+			const std::vector<FAchievement> List = Achievements->List();
+			const std::size_t Wanted = static_cast<std::size_t>(Numbers[0]);
+			if (Wanted >= List.size())
+			{
+				return false;
+			}
+			Run.UnlockBanner().Show(List[Wanted].Title, List[Wanted].Points, List[Wanted].Badge);
+			return true;
 		});
 	}
 
@@ -470,6 +504,13 @@ namespace
 		const char* Base = SDL_GetBasePath();
 		const FContentFolder Content(TextPath(Base != nullptr ? Base : ""));
 		const FGameHost::FFiles Files{Content, {}};
+		FSystemWebPages Web;
+		std::unique_ptr<FAchievements> Achievements;
+		FPlayerTyping Typing;
+		if (!Options.Achievements.empty())
+		{
+			Achievements = std::make_unique<FAchievements>(Web, WELTALL_VERSION, Options.Achievements, LogReport);
+		}
 		const FIso9660* OtherDisc = Library.PlayableDisc(1) != nullptr ? Library.PlayableDisc(2) : nullptr;
 		auto Started = !Options.Map ? FGameHost::PowerOn(*Disc, OtherDisc, Files, StartSound, Options.Settings, DisplayDevice)
 			: FGameHost::EnterField(*Disc, OtherDisc, Files, StartSound, Options.Settings, DisplayDevice, static_cast<uint16>(*Options.Map), [&Options](FGameSession& Session)
@@ -509,6 +550,10 @@ namespace
 			{
 				MakeFullState(Session->Game());
 			}
+			if (Options.bMightyParty)
+			{
+				MakeMightyParty(Session->Game());
+			}
 			Options.Party.Apply(Session->Game());
 		}
 		Host.Run().SetLanguages({Library.Languages(), Library.PlayedLanguage(), EDiscLanguage::Automatic});
@@ -517,11 +562,15 @@ namespace
 		Host.Run().Menus().SetSettingsFollowed([&Options](const FPlayerSettings& Changed) { Options.Settings.Display = Changed.Display; });
 		FStagedUpdates Updates(Options.Update.value_or(FUpdateNews{}));
 		Host.Run().Menus().SetUpdates(Options.Update ? &Updates : nullptr);
+		Host.Run().SetAchievements(Achievements.get());
+		Host.Run().Menus().SetAchievements(Achievements.get(), &Typing);
+		FPlayerControls Controls(Options.Settings.Controls.ForGame(Host.Run().Identity().bJapaneseCommands));
+		Host.Run().Menus().SetKeys(&Controls);
 		Host.Run().Menus().SetQuit([]() { SDL_Log("The title's Exit closes the game."); });
 		double NextShot = Options.From;
 		for (double Elapsed = 0.0; Elapsed + DisplaySeconds / 2 < Options.Seconds; Elapsed += DisplaySeconds)
 		{
-			Stage(Host.Run(), Options, Elapsed);
+			Stage(Host.Run(), Achievements.get(), Options, Elapsed);
 			const std::size_t Step = static_cast<std::size_t>(Elapsed / Options.PadStep);
 			Host.Run().Update(DisplaySeconds, Step < Options.Pad.size() ? Options.Pad[Step] : FPadState{});
 			// As a display takes a frame every tick: some of what is shown is made of the frame shown before it.

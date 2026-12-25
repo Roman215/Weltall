@@ -90,6 +90,12 @@ namespace Weltall
 		std::vector<uint8> Pixels;
 	};
 
+	/** An RGBA pixel as a texel of VRAM's direct colours, with the bit that lets it blend; one more than half see-through is nothing. */
+	inline uint16 DirectColor(const uint8* Pixel)
+	{
+		return Pixel[3] < 0x80 ? uint16{0} : static_cast<uint16>(0x8000 | Pixel[0] >> 3 | Pixel[1] >> 3 << 5 | Pixel[2] >> 3 << 10);
+	}
+
 	/**
 	 * Every texel a primitive with this page and CLUT can address (U and V are 0-255), as drawn
 	 * without semi-transparency: texel 0 is transparent and every other texel opaque, whatever its

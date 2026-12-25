@@ -39,6 +39,26 @@ TEST_CASE("The first start writes every setting, and a later one reads them howe
 	CHECK(Folder.Read(File).starts_with("\xEF\xBB\xBF"));
 }
 
+TEST_CASE("The controls are the played game's, and what follows the settings is told as the game changes them", "[Host]")
+{
+	const Testing::FTestFolder Folder("WeltallSettingsControls");
+	int32 Told = 0;
+	FSettingsKeeper Keeper(Folder.Path / File, nullptr);
+	Keeper.SetChanged([&Told]() { ++Told; });
+	CHECK(Keeper.PlayedControls() == FControlBindings::Defaults().ForGame(false));
+	Keeper.SetJapaneseCommands(false);
+	CHECK(Told == 0);
+	Keeper.SetJapaneseCommands(true);
+	CHECK(Told == 1);
+	CHECK(Keeper.PlayedControls() == FControlBindings::Defaults().ForGame(true));
+	FPlayerSettings Settings;
+	Settings.Controls.ChangeButtonLayout(EButtonLayout::CircleConfirms);
+	Keeper.Follow(Settings);
+	CHECK(Keeper.PlayedControls() == Settings.Controls.ForGame(true));
+	// The player's own are kept as they are, for any game.
+	CHECK(Keeper.Settings().Controls == Settings.Controls);
+}
+
 TEST_CASE("The player's changes are written and told, and keep the disc folder", "[Host]")
 {
 	const Testing::FTestFolder Folder("WeltallSettingsChanges");

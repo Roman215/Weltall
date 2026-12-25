@@ -69,15 +69,32 @@ namespace Weltall
 			}
 		}
 
-		void TakeTextureArchive(std::filesystem::path Path, const std::string& Within, const std::filesystem::path& Root, const FReportLine& Report,
-			const std::function<void(FFoundTextureFile&&)>& Take)
+		/** The zip a file of the textures folder is, or the one a link there stands for. */
+		TResult<std::unique_ptr<IByteSource>> OpenTextureArchive(const std::filesystem::path& File, bool bLink, const FOpenLinkedPack& OpenLinked)
 		{
-			if (!IsSafeTexturePath(Path, Root))
+			if (!bLink)
+			{
+				auto Source = FFileByteSource::Open(File);
+				return Source ? TResult<std::unique_ptr<IByteSource>>(std::move(*Source)) : TResult<std::unique_ptr<IByteSource>>(Source.Error());
+			}
+			const std::optional<FLinkedTexturePack> Link = ReadLinkedPack(File);
+			if (!Link)
+			{
+				return MakeError("its link is damaged");
+			}
+			return OpenLinked ? OpenLinked(Link->Address) : TResult<std::unique_ptr<IByteSource>>(MakeError("a link made on another device"));
+		}
+
+		/** The files of the archive Path, which File is or links to. */
+		void TakeTextureArchive(const std::filesystem::path& File, std::filesystem::path Path, const std::string& Within, const std::filesystem::path& Root,
+			const FOpenLinkedPack& OpenLinked, const FReportLine& Report, const std::function<void(FFoundTextureFile&&)>& Take)
+		{
+			if (!IsSafeTexturePath(File, Root))
 			{
 				Report(EReport::Warning, "Texture pack inside a linked folder, which is not read (copy the folder instead): " + PathText(Path));
 				return;
 			}
-			auto Source = FFileByteSource::Open(Path);
+			auto Source = OpenTextureArchive(File, File != Path, OpenLinked);
 			auto Zip = Source ? FZipArchive::Open(std::move(*Source)) : TResult<std::shared_ptr<const FZipArchive>>(Source.Error());
 			if (!Zip)
 			{
@@ -165,8 +182,8 @@ namespace Weltall
 		return std::nullopt;
 	}
 
-	void FindTextureFiles(const std::filesystem::path& Folder, const std::filesystem::path& Root, const FReportLine& Report,
-		const std::function<void(FFoundTextureFile&&)>& Take)
+	void FindTextureFiles(const std::filesystem::path& Folder, const std::filesystem::path& Root, const FOpenLinkedPack& OpenLinked,
+		const FReportLine& Report, const std::function<void(FFoundTextureFile&&)>& Take)
 	{
 		std::vector<FListedTexture> Files;
 		ListTextureFolder(Folder, {}, Report, Files);
@@ -178,9 +195,11 @@ namespace Weltall
 				continue;
 			}
 			std::filesystem::path Path = Folder / TextPath(File.Within);
-			if (File.Sorted.ends_with(".zip"))
+			const bool bLink = File.Sorted.ends_with(LinkedPackExtension);
+			if (bLink || File.Sorted.ends_with(".zip"))
 			{
-				TakeTextureArchive(std::move(Path), File.Within, Root, Report, Take);
+				const std::string Archive = bLink ? File.Within.substr(0, File.Within.size() - LinkedPackExtension.size()) + ".zip" : File.Within;
+				TakeTextureArchive(Path, Folder / TextPath(Archive), Archive, Root, OpenLinked, Report, Take);
 				continue;
 			}
 			Take({{std::move(Path), nullptr, 0}, std::move(File.Within)});

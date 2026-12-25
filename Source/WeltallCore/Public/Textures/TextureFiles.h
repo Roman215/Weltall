@@ -3,6 +3,7 @@
 #include "Foundation/Report.h"
 #include "Foundation/Types.h"
 #include "Foundation/ZipArchive.h"
+#include "Textures/LinkedTexturePack.h"
 
 #include <filesystem>
 #include <functional>
@@ -17,7 +18,7 @@ namespace Weltall
 	/** The folder below a textures folder that holds original pictures, which are never read as replacements. */
 	inline constexpr std::string_view TextureOriginalsFolder = "original";
 
-	/** A zip archive in a textures folder, its files read in place. */
+	/** A zip archive in a textures folder, or one a link there stands for (FLinkedTexturePack), its files read in place. */
 	struct FTextureArchive
 	{
 		std::filesystem::path Path;
@@ -54,10 +55,11 @@ namespace Weltall
 	/**
 	 * Gives Take every file below the folder, those inside zip archives there too, but the originals, those hidden or in a
 	 * hidden folder and what macOS adds to its archives. In a fixed order: by path, an archive's files at its place in the
-	 * order the archive has them. A linked folder in it is passed over with a warning.
+	 * order the archive has them. A linked folder in it is passed over with a warning; so is a linked pack that OpenLinked
+	 * cannot open.
 	 */
-	WELTALLCORE_API void FindTextureFiles(const std::filesystem::path& Folder, const std::filesystem::path& Root, const FReportLine& Report,
-		const std::function<void(FFoundTextureFile&&)>& Take);
+	WELTALLCORE_API void FindTextureFiles(const std::filesystem::path& Folder, const std::filesystem::path& Root, const FOpenLinkedPack& OpenLinked,
+		const FReportLine& Report, const std::function<void(FFoundTextureFile&&)>& Take);
 
 	/** The keys the names of the PNGs in a folder and those in it end with (AssetKeyOfName). */
 	WELTALLCORE_API std::vector<uint64> TextureKeysBelow(const std::filesystem::path& Folder);

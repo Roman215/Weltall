@@ -75,7 +75,7 @@ namespace Weltall
 
 		const FMesEncoding& EncodingOf(const FGameFileIndex& Index)
 		{
-			return Index.IsJapanese() ? FMesEncoding::Japanese() : FMesEncoding::Usa();
+			return Index.IsJapanese() ? FMesEncoding::Japanese() : Index.IsRussian() ? FMesEncoding::Russian() : FMesEncoding::Usa();
 		}
 
 		FGameTextTable TableOf(std::string Table, std::string Label, const FMessageTable& Messages, const FMesEncoding& Encoding, bool bWindowSizes = false)

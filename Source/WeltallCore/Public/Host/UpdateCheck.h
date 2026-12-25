@@ -35,5 +35,7 @@ namespace Weltall
 		std::string Version;
 		FLogged Log;
 		FUpdateNews Known;
+		/** The question under way. */
+		uint32 Asked = 0;
 	};
 }

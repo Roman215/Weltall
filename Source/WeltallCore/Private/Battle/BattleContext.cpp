@@ -29,6 +29,16 @@ namespace Weltall
 
 	FCharacterLooks FBattleContext::PartyLooks() const
 	{
+		FCharacterLooks Looks = ChosenLooks();
+		if ((IdsForm.bOnFoot || IdsForm.bInGear) && !Looks.IsId(FCharacterLooks::Fei))
+		{
+			Looks.Switch(FCharacterLooks::Fei);
+		}
+		return Looks;
+	}
+
+	FCharacterLooks FBattleContext::ChosenLooks() const
+	{
 		if (GameState == nullptr)
 		{
 			return {};
@@ -41,7 +51,7 @@ namespace Weltall
 	{
 		constexpr int32 Infinity = 1;
 		return Slot >= 0 && IsParty(Slot) && Special == Infinity && Combatants[static_cast<std::size_t>(Slot)].Gear == FCharacterLooks::Xenogears
-			&& PartyLooks().WearsIdsGear(FCharacterLooks::Xenogears);
+			&& ChosenLooks().WearsIdsGear(FCharacterLooks::Xenogears);
 	}
 
 	uint8 FBattleContext::DrawnOccupant(int32 Slot) const

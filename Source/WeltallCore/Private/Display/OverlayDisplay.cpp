@@ -1,6 +1,7 @@
 #include "Display/OverlayDisplay.h"
 
 #include "Display/DisplayDevice.h"
+#include "Game/AchievementBanner.h"
 #include "Game/ChapterCard.h"
 #include "Game/FieldProgram.h"
 #include "Game/GameSession.h"
@@ -15,7 +16,8 @@ namespace Weltall
 {
 	FOverlayDisplay::FOverlayDisplay(IDisplayDevice& Device, std::string InVersion)
 		: Version(std::move(InVersion)), ChapterCardVram(Device.MakeVram()), TitleMarkVram(Device.MakeVram()), TitleUpdateVram(Device.MakeVram()),
-		  SpeedMarkVram(Device.MakeVram()), StateNoticeVram(Device.MakeVram()), LogVram(Device.MakeVram()), LogIconVram(Device.MakeVram())
+		  SpeedMarkVram(Device.MakeVram()), StateNoticeVram(Device.MakeVram()), BannerVrams{Device.MakeVram(), Device.MakeVram(), Device.MakeVram()},
+		  LogVram(Device.MakeVram()), LogIconVram(Device.MakeVram())
 	{
 	}
 
@@ -91,6 +93,28 @@ namespace Weltall
 		Notice.Build(Font, List->Latest);
 		StateNoticeVram->Follow(Notice.Pictures());
 		Frame.Layers.emplace_back(FDisplayListPart(List));
+	}
+
+	void FOverlayDisplay::AddAchievementBanner(FAchievementBanner& Banner, const FMesFont& Font, FDisplayFrame& Frame)
+	{
+		static_assert(std::tuple_size_v<decltype(BannerVrams)> == FAchievementBanner::PartCount);
+		if (!Banner.IsShown())
+		{
+			return;
+		}
+		std::array<FDrawList, FAchievementBanner::PartCount> Parts;
+		Banner.Build(Font, Parts);
+		for (std::size_t Part = 0; Part < Parts.size(); ++Part)
+		{
+			if (Parts[Part].Primitives.empty())
+			{
+				continue;
+			}
+			const std::shared_ptr<FDisplayList> List = TakeList(PlayScreen, BannerVrams[Part]);
+			List->Latest = std::move(Parts[Part]);
+			BannerVrams[Part]->Follow(Banner.Pictures(static_cast<int32>(Part)));
+			Frame.Layers.emplace_back(FDisplayListPart(List));
+		}
 	}
 
 	void FOverlayDisplay::AddMessageLog(FMessageLogScreen* Log, const IButtonGlyphs* Glyphs, FDisplayFrame& Frame)

@@ -16,6 +16,9 @@ Android hides Weltall's folders, so you add mods from the Modding page, under **
 
 - **Add zip file** adds a texture pack, such as Perfect ART Works, or Perfect Works Build from a zip file. A zip of the
   `Mods` and `Assets` folders from a computer works too: every file goes in its place.
+- A texture pack in a zip file over 1 GB, such as [Xenogears HD](#xenogears-hd), stays where it is, so you don't need
+  extra space for it. Weltall reads it from there: don't move or delete the file. If you move it, add it again. Smaller
+  zip files are copied, so you can delete them afterwards.
 - **Add folder** does the same from a folder. Extract `.7z` and `.rar` files first, on a computer or with a file manager
   that can, then copy the folder to the device.
 
@@ -66,7 +69,7 @@ stay in English otherwise. You can choose another language with **Menu language*
 
 Translations that only change the game's text, pictures and movies work without anything special, such as the
 Spanish one by Romhack Hispano and the Brazilian Portuguese one by TransXeno. Translations that also change the
-game's program only work if Weltall supports them, as it does these two:
+game's program only work if Weltall supports them, as it does these three:
 
 **French**, by Atelier Traduction (version 1.1). Use its patcher to make the disc images, including its undub step if you
 want Japanese voices. The version with Japanese command names hasn't been tested.
@@ -80,8 +83,11 @@ patcher:
 3. Turn it on under **Options → Modding → Italian**, choose the voices, commands and movies there, and restart.
 
 Images made with the team's own patcher work too. On current Windows, it needs two old Microsoft files that the
-translation's page also offers. The movies can be added with any PPF patcher. If you chose the Japanese commands, leave
-**Options → Controls → Button layout** on USA, because the patch already swaps the buttons.
+translation's page also offers. The movies can be added with any PPF patcher. If you chose the Japanese commands,
+**Options → Controls → Button layout** starts on Japan. You can still pick another layout there.
+
+**Russian**, by RGR and Timber Maniacs. There's nothing to set up. Weltall's own menus are in Russian too, but only with
+these discs, because the other versions' font has no Cyrillic letters.
 
 ## Exporting disc files
 
@@ -253,7 +259,8 @@ inside another one. If a picture is both in a folder and in a zip file, the one 
 
 [Xenogears HD](https://github.com/Vermili0n/xenogears-hd) by Vermili0n is a pack made for its own version of the game,
 and Weltall can use it too. Download `XenogearsHD_pack.zip` (18.5 GB) from the links on its page, put it in
-`Assets/textures` without unpacking it, and turn on External assets. You don't need the program that comes with it.
+`Assets/textures` without unpacking it, and turn on External assets. On Android, use **Add zip file** instead, as
+described [above](#on-android). You don't need the program that comes with it.
 
 Besides pictures named the way Beetle PSX HW names them, the pack has three kinds of its own, and Weltall uses all of
 them:
@@ -500,8 +507,8 @@ movie 11 at frame 12.
 Images made with the mod's own patcher or its patches for macOS and Linux, version 0.12.1 included, also play from
 `Games` without anything in `Mods`. These include the mod's files, but not its rules, so set **Battle rules** and **Arena rules**
 on the Modding page to match what you patched. **Battle text boxes** under Display can fit the boxes to longer lines.
-Leave Perfect Works Build off when you play patched images. If you patched in the Japanese controls, leave Options →
-Controls → Button layout on USA.
+Leave Perfect Works Build off when you play patched images. If you patched in the Japanese controls,
+**Options → Controls → Button layout** starts on Japan.
 
 1. Download `Xenogears_Perfect_Works_Edition_<version>.7z` from the mod's releases page.
 2. Unpack it into a folder named `PerfectWorks` inside the `Mods` folder next to `Games`, so that
@@ -551,6 +558,9 @@ rows **Scene changes** and **Town mistakes** fix in the game's maps.
 The script uses its own font: some characters that are digits in the original font become punctuation. If a
 semicolon appears as `1`, or a dash as `3`, turn **External assets** off and restart Weltall, keeping Perfect Works
 and its Script on. If that restores the punctuation, another asset is replacing the mod's font.
+
+A copy of the original font that you haven't edited doesn't do this. Weltall then keeps the mod's font, and in an edited
+`font.png` of the original size it only uses the characters you changed.
 
 Check `Assets/font/font.png` and `font.tsv`, and the native font at `Assets/<disc>/files/01/0006.bin` (for each
 disc folder you use, such as `usa.disc1`). Move those replacements outside `Assets`, then turn External assets

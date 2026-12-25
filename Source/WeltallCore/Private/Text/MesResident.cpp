@@ -75,6 +75,22 @@ namespace Weltall
 			return UnpackLzss(*Sectors);
 		}
 
+		/**
+		 * The font's file as the game uses it. The disc's own (Stock) copied into the external assets is no font of the
+		 * player's: it leaves a mod's in place, whose script draws characters of its own with some of the same codes.
+		 */
+		TResult<std::vector<uint8>> ReadFont(const FCdImage& Image, const FGameFileIndex& Index, const std::vector<uint8>& Stock)
+		{
+			TResult<std::vector<uint8>> Used = ReadPacked(Image, Index, FontFile);
+			if (!Used || *Used != Stock)
+			{
+				return Used;
+			}
+			const FCdImage WithoutAssets = Image;
+			WithoutAssets.SetAssetStore(nullptr);
+			return ReadPacked(WithoutAssets, Index, FontFile);
+		}
+
 		/** The name tables' file with the player's names in place: a table they change goes after the file's end, its offset moved there. */
 		void ApplyNameOverrides(const FCdImage& Image, std::vector<uint8>& File)
 		{
@@ -100,7 +116,14 @@ namespace Weltall
 
 	TResult<FMesResident> LoadMesResident(const FCdImage& Image, const FGameFileIndex& Index, const FPsxExecutable& Executable)
 	{
-		const TResult<std::vector<uint8>> Font = ReadPacked(Image, Index, FontFile);
+		const FCdImage Alone = Image;
+		Alone.UseDiscAlone();
+		const TResult<std::vector<uint8>> Stock = ReadPacked(Alone, Index, FontFile);
+		if (!Stock)
+		{
+			return Stock.Error();
+		}
+		const TResult<std::vector<uint8>> Font = ReadFont(Image, Index, *Stock);
 		if (!Font)
 		{
 			return Font.Error();
@@ -117,13 +140,22 @@ namespace Weltall
 		{
 			return ParsedFont.Error();
 		}
+		if (Index.IsRussian())
+		{
+			ParsedFont->SetEncoding(FMesEncoding::Russian());
+		}
 		if (const std::optional<FVariableWidths> Widths = VariableWidths(Executable, ParsedFont->FirstGlyphCode()))
 		{
 			ParsedFont->SetVariableWidths(Widths->Advances, Widths->Drawn);
 		}
 		if (const std::shared_ptr<const FMesFontSheet> Sheet = Image.FontSheet())
 		{
-			Sheet->DrawInto(*ParsedFont);
+			const TResult<FMesFont> StockFont = FMesFont::Parse(*Stock, Box);
+			if (!StockFont)
+			{
+				return StockFont.Error();
+			}
+			Sheet->DrawInto(*ParsedFont, *StockFont);
 		}
 		TResult<FMesNameTables> ParsedNames = FMesNameTables::Parse(std::move(*Names));
 		if (!ParsedNames)

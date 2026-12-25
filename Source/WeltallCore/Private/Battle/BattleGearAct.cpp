@@ -1,4 +1,5 @@
 #include "Battle/BattleGameState.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattleRules.h"
 #include "Battle/BattleSteps.h"
 
@@ -36,6 +37,7 @@ namespace Weltall
 		{
 			Combatant(Context, Context.Action.TargetFields).AttackLevel = 4;
 			Context.Combatants[Context.Action.TargetSlot].Durations[6] = 3;
+			BattleIdsForm::StartInfinity(Context, Context.Action.TargetSlot);
 		}
 
 		void DrainFuel(FBattleContext& Context)

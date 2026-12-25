@@ -54,15 +54,17 @@ namespace Weltall
 	}
 
 	/**
-	 * Where a controller's face buttons put the USA release's buttons: as the USA release has them; with confirm and cancel
-	 * changed over (Circle confirms and is the fierce attack, Cross cancels); or as the Japanese release has them, whose
-	 * kernel leaves the face buttons unswapped (also Square jumps and is the weak attack, Triangle opens the menu).
+	 * Which of a controller's face buttons confirm, cancel, open the menu and jump: as the game played has them; as the USA
+	 * release has them; with confirm and cancel changed over (Circle confirms and is the fierce attack, Cross cancels); or as
+	 * the Japanese release has them, whose kernel leaves the face buttons unswapped (also Square jumps and is the weak attack,
+	 * Triangle opens the menu).
 	 */
 	enum class EButtonLayout : uint8
 	{
-		Usa,
+		Original,
 		CircleConfirms,
 		Japan,
+		Usa,
 	};
 
 	/** The controller's printed symbols, or the family reported by its driver. */
@@ -170,6 +172,9 @@ namespace Weltall
 	/**
 	 * The keys bound to each action, by the engine's names for them (with a leading '-', an axis's
 	 * other direction). A key does one thing: binding it to an action takes it off any other.
+	 *
+	 * The player's own name the face buttons' actions by what they do on the USA release: Cross confirms, Circle cancels,
+	 * Square opens the menu, Triangle jumps. A game whose kernel reads those buttons otherwise plays through ForGame's.
 	 */
 	class FControlBindings
 	{
@@ -182,7 +187,7 @@ namespace Weltall
 		 * menu, Space to jump, Tab and R, 1 and 4, P and Backspace, with the mouse for the view. A layout
 		 * other than the USA's moves the face buttons as it says; the keyboard's keys are the same in all.
 		 */
-		WELTALLCORE_API static FControlBindings Defaults(EButtonLayout Layout = EButtonLayout::Usa);
+		WELTALLCORE_API static FControlBindings Defaults(EButtonLayout Layout = EButtonLayout::Original);
 
 		const std::vector<std::string>& Keys(EControlAction Action) const { return Bound[static_cast<std::size_t>(Action)]; }
 
@@ -221,6 +226,18 @@ namespace Weltall
 		 */
 		WELTALLCORE_API bool ChangeButtonLayout(EButtonLayout Layout);
 
+		/** The layout as a game has it, with the Japanese commands (FKernelPad::HasJapaneseCommands) or without: never Original. */
+		WELTALLCORE_API EButtonLayout LayoutFor(bool bJapanese) const;
+
+		/** These with the layout LayoutFor gives, their gamepad keys at its places: what the player has in that game. */
+		WELTALLCORE_API FControlBindings LaidOutFor(bool bJapanese) const;
+
+		/**
+		 * The bindings a game plays through: LaidOutFor's, each face button's action standing for the button that game's
+		 * kernel reads as it. With the Japanese commands, whose Circle confirms, the player's confirm keys press Circle.
+		 */
+		WELTALLCORE_API FControlBindings ForGame(bool bJapanese) const;
+
 		/** The first key of a family bound to Action (the one its glyph shows), empty when there is none. */
 		WELTALLCORE_API std::string_view FirstKey(EControlAction Action, EInputFamily Family) const;
 
@@ -251,7 +268,9 @@ namespace Weltall
 		/** Override the gamepad driver's button symbols without moving any bindings. */
 		EControllerIcons ControllerIcons = EControllerIcons::Automatic;
 		/** The face buttons' layout, whose places the original pictures show (ChangeButtonLayout moves the keys). */
-		EButtonLayout ButtonLayout = EButtonLayout::Usa;
+		EButtonLayout ButtonLayout = EButtonLayout::Original;
+		/** Whether these are ForGame's for a game with the Japanese commands. Not one of the player's settings. */
+		bool bForJapaneseCommands = false;
 		/** How fast the mouse and a stick move the view: levels from LowestSensitivity to HighestSensitivity. */
 		int32 MouseSensitivity = DefaultSensitivity;
 		int32 StickSensitivity = DefaultSensitivity;

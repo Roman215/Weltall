@@ -42,7 +42,14 @@ namespace Weltall
 		 */
 		WELTALLCORE_API static const FMesCharacters& Japanese();
 
-		/** The characters of Encoding's font: Font's or Japanese's. */
+		/**
+		 * The Russian translation's font: Font's characters, its own Cyrillic letters in the place of some kana. It types
+		 * the other Cyrillic letters with the Latin letters and digits that look alike, which are read as either: written
+		 * out, each is the Latin one (InItsLetters makes words of them). Ё, Ъ and Ь it types as Е and Ь's small letter.
+		 */
+		WELTALLCORE_API static const FMesCharacters& Russian();
+
+		/** The characters of Encoding's font: Font's, Japanese's or Russian's. */
 		WELTALLCORE_API static const FMesCharacters& Of(const FMesEncoding& Encoding);
 
 		/** What the codes mean that the characters are written in. */
@@ -56,6 +63,15 @@ namespace Weltall
 
 		/** The glyph the character at Text's start stands for; none for a character none does, or bytes that are not UTF-8. */
 		WELTALLCORE_API std::optional<FMesCharacterCode> CodeAt(std::string_view Text) const;
+
+		/** Another character read as Code's glyph, which is written as the one it stands for. */
+		WELTALLCORE_API void Read(FMesCode Code, std::string_view Character);
+
+		/**
+		 * Text (with its marks in braces) spelled as its readers write it: the Latin letters that stand for others of
+		 * their look put back in every word but those with a letter that is Latin only. The codes it is typed in stay.
+		 */
+		WELTALLCORE_API std::string InItsLetters(std::string Text) const;
 
 	private:
 		static uint16 Key(FMesCode Code) { return static_cast<uint16>(Code.Lead << 8 | Code.Code); }

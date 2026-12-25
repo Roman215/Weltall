@@ -49,9 +49,9 @@ namespace SdlKit
 		}
 	}
 
-	FWebPage FetchWebPage(const std::string& Address, const std::string& Agent, const std::atomic<bool>& bStopped)
+	FWebPage FetchWebPage(const FWebQuery& Query, const std::atomic<bool>& bStopped)
 	{
-		const std::wstring Url = Wide(Address);
+		const std::wstring Url = Wide(Query.Address);
 		URL_COMPONENTS Parts{};
 		Parts.dwStructSize = sizeof(Parts);
 		Parts.dwHostNameLength = Parts.dwUrlPathLength = Parts.dwExtraInfoLength = static_cast<DWORD>(-1);
@@ -62,7 +62,7 @@ namespace SdlKit
 		const std::wstring Host(Parts.lpszHostName, Parts.dwHostNameLength);
 		const std::wstring Path(Parts.lpszUrlPath, Parts.dwUrlPathLength + Parts.dwExtraInfoLength);
 
-		const FHandle Session(OpenSession(Wide(Agent)));
+		const FHandle Session(OpenSession(Wide(Query.Agent)));
 		if (Session == nullptr)
 		{
 			return {};
@@ -78,8 +78,13 @@ namespace SdlKit
 			return {};
 		}
 		const DWORD Secure = Parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
-		const FHandle Request(WinHttpOpenRequest(Server, L"GET", Path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, Secure));
-		if (Request == nullptr || !WinHttpSendRequest(Request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !WinHttpReceiveResponse(Request, nullptr))
+		const bool bPosts = !Query.Form.empty();
+		const std::wstring Headers = bPosts ? L"Content-Type: " + Wide(FormType) : std::wstring();
+		std::string Form = Query.Form;
+		const DWORD FormSize = static_cast<DWORD>(Form.size());
+		const FHandle Request(WinHttpOpenRequest(Server, bPosts ? L"POST" : L"GET", Path.c_str(), nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, Secure));
+		if (Request == nullptr || !WinHttpSendRequest(Request, Headers.c_str(), static_cast<DWORD>(Headers.size()), Form.data(), FormSize, FormSize, 0)
+			|| !WinHttpReceiveResponse(Request, nullptr))
 		{
 			return {};
 		}

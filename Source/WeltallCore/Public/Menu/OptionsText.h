@@ -53,6 +53,8 @@ namespace Weltall::OptionsText
 		inline constexpr FWords Controls = "Controls";
 		inline constexpr FWords Saves = "Saves";
 		inline constexpr FWords Import = "Import";
+		inline constexpr FWords RetroAchievements = "RetroAchievements";
+		inline constexpr FWords Achievements = "Achievements";
 		inline constexpr FWords Assets = "Assets";
 		inline constexpr FWords Modding = "Modding";
 		inline constexpr FWords PerfectWorks = "Perfect Works";
@@ -125,6 +127,41 @@ namespace Weltall::OptionsText
 		inline constexpr FWords OnTitle = "Update available";
 	}
 
+	/** RetroAchievements' page: signing in, then the achievements and what an unlock does. */
+	namespace Achievements
+	{
+		inline constexpr FRow Name{"Username", "Your username on\nretroachievements.org, where\naccounts are free."};
+		inline constexpr FRow Password{"Password", "Weltall doesn't save your password. Press Enter when you're done."};
+		inline constexpr FRow SignIn{"Sign in", "Unlock achievements on your RetroAchievements account as you play."};
+		inline constexpr FWords SigningIn = "Signing in...";
+		inline constexpr FWords Failed = "Failed";
+		inline constexpr FHelp RefusedHelp = "Wrong username or password.";
+		/** The sign-in kept from an earlier session no longer holds. */
+		inline constexpr FHelp ExpiredHelp = "Your sign-in has expired. Enter your password again.";
+		inline constexpr FHelp UnreachableHelp = "Couldn't connect to RetroAchievements. Press Confirm to try again.";
+		/** The achievements' row: its value how many are unlocked, of how many. */
+		inline constexpr FRow List{"Achievements", "Press Confirm to see the list. Unlocks count as casual (softcore)."};
+		inline constexpr std::string_view Count = "{} / {}";
+		inline constexpr FWords Loading = "Loading...";
+		inline constexpr FWords Offline = "Offline";
+		inline constexpr FHelp OfflineHelp = "Couldn't connect to RetroAchievements. Weltall keeps trying.";
+		inline constexpr FWords NotSupported = "Not supported";
+		inline constexpr FHelp NotSupportedHelp = "RetroAchievements doesn't support your version of the game.";
+		inline constexpr FRow Messages{"Unlock messages", "Shows a message when you unlock an achievement."};
+		inline constexpr FRow Sound{"Unlock sound", "Plays a sound when you unlock an achievement."};
+		/** The help's "{}": whose account it is. */
+		inline constexpr FRow SignOut{"Sign out", "You're signed in as\n{}."};
+		inline constexpr FHelp SignOutAsked = "Press Confirm again to sign out.";
+		/** The list's headings, with how many stand under each, and the word over their points. */
+		inline constexpr FWords Locked = "Locked ({})";
+		inline constexpr FWords Unlocked = "Unlocked ({})";
+		inline constexpr FWords Points = "Points";
+		/** How far the player is, "3/10". */
+		inline constexpr FWords Progress = "Progress: {}";
+		/** Over the game as one is unlocked: the line over its title and points. */
+		inline constexpr FWords OnUnlock = "Achievement unlocked";
+	}
+
 	/** The CRT filter's parts. */
 	namespace Crt
 	{
@@ -164,6 +201,7 @@ namespace Weltall::OptionsText
 		inline constexpr FRow GameLanguage{"Game language", "Which of your discs to play. Restart to apply."};
 		inline constexpr FHelp GameLanguageJapanese = "Which of your discs to play. The Japanese version has its own saves. Restart to apply.";
 		inline constexpr FWords JapaneseDiscs = "Japanese";
+		inline constexpr FWords RussianDiscs = "Russian";
 		inline constexpr FWords OtherLanguage = "Other";
 		inline constexpr FRow Voices{"Voices", "Auto matches your discs. Changes apply from the next movie or battle."};
 		inline constexpr std::array<FWords, 3> VoiceValues{"Auto", {"English", "English voices"}, {"Japanese", "Japanese voices"}};
@@ -212,6 +250,7 @@ namespace Weltall::OptionsText
 		inline constexpr FRow DamageCap{"Damage cap", "Turn this off to let one hit do more than 9999 damage. Enemies can too."};
 		inline constexpr FRow StoryMode{"Story mode", "Beat enemies in one hit, with no random battles. Battles you must lose don't change."};
 		inline constexpr FRow ExplorationFastForward{"Field fast-forward", "Camera left and right change the speed outside battle too, cutscenes included."};
+		inline constexpr FRow SystemId{"System ID", "Adds the transformations from HexBreaker's System ID mod. Spoils the story."};
 		inline constexpr std::array<FWords, 5> EncounterValues{"None", "1/4", "1/2", "Normal", "2x"};
 		inline constexpr FWords Mods = "Mods";
 		inline constexpr FRow Assets{"Assets", "Export the game's files and use your own versions. Press Confirm to open."};
@@ -268,6 +307,10 @@ namespace Weltall::OptionsText
 		inline constexpr FHelp Item = "{}\n{}, {}.\nPress Confirm to remove it.";
 		inline constexpr std::array<FWords, 5> ItemKinds{"Perfect Works Build", "Mod", "Texture pack", "Music pack", "Asset files"};
 		inline constexpr FHelp RemoveAsked = "{}\nPress Confirm again to remove it from this device.";
+		/** A pack whose zip stays where the player keeps it: its removal, and the zip no longer found. */
+		inline constexpr FHelp LinkedRemoveAsked = "{}\nPress Confirm again to remove it. The zip file stays.";
+		inline constexpr FWords Missing = "Missing";
+		inline constexpr FHelp LinkMissing = "{}\nCouldn't find its zip file. Add it again.";
 		/** Perfect Works, in the game's use: its value, and its help once removed or replaced by one added. */
 		inline constexpr FWords OnRestart = "Pending";
 		inline constexpr FHelp RemovedOnRestart = "{}\nwill be removed when you restart Weltall.";
@@ -282,6 +325,7 @@ namespace Weltall::OptionsText
 		inline constexpr FHelp PerfectWorksAdded = "Added Perfect Works{}. Restart Weltall to use it.";
 		inline constexpr FHelp PerfectWorksNext = "Added Perfect Works{}. Restart to replace the current version.";
 		inline constexpr FHelp TexturesAdded = "Added texture pack\n{}.";
+		inline constexpr FHelp TexturesLinked = "Added texture pack\n{}.\nDon't move or delete the zip.";
 		inline constexpr FHelp MusicAdded = "Added music pack\n{}.";
 		inline constexpr FHelp FoldersAdded = "Added {} from\n{}.\nRestart Weltall to use them.";
 		inline constexpr FHelp NotAMod = "Couldn't find a mod or texture pack that Weltall can use.";

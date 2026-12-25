@@ -1,6 +1,7 @@
 #include "Battle/BattleParty.h"
 
 #include "Battle/BattleGameState.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattlePartySteps.h"
 #include "Battle/BattleProgram.h"
 #include "Battle/BattleRules.h"
@@ -29,6 +30,7 @@ namespace Weltall
 			TurnAfterClose,
 			TurnCockpitFuel,
 			TurnCockpitShown,
+			TurnFormChange,
 		};
 
 		/** A Billy's ammunition count in the game state, by the ammunition's kind in the counts at Offset; none past the state faults. */
@@ -174,6 +176,16 @@ namespace Weltall
 				switch (Frame.Pc)
 				{
 				case TurnStart:
+				case TurnFormChange:
+					if (Frame.Pc == TurnStart && BattleIdsForm::BeginTurn(Context, Slot))
+					{
+						PlayFormCue(Context, Context.ApRecords[Slot].InGear == 0 ? EBattleTurnCue::ChangeForm : EBattleTurnCue::ChangeGearForm, Slot);
+						Frame.Pc = TurnFormChange;
+					}
+					if (Frame.Pc == TurnFormChange && ShowBlocks(Context))
+					{
+						return EFlow::Yield;
+					}
 					StartTurn(Context, Slot);
 					Frame.Pc = TurnIcon;
 					return EFlow::Yield;
@@ -397,6 +409,14 @@ namespace Weltall
 			if (Context.Party.bMenuSounds)
 			{
 				PlaySound(Context, Effect);
+			}
+		}
+
+		void PlayFormCue(FBattleContext& Context, EBattleTurnCue Cue, uint8 Slot)
+		{
+			if (Context.Show != nullptr)
+			{
+				Context.Show->PlayTurnCue(Cue, Slot);
 			}
 		}
 

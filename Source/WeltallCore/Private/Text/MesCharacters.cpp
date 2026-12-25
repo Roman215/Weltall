@@ -86,6 +86,35 @@ namespace Weltall
 			}
 			return Characters;
 		}
+
+		/** The Russian font's own letters, from code 93h. */
+		constexpr std::string_view RussianLetters = "БГДЖИЙЛПУФЦЩШЫЭЮЯбвгжзйлмнфцчщшьыюэя";
+		/** The Cyrillic letters its text types with a plain character's glyph, and that character. */
+		struct FLookalike
+		{
+			std::string_view Letter;
+			char Plain;
+		};
+		constexpr std::array<FLookalike, 25> Lookalikes = {{
+			{"А", 'A'}, {"В", 'B'}, {"С", 'C'}, {"Е", 'E'}, {"Н", 'H'}, {"К", 'K'}, {"М", 'M'}, {"О", 'O'}, {"Р", 'P'}, {"Т", 'T'}, {"Х", 'X'}, {"З", '3'}, {"Ч", '4'},
+			{"а", 'a'}, {"с", 'c'}, {"е", 'e'}, {"о", 'o'}, {"р", 'p'}, {"х", 'x'}, {"у", 'y'}, {"и", 'u'}, {"д", 'g'}, {"п", 'n'}, {"т", 'm'}, {"к", 'k'},
+		}};
+
+		std::string_view LookalikeOf(char Plain)
+		{
+			const auto Found = std::ranges::find(Lookalikes, Plain, &FLookalike::Plain);
+			return Found != Lookalikes.end() ? Found->Letter : std::string_view();
+		}
+
+		bool IsDigit(char Character)
+		{
+			return Character >= '0' && Character <= '9';
+		}
+
+		bool IsLatin(char Character)
+		{
+			return (Character >= 'A' && Character <= 'Z') || (Character >= 'a' && Character <= 'z');
+		}
 	}
 
 	std::size_t Utf8SequenceLength(std::string_view Text)
@@ -174,7 +203,34 @@ namespace Weltall
 
 	const FMesCharacters& FMesCharacters::Of(const FMesEncoding& Encoding)
 	{
-		return Encoding.IsJapanese() ? Japanese() : Font();
+		return Encoding.IsJapanese() ? Japanese() : Encoding.IsRussian() ? Russian() : Font();
+	}
+
+	const FMesCharacters& FMesCharacters::Russian()
+	{
+		static const FMesCharacters Characters = []
+		{
+			FMesCharacters Made = MakeFont();
+			Made.CodesEncoding = &FMesEncoding::Russian();
+			FMesCode Code{0, FMesEncoding::Russian().FirstLetter};
+			for (std::string_view Rest = RussianLetters; !Rest.empty(); ++Code.Code)
+			{
+				const std::size_t Length = Utf8SequenceLength(Rest);
+				Made.Set(Code, Rest.substr(0, Length));
+				Rest.remove_prefix(Length);
+			}
+			for (const FLookalike& Letter : Lookalikes)
+			{
+				Made.Read(*MesCodeOfCharacter(Letter.Plain), Letter.Letter);
+			}
+			// The letters neither has, as its text writes them.
+			for (const auto& [Lacking, Written] : {std::pair{"Ё", "Е"}, std::pair{"ё", "е"}, std::pair{"Ъ", "ь"}, std::pair{"ъ", "ь"}, std::pair{"Ь", "ь"}})
+			{
+				Made.Read(Made.CodeAt(Written)->Code, Lacking);
+			}
+			return Made;
+		}();
+		return Characters;
 	}
 
 	const FMesCharacters& FMesCharacters::Font()
@@ -198,6 +254,54 @@ namespace Weltall
 		}
 		ByCode.emplace(Wanted, std::string(Character));
 		ByCharacter.emplace(std::string(Character), Wanted);
+	}
+
+	void FMesCharacters::Read(FMesCode Code, std::string_view Character)
+	{
+		ByCharacter.insert_or_assign(std::string(Character), Key(Code));
+	}
+
+	std::string FMesCharacters::InItsLetters(std::string Text) const
+	{
+		if (!CodesEncoding->IsRussian())
+		{
+			return Text;
+		}
+		std::string Spelled;
+		for (std::size_t At = 0; At < Text.size();)
+		{
+			if (Text[At] == '{')
+			{
+				const std::size_t End = std::min(Text.find('}', At), Text.size() - 1) + 1;
+				Spelled.append(Text, At, End - At);
+				At = End;
+				continue;
+			}
+			// A word: letters of either alphabet and digits.
+			std::size_t Past = At;
+			bool bLatinOnly = false;
+			while (Past < Text.size() && (IsLatin(Text[Past]) || IsDigit(Text[Past]) || (static_cast<uint8>(Text[Past]) & 0x80) != 0))
+			{
+				bLatinOnly = bLatinOnly || (IsLatin(Text[Past]) && LookalikeOf(Text[Past]).empty());
+				++Past;
+			}
+			if (Past == At)
+			{
+				Spelled += Text[At++];
+				continue;
+			}
+			const auto IsLetter = [&](std::size_t Place) { return Place >= At && Place < Past && !IsDigit(Text[Place]); };
+			for (std::size_t Place = At; Place < Past; ++Place)
+			{
+				// A digit is a letter where it stands in a word, not in a number.
+				const bool bNumber = IsDigit(Text[Place]) && (!(IsLetter(Place - 1) || IsLetter(Place + 1)) || (Place > At && IsDigit(Text[Place - 1]))
+					|| (Place + 1 < Past && IsDigit(Text[Place + 1])));
+				const std::string_view Letter = bLatinOnly || bNumber ? std::string_view() : LookalikeOf(Text[Place]);
+				Spelled += Letter.empty() ? std::string_view(Text).substr(Place, 1) : Letter;
+			}
+			At = Past;
+		}
+		return Spelled;
 	}
 
 	std::string_view FMesCharacters::CharacterOf(FMesCode Code) const

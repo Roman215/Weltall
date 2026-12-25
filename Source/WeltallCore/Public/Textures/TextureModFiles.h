@@ -29,6 +29,8 @@ namespace Weltall
 	public:
 		WELTALLCORE_API explicit FTextureModFiles(FReportLine InReport);
 
+		/** How the packs a link stands for are opened; without it none are. */
+		void SetLinkedPacks(FOpenLinkedPack Open) { OpenLinked = std::move(Open); }
 		/**
 		 * Finds every replacement below Folder but the originals. A key named twice takes the first file by path, a PNG of its
 		 * own before a sheet's picture.
@@ -85,6 +87,7 @@ namespace Weltall
 		int32 AddSheets(std::span<const FFoundTextureFile> Layouts);
 
 		FReportLine Report;
+		FOpenLinkedPack OpenLinked;
 		std::filesystem::path Root;
 		std::unordered_map<uint64, FTextureFile> Pngs;
 		std::vector<std::shared_ptr<const FSheet>> Sheets;

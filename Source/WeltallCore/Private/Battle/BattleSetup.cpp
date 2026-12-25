@@ -3,6 +3,7 @@
 #include "Battle/BattleContext.h"
 #include "Battle/BattleEnd.h"
 #include "Battle/BattleGameState.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattleParty.h"
 #include "Battle/BattlePartyStart.h"
 #include "Battle/BattleProgram.h"
@@ -131,6 +132,7 @@ namespace Weltall
 				Context.Combatants[static_cast<std::size_t>(Slot)] = FBattleCombatant::FromRecord(Record);
 				const FBattleTables::FCharacterCommands& Own = Tables.CharacterCommands(Character);
 				std::copy(Own.begin(), Own.end(), Context.Commands.begin() + FBattleContext::PartyCommandIndex(Slot, 0));
+				BattleIdsForm::Prepare(Context, Slot, Own);
 				const uint8 Drawn = Context.PartyLooks().Drawn(Character);
 				Context.DrawnCodes[static_cast<std::size_t>(Slot)] =
 					Drawn != Character ? std::optional(DrawnCodes(Own, Tables.CharacterCommands(Drawn))) : std::nullopt;
@@ -464,6 +466,7 @@ namespace Weltall
 		const FBattleRuleOptions RuleOptions = Context.RuleOptions;
 		const FGameBalance Balance = Context.Balance;
 		const std::array<uint8, 2> NewGameWeltallMultipliers = Context.NewGameWeltallMultipliers;
+		const FBattleIdsStats IdsStats = Context.IdsStats;
 		const EMesAutoAdvance AutoAdvance = Context.AutoAdvance;
 		const EBattleMessageBoxes MessageBoxes = Context.MessageBoxes;
 		Context = FBattleContext{};
@@ -479,6 +482,7 @@ namespace Weltall
 		Context.RuleOptions = RuleOptions;
 		Context.Balance = Balance;
 		Context.NewGameWeltallMultipliers = NewGameWeltallMultipliers;
+		Context.IdsStats = IdsStats;
 		Context.AutoAdvance = AutoAdvance;
 		Context.MessageBoxes = MessageBoxes;
 		Context.Formation = Formation;

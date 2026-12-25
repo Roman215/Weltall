@@ -4,12 +4,15 @@
 	<gameActivityImportAdditions>
 		<insert>
 <![CDATA[
+import android.content.UriPermission;
 import android.database.Cursor;
+import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import java.io.Closeable;
 import java.io.FilterInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -39,6 +42,8 @@ import java.util.zip.ZipOutputStream;
 	private String weltallFilesPath = "";
 
 	public native void nativeWeltallFiles(int state, int failure, String name, int file, int files, long copied, long total, String detail);
+	/** Takes the open file: true when it is a texture pack to be read where it lies, and the game has noted its address. */
+	public native boolean nativeWeltallLinkPack(int file, String name, String address);
 
 	/** Opens the picker for a transfer: the folder files picked go into or come from, or the file copied out, and the name offered. */
 	public void AndroidThunkJava_WeltallFiles(final int kind, final String path, final String title)
@@ -743,9 +748,86 @@ import java.util.zip.ZipOutputStream;
 		return false;
 	}
 
+	/** A file the player picked before, open for reading by its address: its descriptor, the caller's from here on, or -1. */
+	public int AndroidThunkJava_WeltallOpenFile(String address)
+	{
+		Uri file = Uri.parse(address);
+		if (!"content".equals(file.getScheme()))
+		{
+			return -1;
+		}
+		try (ParcelFileDescriptor opened = getContentResolver().openFileDescriptor(file, "r"))
+		{
+			return opened == null ? -1 : opened.detachFd();
+		}
+		catch (IOException | RuntimeException e)
+		{
+			return -1;
+		}
+	}
+
+	/** Whether the dialog that takes typed text is open. */
+	public boolean AndroidThunkJava_WeltallIsTyping()
+	{
+		return virtualKeyboardAlert != null && virtualKeyboardAlert.isShowing();
+	}
+
+	/** The permission to read the files at these addresses (one a line) kept, every other given back. */
+	public void AndroidThunkJava_WeltallKeepFiles(String addresses)
+	{
+		HashSet<String> kept = new HashSet<String>(Arrays.asList(addresses.split("\n")));
+		for (UriPermission permission : getContentResolver().getPersistedUriPermissions())
+		{
+			if (!kept.contains(permission.getUri().toString()))
+			{
+				weltallForget(permission.getUri());
+			}
+		}
+	}
+
+	private void weltallForget(Uri file)
+	{
+		try
+		{
+			getContentResolver().releasePersistableUriPermission(file, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+		}
+		catch (SecurityException e)
+		{
+		}
+	}
+
+	/**
+	 * A large texture pack's zip read where the player keeps it from now on, the permission to read it kept when the game
+	 * restarts. False where it is unpacked after all: a small pack, another mod, or a place that allows neither (an online
+	 * one, which gives a file's bytes in order only).
+	 */
+	private boolean weltallLinkPack(Uri picked, String zipName)
+	{
+		int file = AndroidThunkJava_WeltallOpenFile(picked.toString());
+		if (file == -1)
+		{
+			return false;
+		}
+		try
+		{
+			getContentResolver().takePersistableUriPermission(picked, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+		}
+		catch (SecurityException e)
+		{
+			weltallClose(ParcelFileDescriptor.adoptFd(file));
+			return false;
+		}
+		if (nativeWeltallLinkPack(file, zipName, picked.toString()))
+		{
+			return true;
+		}
+		weltallForget(picked);
+		return false;
+	}
+
 	/**
 	 * Every file of a zip picked unpacked into Folder (emptied first) by its path there, hidden ones left out, for the
-	 * game to add as the mod or pack it holds. A file that is no zip, or an entry whose name would leave the folder, adds
+	 * game to add as the mod or pack it holds; a large texture pack is not unpacked (weltallLinkPack). A file that is no zip, or an entry whose name would leave the folder, adds
 	 * nothing. Its progress is how much of the zip is read.
 	 */
 	private void weltallUnzipMod(String folder, Uri picked) throws WeltallFilesFailure
@@ -754,6 +836,11 @@ import java.util.zip.ZipOutputStream;
 		long total = weltallSize(picked);
 		File into = new File(folder);
 		weltallDeleteTree(into);
+		if (weltallLinkPack(picked, zipName))
+		{
+			nativeWeltallFiles(WELTALL_DONE, 0, zipName, 0, 0, 0, 0, "");
+			return;
+		}
 		into.mkdirs();
 		WeltallCountingStream counted;
 		ZipInputStream zip;

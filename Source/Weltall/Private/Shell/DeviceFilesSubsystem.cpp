@@ -8,12 +8,15 @@
 #include "Android/AndroidApplication.h"
 #include "Android/AndroidJNI.h"
 #include "Async/Async.h"
+#include "Foundation/DescriptorByteSource.h"
+#include "Foundation/ZipArchive.h"
 #include "GenericPlatform/GenericPlatformOutputDevices.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/DateTime.h"
 #include "Misc/OutputDeviceRedirector.h"
 #include "Misc/ScopeLock.h"
+#include "Rendering/TextureMods.h"
 #include "Shell/GameAssetsSubsystem.h"
 #include "Shell/GameDiscsSubsystem.h"
 #include "Shell/PlayerFolders.h"
@@ -45,6 +48,8 @@ namespace
 		/** The folder holding Mods and Assets, where a mod added goes. */
 		std::filesystem::path Root;
 		std::vector<Weltall::FModItem> Mods;
+		/** The pack the transfer that runs linked instead of unpacking it. */
+		std::optional<Weltall::FAddedMod> Linked;
 		/** Listings taken, and the one Mods came from: an earlier listing that ends later never replaces a later one. */
 		uint64 Listings = 0;
 		uint64 ModsListing = 0;
@@ -95,6 +100,33 @@ namespace
 		return Kind == Weltall::EDeviceTransfer::ModZip || Kind == Weltall::EDeviceTransfer::ModFolder;
 	}
 
+	/** A file the player picked before, opened again by its address: on any thread. */
+	Weltall::TResult<std::unique_ptr<Weltall::IByteSource>> OpenPicked(const std::string& Address)
+	{
+		JNIEnv* Env = FAndroidApplication::GetJavaEnv();
+		static const jmethodID Method = FJavaWrapper::FindMethod(Env, FJavaWrapper::GameActivityClassID, "AndroidThunkJava_WeltallOpenFile", "(Ljava/lang/String;)I", false);
+		const int File = FJavaWrapper::CallIntMethod(Env, FJavaWrapper::GameActivityThis, Method, *FJavaHelper::ToJavaString(Env, UTF8_TO_TCHAR(Address.c_str())));
+		if (File < 0)
+		{
+			return Weltall::MakeError("the file was moved or deleted (" + Address + ")");
+		}
+		auto Source = Weltall::FDescriptorByteSource::Take(File);
+		return Source ? Weltall::TResult<std::unique_ptr<Weltall::IByteSource>>(std::move(*Source)) : Weltall::TResult<std::unique_ptr<Weltall::IByteSource>>(Source.Error());
+	}
+
+	/** Keeps Android's permission to read the packs linked below Root, and gives back that for any other file. */
+	void KeepLinkedPacks(const std::filesystem::path& Root)
+	{
+		FString Kept;
+		for (const std::string& Address : Weltall::LinkedPackAddresses(Root))
+		{
+			Kept += FString(UTF8_TO_TCHAR(Address.c_str())) + TEXT("\n");
+		}
+		JNIEnv* Env = FAndroidApplication::GetJavaEnv();
+		static const jmethodID Method = FJavaWrapper::FindMethod(Env, FJavaWrapper::GameActivityClassID, "AndroidThunkJava_WeltallKeepFiles", "(Ljava/lang/String;)V", false);
+		FJavaWrapper::CallVoidMethod(Env, FJavaWrapper::GameActivityThis, Method, *FJavaHelper::ToJavaString(Env, Kept));
+	}
+
 	/** The mods below Root listed after a change there, then what it took out deleted: slow for a large mod, so off the game's thread. */
 	void ListModsAfterChange(const std::filesystem::path& Root)
 	{
@@ -104,7 +136,7 @@ namespace
 			FScopeLock Lock(&Transfer.Lock);
 			Listing = ++Transfer.Listings;
 		}
-		std::vector<Weltall::FModItem> Listed = Weltall::ListMods(Root);
+		std::vector<Weltall::FModItem> Listed = Weltall::ListMods(Root, OpenPicked);
 		{
 			FScopeLock Lock(&Transfer.Lock);
 			if (Listing > Transfer.ModsListing)
@@ -158,7 +190,14 @@ JNI_METHOD void Java_com_epicgames_unreal_GameActivity_nativeWeltallFiles(JNIEnv
 	const bool bModCopied = IsModTransfer(Kind) && Now == Weltall::ETransferState::Done;
 	if (bModCopied)
 	{
-		AddCopiedMod(Now, Why, Added, Named);
+		{
+			FScopeLock Lock(&Transfer.Lock);
+			Added = std::exchange(Transfer.Linked, std::nullopt);
+		}
+		if (!Added)
+		{
+			AddCopiedMod(Now, Why, Added, Named);
+		}
 	}
 	{
 		FScopeLock Lock(&Transfer.Lock);
@@ -202,8 +241,44 @@ JNI_METHOD void Java_com_epicgames_unreal_GameActivity_nativeWeltallFiles(JNIEnv
 			FScopeLock Lock(&Transfer.Lock);
 			Root = Transfer.Root;
 		}
+		KeepLinkedPacks(Root);
 		ListModsAfterChange(Root);
 	}
+}
+
+JNI_METHOD jboolean Java_com_epicgames_unreal_GameActivity_nativeWeltallLinkPack(JNIEnv* Env, jobject, jint File, jstring Name, jstring Address)
+{
+	const FString Named = FJavaHelper::FStringFromParam(Env, Name);
+	const std::string Picked = Utf8(FJavaHelper::FStringFromParam(Env, Address));
+	auto Source = Weltall::FDescriptorByteSource::Take(File);
+	if (!Source || (*Source)->Size() < Weltall::LeastLinkedPackBytes)
+	{
+		return JNI_FALSE;
+	}
+	const uint64 Bytes = (*Source)->Size();
+	const auto Zip = Weltall::FZipArchive::Open(std::move(*Source));
+	if (!Zip)
+	{
+		UE_LOG(LogWeltall, Log, TEXT("%s is not read where it is: %hs"), *Named, Zip.Error().Message.c_str());
+		return JNI_FALSE;
+	}
+	std::filesystem::path Root;
+	{
+		FSharedTransfer& Transfer = Shared();
+		FScopeLock Lock(&Transfer.Lock);
+		Root = Transfer.Root;
+	}
+	const Weltall::FModAddition Addition = Weltall::LinkPack(**Zip, {Picked, Bytes}, Root, Utf8(Named));
+	if (!Addition.Added)
+	{
+		UE_LOG(LogWeltall, Log, TEXT("%s is not read where it is: %hs"), *Named, Addition.Detail.c_str());
+		return JNI_FALSE;
+	}
+	UE_LOG(LogWeltall, Log, TEXT("Added %s, read where it is: %d files, %llu bytes"), *Named, Addition.Added->Files, Bytes);
+	FSharedTransfer& Transfer = Shared();
+	FScopeLock Lock(&Transfer.Lock);
+	Transfer.Linked = Addition.Added;
+	return JNI_TRUE;
 }
 #endif
 
@@ -219,6 +294,8 @@ void UDeviceFilesSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 	// The mods' changes that waited for this start are made as the mods are looked for.
 	Collection.InitializeDependency<UGameModsSubsystem>();
 	Owner() = this;
+	// Before the assets are looked for, which they are once the settings are read.
+	TextureMods().SetLinkedPacks(OpenPicked);
 	Async(EAsyncExecution::ThreadPool, [Root = PlayerFoldersRoot()]() { ListModsAfterChange(Root); });
 #endif
 }
@@ -260,7 +337,11 @@ Weltall::EModRemoval UDeviceFilesSubsystem::RemoveMod(const std::filesystem::pat
 	{
 		GetGameInstance()->GetSubsystem<UGameAssetsSubsystem>()->Assets().ReloadReplacements();
 	}
-	Async(EAsyncExecution::ThreadPool, [Root]() { ListModsAfterChange(Root); });
+	Async(EAsyncExecution::ThreadPool, [Root]()
+	{
+		KeepLinkedPacks(Root);
+		ListModsAfterChange(Root);
+	});
 	return Removal;
 #else
 	return Weltall::EModRemoval::Failed;

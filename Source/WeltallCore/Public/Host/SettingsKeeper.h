@@ -27,6 +27,10 @@ namespace Weltall
 		FSettingsKeeper& operator=(const FSettingsKeeper&) = delete;
 
 		const FPlayerSettings& Settings() const { return Current; }
+		/** The player's controls as the game played reads them (FControlBindings::ForGame): what a host plays and shows buttons by. */
+		const FControlBindings& PlayedControls() const { return Played; }
+		/** Whether the game now played has the Japanese commands: whatever follows the settings is told where that changes. */
+		WELTALLCORE_API void SetJapaneseCommands(bool bInJapaneseCommands);
 		const std::filesystem::path& SettingsFile() const { return File; }
 
 		/** Told after every change the player makes to the settings. */
@@ -75,6 +79,8 @@ namespace Weltall
 		std::filesystem::path File;
 		FReportLine Report;
 		FPlayerSettings Current;
+		FControlBindings Played;
+		bool bJapaneseCommands = false;
 		std::function<void()> Changed;
 		/** Seconds since the settings last changed (the framing, the battle speed, the options screen's changes), while that is not written yet. */
 		std::optional<double> UnsavedFor;

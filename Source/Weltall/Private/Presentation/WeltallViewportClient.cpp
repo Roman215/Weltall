@@ -1,7 +1,10 @@
 #include "Presentation/WeltallViewportClient.h"
 
 #include "Engine/GameInstance.h"
+#include "Framework/Application/SlateApplication.h"
 #include "Input/TouchControlsSubsystem.h"
+#include "InputCoreTypes.h"
+#include "InputKeyEventArgs.h"
 #include "Misc/App.h"
 #include "Misc/CoreDelegates.h"
 #include "RenderGraphBuilder.h"
@@ -10,6 +13,7 @@
 #include "RenderingThread.h"
 #include "Screens/GameScreen.h"
 #include "Screens/GameScreenSubsystem.h"
+#include "Shell/AchievementsSubsystem.h"
 #include "Shell/PlayerSettingsSubsystem.h"
 #include "Shell/AndroidDisplay.h"
 #include "Shell/GraphicsStart.h"
@@ -78,6 +82,36 @@ void UWeltallViewportClient::Draw(FViewport* InViewport, FCanvas* SceneCanvas)
 		AddTouchControlsPasses(GraphBuilder, Output, Touch);
 		GraphBuilder.Execute();
 	});
+}
+
+UAchievementsSubsystem* UWeltallViewportClient::Typist() const
+{
+	UAchievementsSubsystem* Achievements = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UAchievementsSubsystem>() : nullptr;
+	return Achievements != nullptr && Achievements->IsTyping() ? Achievements : nullptr;
+}
+
+bool UWeltallViewportClient::InputChar(FViewport* InViewport, int32 ControllerId, TCHAR Character)
+{
+	if (UAchievementsSubsystem* Taker = Typist())
+	{
+		Taker->TypeLetter(Character);
+		return true;
+	}
+	return Super::InputChar(InViewport, ControllerId, Character);
+}
+
+bool UWeltallViewportClient::InputKey(const FInputKeyEventArgs& EventArgs)
+{
+	if (UAchievementsSubsystem* Taker = EventArgs.Key == EKeys::V && EventArgs.Event == IE_Pressed ? Typist() : nullptr)
+	{
+		// Without Alt: the two together type a letter of some keyboards.
+		const FModifierKeysState Held = FSlateApplication::Get().GetModifierKeys();
+		if ((Held.IsControlDown() || Held.IsCommandDown()) && !Held.IsAltDown())
+		{
+			Taker->Paste();
+		}
+	}
+	return Super::InputKey(EventArgs);
 }
 
 bool UWeltallViewportClient::InputTouch(FViewport* const InViewport, const FTouchId TouchId, const ETouchType::Type Type, const FVector2D& TouchLocation,

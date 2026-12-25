@@ -15,7 +15,7 @@ namespace Weltall::Sdl
 			// Where the player reaches their saves and the log through the Files app.
 			return {Program / "Settings", Program / "Saves"};
 #else
-			return ProfileOfProgram(Program, UserProfile(SdlKit::UserFolder()), LogReport);
+			return ProfileOfProgram(Program, SdlKit::UserFolder(), LogReport);
 #endif
 		}
 	}

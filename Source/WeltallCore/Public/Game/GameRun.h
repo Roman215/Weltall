@@ -20,6 +20,8 @@
 
 namespace Weltall
 {
+	class FAchievementBanner;
+	class FAchievements;
 	class FExpansionTrials;
 	class FGameFileIndex;
 	class FGameLoop;
@@ -144,6 +146,12 @@ namespace Weltall
 		/** The player's save state slots, which the states' keys save to and load from; it must outlive the run. None: the keys do nothing. */
 		void SetSaveStates(FSaveStateSlots* InStates) { StateSlots = InStates; }
 
+		/**
+		 * The game's achievements at RetroAchievements, given before the console starts: told of the discs, of every frame and
+		 * of the save states, their unlocks shown over the game and heard as the settings have it. It must outlive the run.
+		 */
+		void SetAchievements(FAchievements* InAchievements) { Achievements = InAchievements; }
+
 		/** The device's file picker, for the options screen's Saves page; a disc it adds during play gives its voices at once. It must outlive the run. */
 		WELTALLCORE_API void SetDeviceFiles(IMenuDeviceFiles* InFiles);
 
@@ -199,6 +207,9 @@ namespace Weltall
 		/** The line told over the game. */
 		FStateNotice& Notice() const { return *StateNotice; }
 
+		/** The achievements unlocked, as they are shown over the game. */
+		FAchievementBanner& UnlockBanner() const { return *AchievementBanner; }
+
 		/** A line for the log, as the setup's Report has it. */
 		WELTALLCORE_API void Report(EReport Kind, const std::string& Line) const;
 
@@ -230,6 +241,11 @@ namespace Weltall
 		void Tell(const FSaveStateTold& Told);
 		/** The message log opened over a running game at its newest message, or closed if it is open. */
 		void ToggleMessageLog();
+
+		/** The achievements follow a frame just run, the first controller as HeldPerVblank has it. */
+		void FollowAchievements();
+		/** The achievements' answers and what was unlocked, whether the game runs or not. */
+		void UpdateAchievements(double DeltaSeconds);
 
 		/** A console just started takes the other disc and the drive that looks for one it was not given. */
 		void GiveDiscs();
@@ -287,6 +303,10 @@ namespace Weltall
 		int32 ProgramRuns = -1;
 
 		std::unique_ptr<FStateNotice> StateNotice;
+		FAchievements* Achievements = nullptr;
+		/** The disc whose achievements are followed: 0 or 1, -1 before the first. */
+		int32 AchievementsDisc = -1;
+		std::unique_ptr<FAchievementBanner> AchievementBanner;
 		std::unique_ptr<FMessageLogScreen> LogScreen;
 		/** The buttons last held, and those held as the log closed: the game is not given them until they are let go. */
 		uint16 LastHeld = 0;

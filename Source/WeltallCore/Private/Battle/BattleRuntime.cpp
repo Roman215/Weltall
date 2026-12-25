@@ -113,6 +113,7 @@ namespace Weltall
 		Context.RuleOptions = Request.RuleOptions;
 		Context.Balance = Request.Balance;
 		Context.NewGameWeltallMultipliers = Request.NewGameWeltallMultipliers;
+		Context.IdsStats = Request.IdsStats;
 		Context.AutoAdvance = Request.AutoAdvance;
 		Context.MessageBoxes = Request.MessageBoxes;
 	}

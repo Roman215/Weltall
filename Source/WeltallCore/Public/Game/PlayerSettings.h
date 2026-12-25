@@ -126,6 +126,9 @@ namespace Weltall
 		FExpansionOptions Expansions;
 		/** Whether the port asks for its newest release each time it starts. */
 		bool bCheckForUpdates = true;
+		/** Whether an achievement unlocked is shown over the game, and whether it is heard. */
+		bool bAchievementMessages = true;
+		bool bAchievementSound = true;
 		FControlBindings Controls = FControlBindings::Defaults();
 	};
 

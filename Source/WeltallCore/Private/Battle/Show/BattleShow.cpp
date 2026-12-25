@@ -414,6 +414,16 @@ namespace Weltall
 		Playback.BoardGear(Slot);
 	}
 
+	void FBattleShow::ChangeForm(uint8 Slot)
+	{
+		Playback.ChangeForm(Slot);
+	}
+
+	void FBattleShow::ChangeGearForm(uint8 Slot)
+	{
+		Playback.ChangeGearForm(Slot);
+	}
+
 	void FBattleShow::FinishLoads()
 	{
 		Playback.FinishLoads();

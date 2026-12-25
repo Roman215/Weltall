@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Achievements/Achievements.h"
 #include "App/DiscFolderChooser.h"
 #include "App/PlayerFiles.h"
 #include "App/SystemWebPages.h"
@@ -7,6 +8,7 @@
 #include "Host/PlayerControls.h"
 #include "Host/UpdateCheck.h"
 #include "Input/DeviceInput.h"
+#include "Input/TextTyping.h"
 #include "Kit/Window.h"
 
 #include <SDL3/SDL_events.h>
@@ -88,6 +90,9 @@ namespace Weltall::Sdl
 		FPlayerFiles Files;
 		FSystemWebPages Web;
 		FUpdateCheck Updates;
+		/** None in a run nobody attends: it would play for the player's account. */
+		std::unique_ptr<FAchievements> Achievements;
+		FTextTyping TextTyping;
 		FPlayerControls Controls;
 		FDeviceInput Input;
 		std::unique_ptr<SdlKit::FWindow> Window;

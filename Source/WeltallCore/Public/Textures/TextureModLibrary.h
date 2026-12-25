@@ -48,7 +48,9 @@ namespace Weltall
 		/** Finish. */
 		WELTALLCORE_API virtual ~FTextureModLibrary() override;
 
-		/** Takes the settings; while replacements are on, finds the pictures the folder holds again. The same settings do nothing. */
+		/** How the packs kept outside the game's folders are opened (FLinkedTexturePack), from the next time the pictures are found. */
+		void SetLinkedPacks(FOpenLinkedPack Open) { Files.SetLinkedPacks(std::move(Open)); }
+		/** Takes the settings. The folder's pictures are found as replacements are switched on, and not again until they were off. */
 		WELTALLCORE_API void Configure(const FTextureModSettings& InSettings);
 		/** Replacing or capturing. */
 		bool IsActive() const { return Settings.bReplacements || Settings.bCapture; }

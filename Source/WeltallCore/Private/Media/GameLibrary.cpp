@@ -140,7 +140,7 @@ namespace Weltall
 			{
 				return {File, Text::NotPlayStation};
 			}
-			if (*Boot == "SLUS_006.64" || *Boot == "SLUS_006.69")
+			if (*Boot == "SLUS_006.64" || *Boot == "SLUS_006.69" || *Boot == "XENOGEAR.EXE")
 			{
 				return {File, Text::ChangedUsa};
 			}

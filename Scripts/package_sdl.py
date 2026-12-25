@@ -34,7 +34,8 @@ import recomplauncher
 PROJECT = package.REPO / "out" / "package" / "WeltallSdl"
 BUILDS = package.BUILDS / "Sdl"
 SOURCE = "Source/WeltallSdl"
-PROJECT_PATHS = ["Source/WeltallCore", SOURCE, "Shaders", "Content/Story", "Content/Examples", "Config/DefaultGame.ini", "ThirdParty/Catch2", "Docs"]
+PROJECT_PATHS = ["Source/WeltallCore", "Source/ThirdParty", SOURCE, "Shaders", "Content/Story", "Content/Examples", "Config/DefaultGame.ini",
+                 "ThirdParty/Catch2", "Docs"]
 PRESETS = {"Windows": "windows", "Linux": "linux-release"}
 PROGRAMS = {"Windows": "WeltallSdl.exe", "Linux": "WeltallSdl"}
 # What the build puts beside the program for it.

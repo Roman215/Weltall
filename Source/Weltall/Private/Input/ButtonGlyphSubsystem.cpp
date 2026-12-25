@@ -119,7 +119,7 @@ void UButtonGlyphSubsystem::Deinitialize()
 
 Weltall::FButtonGlyph UButtonGlyphSubsystem::Glyph(Weltall::EPadButton Button) const
 {
-	return Weltall::ButtonGlyph(Button, GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().Controls, IconSet());
+	return Weltall::ButtonGlyph(Button, GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->PlayedControls(), IconSet());
 }
 
 Weltall::EButtonIconSet UButtonGlyphSubsystem::IconSet() const

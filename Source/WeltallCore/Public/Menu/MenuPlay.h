@@ -30,12 +30,12 @@ namespace Weltall
 		 * The menu asked for by Request over a new game on a disc (its kernel the executable), Disc the
 		 * disc's number (1 or 2), its system effects to Sound (none: not heard), the player's settings to
 		 * Settings (none: the original's menus), its keys to Keys (none: no Controls page), the title's Exit to
-		 * Quit (none: no Exit orb), the party in its player's order (bArrangesParty: FMenuServices's). The disc,
-		 * the sound, the settings and the keys must outlive the play.
+		 * Quit (none: no Exit orb), the party in its player's order (bArrangesParty: FMenuServices's), the text typed for the
+		 * achievements' page from Typing (none: no such page). The disc and all these must outlive the play.
 		 */
 		WELTALLCORE_API static TResult<std::unique_ptr<FMenuPlay>> NewGame(const FCdImage& Image, const FPsxExecutable& Executable, int32 Disc,
 			const FMenuRequest& Request, IMenuSound* Sound, IMenuSettings* Settings = nullptr, IMenuKeys* Keys = nullptr,
-			std::function<void()> Quit = nullptr, bool bArrangesParty = false);
+			std::function<void()> Quit = nullptr, bool bArrangesParty = false, IMenuTyping* Typing = nullptr);
 
 		FMenuPlay(const FMenuPlay&) = delete;
 		FMenuPlay& operator=(const FMenuPlay&) = delete;

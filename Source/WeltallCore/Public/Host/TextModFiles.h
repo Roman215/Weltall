@@ -14,9 +14,10 @@ namespace Weltall
 {
 	class FGameLibrary;
 	enum class EDiscEdition : uint8;
+	enum class EDiscLanguage : uint8;
 
-	/** The characters of the font an edition's discs have. */
-	WELTALLCORE_API const FMesCharacters& CharactersOf(EDiscEdition Edition);
+	/** The characters of the font an edition's discs in a language have. */
+	WELTALLCORE_API const FMesCharacters& CharactersOf(EDiscEdition Edition, EDiscLanguage Language);
 
 	/**
 	 * The player's font sheet in Folder (Assets/font: font.tsv, font.png) for a font with Characters, none where neither is

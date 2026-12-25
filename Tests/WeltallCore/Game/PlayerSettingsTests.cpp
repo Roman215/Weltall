@@ -66,7 +66,7 @@ namespace
 		Settings.BattleMessageBoxes = EBattleMessageBoxes::Fitted;
 		Settings.bNewGamePlusAnyTime = true;
 		Settings.Balance = {ERewardRate::OneAndAHalf, ERewardRate::Quadruple, EEncounterRate::Quarter, true, false, EDeathblowPractice::Quadruple,
-			EBattleRules::Rebalanced, EArenaRules::Expert, false, true};
+			EBattleRules::Rebalanced, EArenaRules::Expert, false, true, true};
 		Settings.PerfectWorks = {true, false, EPerfectWorksPortraits::Resized, true, false, false, true, false, true, true};
 		Settings.Expansions = {false, "Elly's errand"};
 		return Settings;
@@ -242,9 +242,12 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ReadPlayerSettings("controls.controller_icons = invalid\n").Controls.ControllerIcons == EControllerIcons::Automatic);
 	CHECK(ReadPlayerSettings("controls.original_button_icons = true\n").Controls.bOriginalButtonIcons);
 	CHECK_FALSE(ReadPlayerSettings("controls.original_button_icons = invalid\n").Controls.bOriginalButtonIcons);
-	CHECK(ValueOf(Defaults, "controls.button_layout") == "usa");
+	CHECK(ValueOf(Defaults, "controls.button_layout") == "original");
 	CHECK(ReadPlayerSettings("controls.button_layout = circle_confirms\n").Controls.ButtonLayout == EButtonLayout::CircleConfirms);
-	CHECK(ReadPlayerSettings("controls.button_layout = invalid\n").Controls.ButtonLayout == EButtonLayout::Usa);
+	CHECK(ReadPlayerSettings("controls.button_layout = cross_confirms\n").Controls.ButtonLayout == EButtonLayout::Usa);
+	CHECK(ReadPlayerSettings("controls.button_layout = invalid\n").Controls.ButtonLayout == EButtonLayout::Original);
+	// Version 1.1.0 wrote every player's untouched layout so, on a Japanese disc too, which has another.
+	CHECK(ReadPlayerSettings("controls.button_layout = usa\n").Controls.ButtonLayout == EButtonLayout::Original);
 	CHECK_FALSE(ReadPlayerSettings("camera.steady_follow = false\n").Camera.bSteadyFollow);
 	CHECK(ValueOf(Defaults, "game.text_speed") == "double");
 	CHECK(ReadPlayerSettings("game.text_speed = original\n").TextSpeed == EMesTextSpeed::Original);
@@ -268,6 +271,7 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Defaults, "balance.battle_rules") == "original");
 	CHECK(ValueOf(Defaults, "balance.arena_rules") == "original");
 	CHECK(ValueOf(Defaults, "balance.damage_cap") == "true");
+	CHECK(ValueOf(Defaults, "balance.system_id") == "false");
 	CHECK(ReadPlayerSettings("balance.arena_rules = basic\n").Balance.ArenaRules == EArenaRules::Basic);
 	CHECK(ReadPlayerSettings("balance.experience = 3x\n").Balance.Experience == ERewardRate::Triple);
 	CHECK(ReadPlayerSettings("balance.experience = 0x\n").Balance.Experience == ERewardRate::None);
@@ -328,6 +332,7 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Text, "balance.battle_rules") == "rebalanced");
 	CHECK(ValueOf(Text, "balance.arena_rules") == "expert");
 	CHECK(ValueOf(Text, "balance.damage_cap") == "false");
+	CHECK(ValueOf(Text, "balance.system_id") == "true");
 	CHECK(ValueOf(Text, "mods.perfect_works") == "true");
 	CHECK(ValueOf(Text, "mods.perfect_works.portraits") == "resized");
 	CHECK(ValueOf(Text, "mods.perfect_works.title_screen") == "false");
