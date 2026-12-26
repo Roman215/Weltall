@@ -1,6 +1,7 @@
 #include "Menu/MenuMember.h"
 
 #include "Game/GameState.h"
+#include "Game/PartyChange.h"
 
 #include <algorithm>
 
@@ -296,15 +297,11 @@ namespace Weltall
 		// One of the two is in the party's column, the other in the reserve's.
 		const int32 Slot = Column == 0 ? Row : PickedRow;
 		const std::size_t Reserved = static_cast<std::size_t>(Column == 0 ? PickedRow + PickedTop : Row + Top);
-		uint16 Locked = Services.Game->LockedCharacters();
-		if (Request.bKeepParty)
-		{
-			Locked |= static_cast<uint16>(~(Services.Game->JoinedCharacters() & Services.Game->MenuCharacters()));
-		}
+		const uint16 Locked = Services.Game->LockedCharacters();
 		uint8& InParty = Flags[static_cast<std::size_t>(MenuFlag::Party + Slot)];
 		uint8& Outside = Reserve[Reserved];
 		const auto Movable = [Locked](uint8 Character) { return Character != FGameState::EmptySlot && (Locked >> Character & 1) == 0; };
-		if (!Movable(InParty) || !Movable(Outside))
+		if (!Movable(InParty) || !Movable(Outside) || (Request.bKeepParty && !PartyChange::Allows(*Services.Game, InParty, Outside)))
 		{
 			return false;
 		}

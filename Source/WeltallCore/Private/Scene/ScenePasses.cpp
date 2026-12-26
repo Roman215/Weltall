@@ -261,6 +261,14 @@ namespace Weltall
 		return AntiAliasing == EFieldAntiAliasing::Msaa && !FailsMultisampling(AndroidAdapter) ? ScenePasses::MsaaSamples : 1;
 	}
 
+	FScenePixelShader ScenePixelShader(EFieldTextureFilter Filter, EFieldTextureFilter SpriteFilter, bool bReplaced)
+	{
+		FScenePixelShader Shader;
+		Shader.bReplaced = bReplaced;
+		Shader.bFiltered = Filter != EFieldTextureFilter::Nearest || SpriteFilter != EFieldTextureFilter::Nearest;
+		Shader.bUpscaled = UpscalesTextures(Filter, SpriteFilter);
+		return Shader;
+	}
 
 	std::vector<FSceneRunDraw> SceneRunDraws(const FFieldSceneDraw& Draw, int32 First, int32 End)
 	{
@@ -275,6 +283,7 @@ namespace Weltall
 			Base.VertexCount = Run.VertexCount;
 			Base.Pass = Run.Pass;
 			Base.Blend = BlendOf(Run);
+			Base.bWhole = Run.bWhole && Base.Blend == ESceneBlend::None;
 			Base.EntryMargin = EntryMarginOf(Run);
 			Base.bSlopeMargin = Run.Rule == EFieldDepthRule::Scenery;
 			Base.ColorScale = bBlended && Run.Blend == EBlendMode::AddQuarter ? QuarterShare : 1.0f;

@@ -4,6 +4,7 @@
 #include "Battle/Show/BattleHudButtons.h"
 #include "Battle/Show/BattleHudGpu.h"
 #include "Battle/Show/BattleShowHud.h"
+#include "Game/CharacterLooks.h"
 #include "Text/MesRender.h"
 
 #include <algorithm>
@@ -342,6 +343,17 @@ namespace Weltall
 		return Deathblow < 16 && (Learned & (0x8000u >> Deathblow)) != 0;
 	}
 
+	std::span<const uint8> FBattleHud::SlotDeathblowName(uint8 Slot, uint8 Deathblow) const
+	{
+		const bool bFighter = Battle->IsIdsFighter(Slot);
+		if (bFighter && Deathblow < FIdsFighter::DeathblowCount && !Battle->IdsFighter->Names[Deathblow].empty())
+		{
+			return Battle->IdsFighter->Names[Deathblow];
+		}
+		const uint8 Table = bFighter ? FCharacterLooks::GrownEmeralda : Battle->PartyLooks().Drawn(Battle->PartyCharacters[Slot]);
+		return Text.Tables != nullptr ? Text.Tables->String(Table, Deathblow) : std::span<const uint8>{};
+	}
+
 	void FBattleHud::DrawDeathblowHints(uint8 Slot)
 	{
 		if (!bCommandHudMade)
@@ -445,7 +457,7 @@ namespace Weltall
 			Quad.Page = MenuGpu::TexturePage(0, 0, HintTextX, 0);
 			Quad.Clut = Plane != 0 ? OddTextClut : EvenTextClut;
 		}
-		const std::span<const uint8> Name = Text.Tables != nullptr ? Text.Tables->String(Battle->PartyLooks().Drawn(Battle->PartyCharacters[Slot]), Deathblow) : std::span<const uint8>{};
+		const std::span<const uint8> Name = SlotDeathblowName(Slot, Deathblow);
 		if (Name.empty())
 		{
 			FaultState = EBattleHudFault::MessageOutsideTable;

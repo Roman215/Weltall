@@ -7,7 +7,6 @@
 #include "Rendering/VramTexture.h"
 #include "Scene/FieldSceneDraw.h"
 #include "Textures/TextureModLibrary.h"
-#include "Textures/TextureReplacementTables.h"
 
 #include <utility>
 
@@ -18,9 +17,9 @@ namespace Weltall::Sdl
 	{
 	}
 
-	int64 FGpuDisplayDevice::MostBlockPixels(SDL_GPUDevice* Device)
+	FSurfaceAtlas FGpuDisplayDevice::SurfaceAtlas(SDL_GPUDevice* Device)
 	{
-		return MostTextureBlockPixels(SdlKit::MostTextureSize, SDL_GPUTextureSupportsFormat(Device, SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, SDL_GPU_TEXTURETYPE_2D,
+		return SurfaceAtlasFor(SdlKit::MostTextureSize, SDL_GPUTextureSupportsFormat(Device, SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM, SDL_GPU_TEXTURETYPE_2D,
 			SDL_GPU_TEXTUREUSAGE_SAMPLER));
 	}
 

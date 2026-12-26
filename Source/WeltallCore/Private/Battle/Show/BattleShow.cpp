@@ -472,7 +472,7 @@ namespace Weltall
 
 	TResult<FBattleSpriteFile> FBattleShow::ReadAttacks(uint8 Character) const
 	{
-		if (Character >= FBattleSpriteFiles::CharacterCount)
+		if (Character >= FBattleSpriteFiles::CharacterCount && Character != FBattleSpriteFiles::IdsFighter)
 		{
 			return MakeError("a party slot without a character reads an attack file");
 		}

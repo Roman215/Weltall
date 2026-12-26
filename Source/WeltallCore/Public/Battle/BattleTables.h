@@ -1,10 +1,12 @@
 #pragma once
 
 #include "Battle/BattleCommand.h"
+#include "Battle/IdsFighter.h"
 #include "Foundation/Result.h"
 #include "Foundation/Types.h"
 
 #include <array>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -47,6 +49,8 @@ namespace Weltall
 		const std::array<FBattleItem, ItemCount>& Items() const { return BattleItems; }
 		/** Each copied weapon's attack: for Billy's ether ammunition, its element. */
 		const std::array<uint8, AmmunitionCount>& AmmunitionAttacks() const { return Ammunition; }
+		/** Id's own fighter on a disc patched with the System ID mod; null on any other. */
+		const FIdsFighter* IdsFighter() const { return Id ? &*Id : nullptr; }
 
 	private:
 		std::vector<FCharacterCommands> Characters;
@@ -54,5 +58,6 @@ namespace Weltall
 		std::array<FBattleCommand, EnemyCommandCount> Enemies{};
 		std::array<FBattleItem, ItemCount> BattleItems{};
 		std::array<uint8, AmmunitionCount> Ammunition{};
+		std::optional<FIdsFighter> Id;
 	};
 }

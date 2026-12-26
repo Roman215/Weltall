@@ -23,7 +23,7 @@ void UWeltallViewportClient::Init(FWorldContext& WorldContext, UGameInstance* Ow
 {
 	Super::Init(WorldContext, OwningGameInstance, bCreateNewAudioDevice);
 	bDisableWorldRendering = true;
-	AndroidDisplay::FollowRefreshRate();
+	FollowRefreshRate();
 	FCoreDelegates::ApplicationHasEnteredForegroundDelegate.AddUObject(this, &UWeltallViewportClient::FollowRefreshRate);
 	if (!GIsEditor && FApp::CanEverRender())
 	{
@@ -39,7 +39,8 @@ void UWeltallViewportClient::BeginDestroy()
 
 void UWeltallViewportClient::FollowRefreshRate()
 {
-	AndroidDisplay::FollowRefreshRate();
+	const UPlayerSettingsSubsystem* Settings = GetGameInstance() != nullptr ? GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>() : nullptr;
+	AndroidDisplay::FollowRefreshRate(Settings != nullptr ? Settings->Settings().Display.FrameRate : 0);
 }
 
 void UWeltallViewportClient::KeepFullscreen(bool bFullscreen)

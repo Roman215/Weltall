@@ -3,6 +3,7 @@
 #include "Foundation/Report.h"
 #include "Foundation/Types.h"
 #include "Scene/ScenePictures.h"
+#include "Textures/SurfaceAtlas.h"
 #include "Textures/TextureFiles.h"
 
 #include <filesystem>
@@ -16,7 +17,7 @@ namespace Weltall
 	/** A texture pack's picture as RGBA, whichever of its formats the file holds (ReadPictureFile). Null, with a warning, when it cannot be read. Any thread. */
 	WELTALLCORE_API std::shared_ptr<FTextureModImage> ReadTexturePicture(const std::filesystem::path& Root, const FTextureFile& File, const FReportLine& Report);
 
-	/** A picture in Xenogears HD's BC7 as its blocks (FTextureModImage::Blocks). Null, with a warning, when it cannot be read. Any thread. */
-	WELTALLCORE_API std::shared_ptr<FTextureModImage> ReadTexturePictureBlocks(const std::filesystem::path& Root, const FTextureFile& File, int64 MaxPixels,
+	/** A whole surface's picture in Xenogears HD's BC7 as Atlas takes it. Null, with a warning, when it cannot be read. Any thread. */
+	WELTALLCORE_API std::shared_ptr<FTextureModImage> ReadSurfacePicture(const std::filesystem::path& Root, const FTextureFile& File, const FSurfaceAtlas& Atlas,
 		const FReportLine& Report);
 }

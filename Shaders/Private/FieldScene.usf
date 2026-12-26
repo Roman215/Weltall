@@ -56,17 +56,29 @@ void MainVS(
 	out float4 OutPosition : SV_POSITION,
 	out float2 OutTexCoord : TEXCOORD0,
 	out float3 OutColor : COLOR0,
-	nointerpolation out uint OutPolygon : TEXCOORD1,
+	nointerpolation out uint4 OutPolygon : TEXCOORD1,
 	nointerpolation out uint OutColorFlags : TEXCOORD2)
 {
 	PlaceFieldSceneCorner(VertexId, OutPosition, OutTexCoord, OutColor, OutPolygon, OutColorFlags);
 }
 
+#if DEPTH_ONLY
+// The depth of polygons without a hole: with nothing to read and no pixel left out, a GPU need not shade them to have it.
+float4 MainPS() : SV_Target0
+{
+	return 0.0;
+}
+#else
+// A draw that writes neither depth nor stencil is tested before its pixels are shaded (EARLY_TESTS): the ones it leaves out
+// would otherwise keep some GPUs from it.
+#if EARLY_TESTS
+EARLYDEPTHSTENCIL
+#endif
 float4 MainPS(
 	float4 SvPosition : SV_POSITION,
 	float2 TexCoord : TEXCOORD0,
 	float3 Color : COLOR0,
-	nointerpolation uint PolygonIndex : TEXCOORD1,
+	nointerpolation uint4 Polygon : TEXCOORD1,
 	nointerpolation uint ColorFlags : TEXCOORD2
 #if PER_SAMPLE_TEXELS
 	, uint Covered : SV_Coverage, out uint Coverage : SV_Coverage
@@ -77,8 +89,9 @@ float4 MainPS(
 	const uint Covered = 1;
 	uint Coverage;
 #endif
-	return ShadeFieldScenePixel(TexCoord, Color, PolygonIndex, ColorFlags, Covered, Coverage);
+	return ShadeFieldScenePixel(TexCoord, Color, Polygon, ColorFlags, Covered, Coverage);
 }
+#endif
 
 #include "/Weltall/Private/SceneResolveRules.ush"
 

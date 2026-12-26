@@ -56,14 +56,14 @@ namespace Weltall
 		EBlendMode PageBlend = EBlendMode::Average;
 		/** An untextured polygon drawn after a drawing mode of its own: it sets the blend mode to PageBlend as a textured one does. */
 		bool bSetsBlend = false;
-		/** A semi-transparent textured polygon's kinds of texel (TexelKinds), Any where they are not known. */
+		/** A textured polygon's kinds of texel (TexelKinds), Any where they are not known. */
 		uint8 Kinds = TexelKinds::Any;
 	};
 
 	/**
-	 * Finds the kinds of texel each semi-transparent textured item reads, from the VRAM TexelKinds follows (the one the frame is
-	 * drawn from, as the GPU will have it), so that its ordering leaves out a pass with none to draw and lets a polygon of one
-	 * kind join its neighbours.
+	 * Finds the kinds of texel each textured item reads, from what TexelKinds follows (the VRAM the frame is drawn from, as the
+	 * GPU will have it, and the pictures that stand for its texels), so that its ordering marks what has no holes, leaves out a
+	 * pass with no texels to draw and lets a polygon of one kind join its neighbours.
 	 */
 	void FindScenePolygonTexelKinds(const FFieldSceneDraw& Draw, std::span<FScenePolygonItem> Items, FTexelKindCache& TexelKinds);
 

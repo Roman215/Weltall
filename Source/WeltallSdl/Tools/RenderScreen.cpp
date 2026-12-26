@@ -3,18 +3,21 @@
 //
 //   WeltallSdlRender -Games=<folder> [-Japanese] -Seconds=S -Size=WxH -Out=<file.png> [-Every=S [-From=S]] [-Setting=key=value;...]
 //     [-Map=N [-FieldStory=N] [-FieldEntrance=K] [-Variables=<address>:<value>,...]] [-Pad=<buttons>,... [-PadStep=S]]
-//     [-State=Full] [-Mighty] [-Party=a,b,c] [-Ride=a,b,c] [-GearOf=character,gear]
+//     [-State=Full] [-Mighty] [-PartyAp=N] [-Party=a,b,c] [-Ride=a,b,c] [-GearOf=character,gear]
 //     [-Menu=Mode,Parameter [-MenuAt=S]] [-Battle=Formation,Kind [-BattleAt=S]]
 //     [-Arena=a,b,c,d,e,f [-ArenaAt=S]] [-WorldMap=Place,Entrance,Yaw,Scene [-WorldMapAt=S]]
-//     [-Textures=<folder>] [-Assets=<folder>] [-Saves=<folder>] [-Touch=None|x,y;x,y] [-Update=Unasked|Asking|Current|Failed|<version>]
+//     [-Costs] [-Textures=<folder> [-WithoutBc7]] [-Assets=<folder>] [-Saves=<folder>] [-Touch=None|x,y;x,y] [-Update=Unasked|Asking|Current|Failed|<version>]
 //     [-Achievements=<folder> [-Unlock=N [-UnlockAt=S]]]
 //
 // The game is powered on, or with -Map a new one enters that field map. -Japanese plays the Japanese release's discs.
 // -Every saves a shot every S seconds of play besides the last (the first at -From), beside it as <file>-<seconds>.png.
 // -Mighty makes everyone far stronger than any battle asks for, everything learned (MakeMightyParty).
+// -PartyAp gives everyone N AP a turn, 3 to 7.
 // -Achievements plays for the RetroAchievements account that Weltall keeps in that folder, at the service itself: what is
 // unlocked is reported there. -Unlock shows the message of the N-th of the list, from 0, as if it was unlocked.
-// -Setting takes lines of the settings file. The rest is asked for as the commandlet's options of the same names are.
+// -WithoutBc7 shows the packs as a GPU that reads no BC7 blocks does. -Costs tells what the frames from -From on took the processor to
+// play and to lay out. -Setting takes lines of the settings file.
+// The rest is asked for as the commandlet's options of the same names are.
 
 #include "Achievements/Achievements.h"
 #include "App/SystemWebPages.h"
@@ -44,12 +47,14 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -78,6 +83,8 @@ namespace
 		std::filesystem::path Out;
 		/** The texture packs shown, and the messages and font sheet; empty for none. */
 		std::filesystem::path Textures;
+		bool bWithoutBc7 = false;
+		bool bCosts = false;
 		std::filesystem::path Assets;
 		/** The saves the game reads and writes; empty for none, and saving then fails. */
 		std::filesystem::path Saves;
@@ -99,6 +106,7 @@ namespace
 		bool bFullState = false;
 		/** Everyone's figures made far stronger than any battle asks for, everything learned. */
 		bool bMightyParty = false;
+		std::optional<int32> PartyAp;
 		FStagedParty Party;
 		std::optional<FStaged> Menu;
 		std::optional<FStaged> Battle;
@@ -299,6 +307,8 @@ namespace
 		Options.Games = std::filesystem::path(Reader.Text("-Games").value_or(std::string_view()));
 		Options.Out = std::filesystem::path(Reader.Text("-Out").value_or(std::string_view()));
 		Options.Textures = std::filesystem::path(Reader.Text("-Textures").value_or(std::string_view()));
+		Options.bWithoutBc7 = Reader.Has("-WithoutBc7");
+		Options.bCosts = Reader.Has("-Costs");
 		Options.Assets = std::filesystem::path(Reader.Text("-Assets").value_or(std::string_view()));
 		Options.Saves = std::filesystem::path(Reader.Text("-Saves").value_or(std::string_view()));
 		Options.bJapanese = Reader.Has("-Japanese");
@@ -334,6 +344,8 @@ namespace
 		Options.bFullState = Reader.Text("-State").has_value();
 		Reader.Expect(!Options.bFullState || *Reader.Text("-State") == "Full", "-State");
 		Options.bMightyParty = Reader.Has("-Mighty");
+		Options.PartyAp = Reader.Number("-PartyAp");
+		Reader.Expect(!Options.PartyAp || (*Options.PartyAp >= 3 && *Options.PartyAp <= 7), "-PartyAp");
 		if (const auto Members = Reader.Numbers("-Party", 3))
 		{
 			Options.Party.Members.emplace();
@@ -443,6 +455,35 @@ namespace
 		return Frame;
 	}
 
+	/** What one part of each frame took. */
+	class FCosts
+	{
+	public:
+		template <typename TPart>
+		void Take(const TPart& Part)
+		{
+			const Uint64 Start = SDL_GetTicksNS();
+			Part();
+			Milliseconds.push_back(static_cast<double>(SDL_GetTicksNS() - Start) / SDL_NS_PER_MS);
+		}
+
+		void Tell(const char* Name)
+		{
+			if (Milliseconds.empty())
+			{
+				return;
+			}
+			std::sort(Milliseconds.begin(), Milliseconds.end());
+			const auto At = [this](double Part) { return Milliseconds[static_cast<std::size_t>(Part * static_cast<double>(Milliseconds.size() - 1))]; };
+			const double Mean = std::accumulate(Milliseconds.begin(), Milliseconds.end(), 0.0) / static_cast<double>(Milliseconds.size());
+			std::printf("%s: mean %.3f, median %.3f, 99%% %.3f, worst %.3f ms over %d frames\n", Name, Mean, At(0.5), At(0.99), Milliseconds.back(),
+				static_cast<int>(Milliseconds.size()));
+		}
+
+	private:
+		std::vector<double> Milliseconds;
+	};
+
 	std::filesystem::path ShotPath(const std::filesystem::path& Out, double Seconds)
 	{
 		char Name[32];
@@ -480,7 +521,7 @@ namespace
 			}
 		}
 		// The sound goes after the game that plays it, and what the display keeps after the game: declared first, they are let go last.
-		FTextureModLibrary Packs(LogReport, FGpuDisplayDevice::MostBlockPixels(Device));
+		FTextureModLibrary Packs(LogReport, Options.bWithoutBc7 ? SurfaceAtlasFor(SdlKit::MostTextureSize, false) : FGpuDisplayDevice::SurfaceAtlas(Device));
 		if (!Options.Textures.empty())
 		{
 			Packs.Configure({Options.Textures, true, false});
@@ -531,6 +572,8 @@ namespace
 			{
 				State.SetSavedEventVariable(Address / 2, Value);
 			}
+			// A field takes its characters as it is entered.
+			Options.Party.Apply(State);
 		});
 		if (!Started)
 		{
@@ -554,6 +597,10 @@ namespace
 			{
 				MakeMightyParty(Session->Game());
 			}
+			if (Options.PartyAp)
+			{
+				SetTurnAp(Session->Game(), static_cast<uint8>(*Options.PartyAp));
+			}
 			Options.Party.Apply(Session->Game());
 		}
 		Host.Run().SetLanguages({Library.Languages(), Library.PlayedLanguage(), EDiscLanguage::Automatic});
@@ -568,13 +615,26 @@ namespace
 		Host.Run().Menus().SetKeys(&Controls);
 		Host.Run().Menus().SetQuit([]() { SDL_Log("The title's Exit closes the game."); });
 		double NextShot = Options.From;
+		FCosts Playing;
+		FCosts LayingOut;
 		for (double Elapsed = 0.0; Elapsed + DisplaySeconds / 2 < Options.Seconds; Elapsed += DisplaySeconds)
 		{
 			Stage(Host.Run(), Achievements.get(), Options, Elapsed);
 			const std::size_t Step = static_cast<std::size_t>(Elapsed / Options.PadStep);
-			Host.Run().Update(DisplaySeconds, Step < Options.Pad.size() ? Options.Pad[Step] : FPadState{});
+			const auto Play = [&]() { Host.Run().Update(DisplaySeconds, Step < Options.Pad.size() ? Options.Pad[Step] : FPadState{}); };
 			// As a display takes a frame every tick: some of what is shown is made of the frame shown before it.
-			const FDisplayFrame Shown = Host.Capture();
+			FDisplayFrame Shown;
+			const auto LayOut = [&]() { Shown = Host.Capture(); };
+			if (Options.bCosts && Elapsed >= Options.From)
+			{
+				Playing.Take(Play);
+				LayingOut.Take(LayOut);
+			}
+			else
+			{
+				Play();
+				LayOut();
+			}
 			Unheard->Advance(DisplaySeconds);
 			if (Options.Every > 0.0 && Elapsed + DisplaySeconds >= NextShot)
 			{
@@ -585,6 +645,8 @@ namespace
 				NextShot += Options.Every;
 			}
 		}
+		Playing.Tell("playing");
+		LayingOut.Tell("laying out");
 		return SaveFrame(Device, *Renderer, Options, CaptureWhole(Host, Packs), Options.Out) ? 0 : 1;
 	}
 }

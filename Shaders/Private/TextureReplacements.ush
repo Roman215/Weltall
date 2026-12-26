@@ -1,58 +1,25 @@
 #pragma once
 
-// Replacement pictures for the texture regions a frame draws (Weltall::FTextureReplacementTables): a view's lookup gives its map, the
-// map the region a texel belongs to, and the region's two entries its picture's first tile in the atlas and its size,
-// its rectangle of the view's texels, the colours its CLUT held when the picture was matched to it, where the original
-// picture lies in the view's texels and its size (for part of a picture larger than the view's page, beyond the region),
-// and its flags: whether the picture's alpha is its pixels' kinds. What it reads is declared by the shader before it, with
-// PsxVram.ush: the textures ReplacementViews, ReplacementRegionMaps, ReplacementRegions, ReplacementPalettes, and the
-// atlases ReplacementAtlas and ReplacementBlocks; ReplacementBlocksAcross, ReplacementMask and ReplacementCount.
+// The pictures that stand for the texels a frame draws (TextureReplacementTables.ush, which says where they lie), as a pixel
+// shader draws them from their atlases. Beside what that reads, the shader before it declares the textures
+// ReplacementPalettes, ReplacementAtlas and ReplacementSurfaces, and ReplacementSurfaceShift.
+
+#include "TextureReplacementTables.ush"
 
 #define REPLACEMENT_TILE 64
 #define REPLACEMENT_ATLAS_COLUMNS 128
-#define REPLACEMENT_MAP_TEXELS 256
-#define REPLACEMENT_MAPS_ACROSS 16
-#define REPLACEMENT_NONE 0xFFFFFFFF
-#define REPLACEMENT_KINDS_FROM_ALPHA 1
-
-// From this view on, a texture is a whole surface's picture (FDrawnPicture::FirstSurfaceView): the view's 256 texels each
-// way are the whole picture, which lies in the atlas of BC7 blocks and draws every pixel as a plain texel.
-#define REPLACEMENT_FIRST_SURFACE 0x80000000
 // How many of its pixels a pixel drawn averages each way at most.
 #define REPLACEMENT_MAX_TAPS 6
-
-uint ReplacementHash(uint Key)
-{
-	Key ^= Key >> 16;
-	Key *= 0x7FEB352D;
-	Key ^= Key >> 15;
-	Key *= 0x846CA68B;
-	return Key ^ (Key >> 16);
-}
 
 // Where the original's CLUT now gives another colour than the one the picture was matched with (a fade, palette
 // animation), each channel of the picture moves as the original's did: toward black by its ratio, toward white by the
 // ratio of what was left to white.
-float3 FollowOriginalColor(float3 Painted, float3 Matched, float3 Now)
+float4 FollowOriginalColor(float4 Painted, float4 Matched, float4 Now)
 {
-	const float3 Darker = Painted * Now / max(Matched, 1.0 / 255.0);
-	const float3 Lighter = 1.0 - (1.0 - Painted) * (1.0 - Now) / max(1.0 - Matched, 1.0 / 255.0);
-	const float3 Moved = saturate(lerp(Lighter, Darker, float3(Now < Matched)));
-	return lerp(Moved, Painted, float3(Now == Matched));
-}
-
-// The map of a view's texels to its regions, none for a view without replacements.
-uint ReplacementMapOf(uint Texture)
-{
-	uint Slot = ReplacementHash(Texture) & ReplacementMask;
-	for (uint Probe = 0; Probe < 8; ++Probe)
-	{
-		const uint4 Entry = ReplacementViews.Load(int3(Slot & 1023, Slot >> 10, 0));
-		if (Entry.x == Texture) return Entry.y;
-		if (Entry.x == PSX_NO_TEXTURE) return REPLACEMENT_NONE;
-		Slot = (Slot + 1) & ReplacementMask;
-	}
-	return REPLACEMENT_NONE;
+	const float4 Darker = Painted * Now / max(Matched, 1.0 / 255.0);
+	const float4 Lighter = 1.0 - (1.0 - Painted) * (1.0 - Now) / max(1.0 - Matched, 1.0 / 255.0);
+	const float4 Moved = saturate(lerp(Lighter, Darker, float4(Now < Matched)));
+	return lerp(Moved, Painted, float4(Now == Matched));
 }
 
 // A region's picture: its size in pixels, the original picture's first texel in the view and its size in texels, its
@@ -68,9 +35,10 @@ struct FReplacementPicture
 	uint Flags;
 };
 
-uint4 ReplacementRegionEntry(uint Index)
+// The tiles a picture's side takes.
+uint ReplacementTiles(int Pixels)
 {
-	return ReplacementRegions.Load(int3(Index & 1023, Index >> 10, 0));
+	return (uint(Pixels) + REPLACEMENT_TILE - 1) / REPLACEMENT_TILE;
 }
 
 FReplacementPicture ReplacementPictureOf(uint4 Entry, uint4 Extent)
@@ -86,20 +54,61 @@ FReplacementPicture ReplacementPictureOf(uint4 Entry, uint4 Extent)
 	return Picture;
 }
 
+// Where a polygon's pixels find what stands for their texels: the view's map, none with nothing or with one region for all of
+// them, and the region last found with its picture.
+struct FReplacementSource
+{
+	uint Map;
+	uint Region;
+	uint4 Entry;
+	uint4 Extent;
+};
+
+void TakeReplacementRegion(inout FReplacementSource Source, uint Region)
+{
+	Source.Region = Region;
+	Source.Entry = ReplacementRegionEntry((Region - 1) * 2);
+	Source.Extent = ReplacementRegionEntry((Region - 1) * 2 + 1);
+}
+
+// Known is what ReplacementOfTexels said of the polygon's texels.
+FReplacementSource ReplacementSourceOf(uint Texture, uint Known)
+{
+	FReplacementSource Source = (FReplacementSource)0;
+	Source.Map = REPLACEMENT_NONE;
+	if (ReplacementCount != 0 && Known != REPLACEMENT_ABSENT)
+	{
+		if (Known == REPLACEMENT_BY_TEXEL)
+		{
+			Source.Map = ReplacementMapOf(Texture);
+		}
+		else
+		{
+			TakeReplacementRegion(Source, Known);
+		}
+	}
+	return Source;
+}
+
 // A pixel of a region's picture, Local counted from its first: its colour following the original's CLUT, and the kind of
 // texel it draws as, the kind of the original texel its centre lies over (the region's nearest, for a pixel of a larger
 // picture beyond it). The original's blend class stays; the picture's alpha below one half leaves a hole, and above it
 // draws where the original texel was transparent too. A picture whose alpha is its kinds (Beetle PSX HW's) gives its
 // own: none a hole, full opaque, anything between semi-transparent.
-FPsxTexel ReplacementTexel(Texture2D<uint> Vram, uint Texture, uint4 Entry, FReplacementPicture Picture, int2 Local)
+FPsxTexel ReplacementTexel(Texture2D<uint> Vram, FPsxTexture Texture, uint4 Entry, FReplacementPicture Picture, int2 Local)
 {
-	const uint Across = (uint(Picture.Size.x) + REPLACEMENT_TILE - 1) / REPLACEMENT_TILE;
-	const uint Tile = Entry.x + uint(Local.y / REPLACEMENT_TILE) * Across + uint(Local.x / REPLACEMENT_TILE);
-	const int2 TileOrigin = int2(Tile % REPLACEMENT_ATLAS_COLUMNS, Tile / REPLACEMENT_ATLAS_COLUMNS) * REPLACEMENT_TILE;
-	const float4 Pixel = ReplacementAtlas.Load(int3(TileOrigin + Local % REPLACEMENT_TILE, 0));
+	const uint2 At = uint2(Local);
+	const uint Tile = Entry.x + At.y / REPLACEMENT_TILE * ReplacementTiles(Picture.Size.x) + At.x / REPLACEMENT_TILE;
+	const uint2 TileOrigin = uint2(Tile % REPLACEMENT_ATLAS_COLUMNS, Tile / REPLACEMENT_ATLAS_COLUMNS) * REPLACEMENT_TILE;
+	const float4 Pixel = ReplacementAtlas.Load(int3(TileOrigin + At % REPLACEMENT_TILE, 0));
 	const int2 Under = clamp(Picture.Origin + int2((float2(Local) + 0.5) / Picture.Scale), Picture.First, Picture.Last);
-	uint Index;
-	const uint Color = PsxFetchColor(Vram, Texture, Under, Index);
+	const bool bFollows = (Picture.Flags & REPLACEMENT_FOLLOWS_COLORS) != 0;
+	uint Index = 0;
+	uint Color = 0;
+	if (bFollows || (Picture.Flags & REPLACEMENT_KINDS_FROM_ALPHA) == 0)
+	{
+		Color = PsxFetchColor(Vram, Texture, Under, Index);
+	}
 	FPsxTexel Texel = PsxTexelOf(Color);
 	if ((Picture.Flags & REPLACEMENT_KINDS_FROM_ALPHA) != 0)
 	{
@@ -117,36 +126,108 @@ FPsxTexel ReplacementTexel(Texture2D<uint> Vram, uint Texture, uint4 Entry, FRep
 		if (Texel.Kind == TEXEL_TRANSPARENT) Texel.Kind = TEXEL_PLAIN;
 	}
 	Texel.Rgb = Pixel.rgb;
-	if (Entry.w != REPLACEMENT_NONE && Color != 0)
+	if (bFollows && Color != 0)
 	{
 		const uint Matched = ReplacementPalettes.Load(int3(Index, Entry.w, 0));
-		if ((Matched & 0x7FFF) != (Color & 0x7FFF)) Texel.Rgb = FollowOriginalColor(Pixel.rgb, PsxTexelOf(Matched).Rgb, PsxTexelOf(Color).Rgb);
+		if ((Matched & 0x7FFF) != (Color & 0x7FFF)) Texel.Rgb = FollowOriginalColor(float4(Pixel.rgb, 0.0), float4(PsxTexelOf(Matched).Rgb, 0.0), float4(PsxTexelOf(Color).Rgb, 0.0)).rgb;
 	}
 	return Texel;
+}
+
+// Where four pixels of a region's picture lie in the atlas.
+void ReplacementPlaces(uint4 Entry, FReplacementPicture Picture, int4 LocalX, int4 LocalY, out uint4 X, out uint4 Y)
+{
+	const uint4 Tile = Entry.x + uint4(LocalY) / REPLACEMENT_TILE * ReplacementTiles(Picture.Size.x) + uint4(LocalX) / REPLACEMENT_TILE;
+	X = Tile % REPLACEMENT_ATLAS_COLUMNS * REPLACEMENT_TILE + uint4(LocalX) % REPLACEMENT_TILE;
+	Y = Tile / REPLACEMENT_ATLAS_COLUMNS * REPLACEMENT_TILE + uint4(LocalY) % REPLACEMENT_TILE;
+}
+
+// The kinds that a picture's alpha tells by itself (REPLACEMENT_KINDS_FROM_ALPHA).
+uint4 ReplacementKindsOf(float4 Alpha)
+{
+	return uint4(Alpha * 255.0 >= 0.5) * (TEXEL_SEMI_TRANSPARENT - uint4(Alpha * 255.0 > 254.5) * (TEXEL_SEMI_TRANSPARENT - TEXEL_PLAIN));
+}
+
+// Four pixels of a region's picture, each as ReplacementTexel gives one, read together (PsxFetchColors).
+FPsxTexels ReplacementTexels(Texture2D<uint> Vram, FPsxTexture Texture, uint4 Entry, FReplacementPicture Picture, int4 LocalX, int4 LocalY)
+{
+	uint4 X;
+	uint4 Y;
+	ReplacementPlaces(Entry, Picture, LocalX, LocalY, X, Y);
+	const float4 A = ReplacementAtlas.Load(int3(X.x, Y.x, 0));
+	const float4 B = ReplacementAtlas.Load(int3(X.y, Y.y, 0));
+	const float4 C = ReplacementAtlas.Load(int3(X.z, Y.z, 0));
+	const float4 D = ReplacementAtlas.Load(int3(X.w, Y.w, 0));
+	const float4 Alpha = float4(A.a, B.a, C.a, D.a);
+	FPsxTexels Texels;
+	Texels.Red = float4(A.r, B.r, C.r, D.r);
+	Texels.Green = float4(A.g, B.g, C.g, D.g);
+	Texels.Blue = float4(A.b, B.b, C.b, D.b);
+	Texels.Kind = ReplacementKindsOf(Alpha);
+	const bool bFollows = (Picture.Flags & REPLACEMENT_FOLLOWS_COLORS) != 0;
+	const bool bByAlpha = (Picture.Flags & REPLACEMENT_KINDS_FROM_ALPHA) != 0;
+	if (bFollows || !bByAlpha)
+	{
+		const int4 UnderX = clamp(Picture.Origin.x + int4((float4(LocalX) + 0.5) / Picture.Scale.x), Picture.First.x, Picture.Last.x);
+		const int4 UnderY = clamp(Picture.Origin.y + int4((float4(LocalY) + 0.5) / Picture.Scale.y), Picture.First.y, Picture.Last.y);
+		uint4 Indices;
+		const uint4 Colors = PsxFetchColors(Vram, Texture, UnderX, UnderY, Indices);
+		if (!bByAlpha)
+		{
+			// Where the original is transparent, it draws as a plain texel.
+			Texels.Kind = uint4(Alpha >= 0.5) * (TEXEL_PLAIN + (Colors >> 15) * (TEXEL_SEMI_TRANSPARENT - TEXEL_PLAIN));
+		}
+		if (bFollows)
+		{
+			const uint4 Matched = uint4(ReplacementPalettes.Load(int3(Indices.x, Entry.w, 0)), ReplacementPalettes.Load(int3(Indices.y, Entry.w, 0)),
+				ReplacementPalettes.Load(int3(Indices.z, Entry.w, 0)), ReplacementPalettes.Load(int3(Indices.w, Entry.w, 0)));
+			// A transparent colour now, or the same one as then: the picture's own colour stays.
+			const uint4 Now = select(Colors == 0, Matched, Colors);
+			Texels.Red = FollowOriginalColor(Texels.Red, PsxChannels(Matched, 0), PsxChannels(Now, 0));
+			Texels.Green = FollowOriginalColor(Texels.Green, PsxChannels(Matched, 5), PsxChannels(Now, 5));
+			Texels.Blue = FollowOriginalColor(Texels.Blue, PsxChannels(Matched, 10), PsxChannels(Now, 10));
+		}
+	}
+	return Texels;
+}
+
+// Whether four pixels' kinds are told together: all of the polygon's texels lie in one region, whose picture's alpha is its kinds.
+bool ReplacementKindsAreTogether(FReplacementSource Source)
+{
+	return Source.Map == REPLACEMENT_NONE && Source.Region != 0 && (Source.Extent.z & REPLACEMENT_KINDS_FROM_ALPHA) != 0;
+}
+
+// The kinds of the pixels of such a region's picture that SampleReplacement takes, unfiltered, at four places of the view's texels.
+uint4 ReplacementKindsAt(FReplacementSource Source, float4 AtX, float4 AtY)
+{
+	const FReplacementPicture Picture = ReplacementPictureOf(Source.Entry, Source.Extent);
+	uint4 X;
+	uint4 Y;
+	ReplacementPlaces(Source.Entry, Picture, min(int4((AtX - float(Picture.Origin.x)) * Picture.Scale.x), Picture.Size.x - 1),
+		min(int4((AtY - float(Picture.Origin.y)) * Picture.Scale.y), Picture.Size.y - 1), X, Y);
+	return ReplacementKindsOf(float4(ReplacementAtlas.Load(int3(X.x, Y.x, 0)).a, ReplacementAtlas.Load(int3(X.y, Y.y, 0)).a, ReplacementAtlas.Load(int3(X.z, Y.z, 0)).a,
+		ReplacementAtlas.Load(int3(X.w, Y.w, 0)).a));
 }
 
 // A pixel of a surface's picture Size pixels large whose tiles start at FirstTile, kept within it.
 float3 SurfacePixel(uint FirstTile, int2 Size, int2 At)
 {
-	const int2 Local = clamp(At, int2(0, 0), Size - 1);
-	const uint Across = (uint(Size.x) + REPLACEMENT_TILE - 1) / REPLACEMENT_TILE;
-	const uint Tile = FirstTile + uint(Local.y / REPLACEMENT_TILE) * Across + uint(Local.x / REPLACEMENT_TILE);
-	const int2 TileOrigin = int2(Tile % ReplacementBlocksAcross, Tile / ReplacementBlocksAcross) * REPLACEMENT_TILE;
-	return ReplacementBlocks.Load(int3(TileOrigin + Local % REPLACEMENT_TILE, 0)).rgb;
+	const uint2 Local = uint2(clamp(At, int2(0, 0), Size - 1));
+	const uint Tile = FirstTile + Local.y / REPLACEMENT_TILE * ReplacementTiles(Size.x) + Local.x / REPLACEMENT_TILE;
+	// The tiles across the atlas are a power of two: a phone's GPU has no division of its own.
+	const uint2 TileOrigin = uint2(Tile & ((1u << ReplacementSurfaceShift) - 1), Tile >> ReplacementSurfaceShift) * REPLACEMENT_TILE;
+	return ReplacementSurfaces.Load(int3(TileOrigin + Local % REPLACEMENT_TILE, 0)).rgb;
 }
 
 // A whole surface's picture under a pixel drawn: Across and Down are how far TexCoord moves to the next one each way.
 // Where its pixels are the smaller ones, the average of those the pixel drawn covers, which a floor running into the
 // distance would otherwise shimmer without; where they are larger, the one under it, or with bFiltered the blend of the
-// four about it. False where it is not among the pictures bound.
-bool SampleSurface(uint Texture, float2 TexCoord, float2 Across, float2 Down, bool bFiltered, out float3 Rgb)
+// four about it. Region is what ReplacementOfTexels says of all the view's texels; false where the picture is not among those
+// bound.
+bool SampleSurface(uint Region, float2 TexCoord, float2 Across, float2 Down, bool bFiltered, out float3 Rgb)
 {
 	Rgb = 0.0;
-	if (ReplacementCount == 0) return false;
-	const uint Map = ReplacementMapOf(Texture);
-	if (Map == REPLACEMENT_NONE) return false;
-	const uint Region = ReplacementRegionMaps.Load(int3(int2(Map % REPLACEMENT_MAPS_ACROSS, Map / REPLACEMENT_MAPS_ACROSS) * REPLACEMENT_MAP_TEXELS, 0));
-	if (Region == 0) return false;
+	if (Region == REPLACEMENT_ABSENT || Region == REPLACEMENT_BY_TEXEL) return false;
 	const uint4 Entry = ReplacementRegionEntry((Region - 1) * 2);
 	const int2 Size = int2(Entry.y & 0xFFFF, Entry.y >> 16);
 	const float2 Scale = float2(Size) / 256.0;
@@ -186,49 +267,46 @@ bool SampleSurface(uint Texture, float2 TexCoord, float2 Across, float2 Down, bo
 // The replacement picture's texel where its region covers the original texel, the picture stretched over the original
 // picture each way: the pixel Fraction lies in, or with bFiltered the bilinear blend of the four around it within the
 // picture, among those whose kind is in DrawnKinds (a bit per TEXEL_ kind): a point is drawn where they cover at least
-// half of it, as the kind weighing most.
-bool SampleReplacement(Texture2D<uint> Vram, uint Texture, int2 OriginalTexel, float2 Fraction, bool bFiltered, uint DrawnKinds, out FPsxTexel Texel)
+// half of it, as the kind weighing most. Share is how much of the point they cover, Scale the picture's pixels to a texel
+// each way.
+bool SampleReplacement(Texture2D<uint> Vram, FPsxTexture Texture, inout FReplacementSource Source, int2 OriginalTexel, float2 Fraction, bool bFiltered, uint DrawnKinds, out FPsxTexel Texel,
+	out float Share, out float2 Scale)
 {
 	Texel = (FPsxTexel)0;
-	if (ReplacementCount == 0) return false;
-	const uint Map = ReplacementMapOf(Texture);
-	if (Map == REPLACEMENT_NONE) return false;
+	Share = 0.0;
+	Scale = 1.0;
 	const uint2 At = uint2(OriginalTexel) & 255;
-	const int2 MapOrigin = int2(Map % REPLACEMENT_MAPS_ACROSS, Map / REPLACEMENT_MAPS_ACROSS) * REPLACEMENT_MAP_TEXELS;
-	const uint Region = ReplacementRegionMaps.Load(int3(MapOrigin + int2(At), 0));
-	if (Region == 0) return false;
-	const uint4 Entry = ReplacementRegionEntry((Region - 1) * 2);
-	const FReplacementPicture Picture = ReplacementPictureOf(Entry, ReplacementRegionEntry((Region - 1) * 2 + 1));
+	if (Source.Map != REPLACEMENT_NONE)
+	{
+		const uint Region = ReplacementRegionAt(Source.Map, At);
+		if (Region == 0) return false;
+		if (Region != Source.Region) TakeReplacementRegion(Source, Region);
+	}
+	else if (Source.Region == 0)
+	{
+		return false;
+	}
+	const uint4 Entry = Source.Entry;
+	const FReplacementPicture Picture = ReplacementPictureOf(Source.Entry, Source.Extent);
 	const float2 Point = (float2(int2(At) - Picture.Origin) + saturate(Fraction)) * Picture.Scale;
+	Scale = Picture.Scale;
 	if (!bFiltered)
 	{
 		Texel = ReplacementTexel(Vram, Texture, Entry, Picture, min(int2(Point), Picture.Size - 1));
+		Share = float((DrawnKinds >> Texel.Kind) & 1);
 		return true;
 	}
 	const float2 Centered = Point - 0.5;
 	const int2 Base = int2(floor(Centered));
 	const float2 Weights = Centered - float2(Base);
-	float3 Sum = 0.0;
-	float Coverage = 0.0;
-	float Heaviest = -1.0;
-	uint Kind = TEXEL_TRANSPARENT;
-	for (int Y = 0; Y < 2; ++Y)
-	{
-		for (int X = 0; X < 2; ++X)
-		{
-			const FPsxTexel Tap = ReplacementTexel(Vram, Texture, Entry, Picture, clamp(Base + int2(X, Y), int2(0, 0), Picture.Size - 1));
-			const float Weight = (X == 0 ? 1.0 - Weights.x : Weights.x) * (Y == 0 ? 1.0 - Weights.y : Weights.y);
-			if (((DrawnKinds >> Tap.Kind) & 1) == 0) continue;
-			Sum += Tap.Rgb * Weight;
-			Coverage += Weight;
-			if (Weight > Heaviest)
-			{
-				Heaviest = Weight;
-				Kind = Tap.Kind;
-			}
-		}
-	}
-	Texel.Rgb = Coverage > 0.0 ? Sum / Coverage : 0.0;
+	const FPsxTexels Taps = ReplacementTexels(Vram, Texture, Entry, Picture, clamp(Base.x + int4(0, 1, 0, 1), 0, Picture.Size.x - 1), clamp(Base.y + int4(0, 0, 1, 1), 0, Picture.Size.y - 1));
+	const float4 Shares = float4(1.0 - Weights.x, Weights.x, 1.0 - Weights.x, Weights.x) * float4(1.0 - Weights.yy, Weights.yy) * float4((DrawnKinds >> Taps.Kind) & 1);
+	const float Coverage = Shares.x + Shares.y + Shares.z + Shares.w;
+	const float2 Heavier = max(Shares.xz, Shares.yw);
+	const uint2 HeavierKind = select(Shares.yw > Shares.xz, Taps.Kind.yw, Taps.Kind.xz);
+	const uint Kind = Heavier.y > Heavier.x ? HeavierKind.y : HeavierKind.x;
+	Texel.Rgb = Coverage > 0.0 ? float3(dot(Taps.Red, Shares), dot(Taps.Green, Shares), dot(Taps.Blue, Shares)) / Coverage : 0.0;
 	Texel.Kind = Coverage >= 0.5 ? Kind : TEXEL_TRANSPARENT;
+	Share = Coverage;
 	return true;
 }

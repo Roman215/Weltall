@@ -616,7 +616,7 @@ namespace Weltall
 				{
 					// The character's effect: cast from its own pose below its limit, else from the plain one; the cast named
 					// the caster once it is done. Its codes count from the effects of the character whose attack file is drawn.
-					const uint8 Character = Show.Context->DrawnOccupant(FBattleSprites::SlotOf(Sprite));
+					const uint8 Character = Show.Context->EffectOwner(FBattleSprites::SlotOf(Sprite), Code);
 					const FBattleProgramTables& Program = *Show.Context->Program;
 					if (Character >= FBattleProgramTables::EffectCharacterCount)
 					{

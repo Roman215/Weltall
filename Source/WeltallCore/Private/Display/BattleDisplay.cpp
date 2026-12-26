@@ -153,15 +153,16 @@ namespace Weltall
 		{
 			BlendBattleFrames(LatestKept, bPreviousFollows ? &PreviousKept : nullptr, Alpha, Blend, BlendScratch);
 		}
-		// A replacement may draw where the original's texels do not.
-		FTexelKindCache* Kinds = nullptr;
-		if (Now.Vram != nullptr && Device.Packs() == nullptr)
-		{
-			TexelKinds.Follow(*Now.Vram);
-			Kinds = &TexelKinds;
-		}
 		const std::shared_ptr<FBattleFrameDraw> Draw = Draws.Take();
-		BuildBattleFrameDraw(Now, bBlends ? &Blend : nullptr, Options, *Draw, Kinds, Device.Packs());
+		const auto Build = [&]()
+		{
+			if (Now.Vram != nullptr)
+			{
+				TexelKinds.Follow(*Now.Vram, &Vram->Replaced());
+			}
+			BuildBattleFrameDraw(Now, bBlends ? &Blend : nullptr, Options, *Draw, Now.Vram != nullptr ? &TexelKinds : nullptr, Device.Packs());
+		};
+		Build();
 		HudFrame.Primitives.assign(Now.Hud.Primitives.begin(), Now.Hud.Primitives.end());
 		HudFrame.TextButtons.assign(Now.Hud.TextButtons.begin(), Now.Hud.TextButtons.end());
 		if (Glyphs != nullptr)
@@ -182,6 +183,10 @@ namespace Weltall
 			Vram->FollowPictures(*Now.Vram, {nullptr, {&Draw->Scene, &Draw->OverFade, &Draw->OverHud}, {&Draw->Fade, &Draw->Hud},
 				Now.Objects != nullptr ? std::span<const FTexturePictureSeed>(Now.Objects->TextureSeeds) : std::span<const FTexturePictureSeed>(),
 				Program.HudTextureRegions()});
+			if (TexelKinds.IsOutdated())
+			{
+				Build();
+			}
 		}
 
 		AddBattleLayers(Draw, NoMesh, Vram, IconVram, Lists, Frame);

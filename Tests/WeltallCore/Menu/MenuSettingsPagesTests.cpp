@@ -93,25 +93,34 @@ TEST_CASE("The fixes' preset is read from the fixes and sets them", "[Menu]")
 	FPlayerSettings Settings;
 	CHECK(FSettingsPages::Preset(Settings.Fixes) == EFixesPreset::PortEnhancements);
 	CHECK(FSettingsPages::Row(ESettingsPage::Fixes, 0, Settings).Value == Text::Fixes::PresetValues[0]);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings) == ESettingsAction::OpenCustom);
 
-	// Right: Original, every fix off.
+	// Right: Custom, every fix still on. Confirm opens their list whatever the preset.
 	bool bCustomPicked = false;
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, 1, Settings, bCustomPicked));
+	CHECK(bCustomPicked);
+	CHECK(FixLines(Settings) == FixLines(FPlayerSettings{}));
+	CHECK(FSettingsPages::Row(ESettingsPage::Fixes, 0, Settings, bCustomPicked).Value == Text::Fixes::PresetValues[1]);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings) == ESettingsAction::OpenCustom);
+
+	// Right again: Original, every fix off.
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, 1, Settings, bCustomPicked));
+	CHECK_FALSE(bCustomPicked);
 	CHECK(FSettingsPages::Preset(Settings.Fixes) == EFixesPreset::Original);
 	for (const std::string& Line : FixLines(Settings))
 	{
 		CHECK(Line.ends_with("= false"));
 	}
-	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings, bCustomPicked) == ESettingsAction::None);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings) == ESettingsAction::OpenCustom);
 
-	// Right again: Custom keeps the fixes as they were and opens their list.
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, 1, Settings, bCustomPicked));
+	// Left from there: Custom keeps every fix off.
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, -1, Settings, bCustomPicked));
 	CHECK(bCustomPicked);
 	CHECK(FSettingsPages::Preset(Settings.Fixes) == EFixesPreset::Original);
-	CHECK(FSettingsPages::Row(ESettingsPage::Fixes, 0, Settings, bCustomPicked).Value == Text::Fixes::PresetValues[2]);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings, bCustomPicked) == ESettingsAction::OpenCustom);
+	CHECK(FSettingsPages::Row(ESettingsPage::Fixes, 0, Settings, bCustomPicked).Value == Text::Fixes::PresetValues[1]);
 
 	// And round to Port Enhancements: every fix as a new player's, the gear shop's pace among them off.
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, 1, Settings, bCustomPicked));
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, 1, Settings, bCustomPicked));
 	CHECK_FALSE(bCustomPicked);
 	CHECK(FixLines(Settings) == FixLines(FPlayerSettings{}));
@@ -120,10 +129,10 @@ TEST_CASE("The fixes' preset is read from the fixes and sets them", "[Menu]")
 	// One fix changed in the list: Custom, without picking it.
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Custom, CustomRowOfFix(0), 1, Settings, bCustomPicked));
 	CHECK(FSettingsPages::Preset(Settings.Fixes) == EFixesPreset::Custom);
-	CHECK(FSettingsPages::Row(ESettingsPage::Fixes, 0, Settings).Value == Text::Fixes::PresetValues[2]);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings, false) == ESettingsAction::OpenCustom);
-	// Left from Custom: Original.
-	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, -1, Settings, bCustomPicked));
+	CHECK(FSettingsPages::Row(ESettingsPage::Fixes, 0, Settings).Value == Text::Fixes::PresetValues[1]);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Fixes, 0, Settings) == ESettingsAction::OpenCustom);
+	// Right from Custom: Original.
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Fixes, 0, 1, Settings, bCustomPicked));
 	CHECK(FSettingsPages::Preset(Settings.Fixes) == EFixesPreset::Original);
 }
 
@@ -199,7 +208,7 @@ TEST_CASE("The Modding page's balance rows show the original first and step thro
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 3, -1, Settings, bCustomPicked));
 	CHECK(Settings.Balance.Encounters == EEncounterRate::None);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 3, Settings).Value == "None");
-	CHECK(FSettingsPages::Activate(ESettingsPage::Modding, 3, Settings, false) == ESettingsAction::None);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Modding, 3, Settings) == ESettingsAction::None);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 4, Settings).Label == Text::Modding::DeathblowLevels.Label);
 	CHECK(FSettingsPages::Row(ESettingsPage::Modding, 4, Settings).Value == "On");
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Modding, 4, -1, Settings, bCustomPicked));
@@ -341,7 +350,7 @@ TEST_CASE("The Perfect Works page says when its changes apply, shows the mod's p
 	CHECK_FALSE(Settings.PerfectWorks.bEmeraldaCafe);
 	CHECK(Value(13) == "Original");
 	CHECK_FALSE(FSettingsPages::Step(Page, 2, 1, Settings, bCustomPicked));
-	CHECK(FSettingsPages::Activate(Page, 3, Settings, false) == ESettingsAction::None);
+	CHECK(FSettingsPages::Activate(Page, 3, Settings) == ESettingsAction::None);
 	// The arena's modes step round: Original, Basic, Expert.
 	REQUIRE(FSettingsPages::Step(Page, 9, 1, Settings, bCustomPicked));
 	CHECK(Value(9) == "Basic");
@@ -559,9 +568,9 @@ TEST_CASE("The options' choices wrap, and their numbers step within their ranges
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Camera, 3, 1, Settings, bCustomPicked));
 	CHECK_FALSE(Settings.Camera.bSteadyFollow);
 	CHECK(FSettingsPages::Row(ESettingsPage::Camera, 3, Settings).Value == Text::Camera::FollowValues[1]);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Camera, 4, Settings, false) == ESettingsAction::Reset);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Camera, 4, Settings) == ESettingsAction::Reset);
 	CHECK(Settings.Camera == FFieldCameraOffsets::Defaults());
-	CHECK(FSettingsPages::Activate(ESettingsPage::Camera, 0, Settings, false) == ESettingsAction::None);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Camera, 0, Settings) == ESettingsAction::None);
 }
 
 TEST_CASE("The Sound page's volumes step by ten within 0 and 100, each of its own", "[Menu][Sound]")
@@ -724,9 +733,9 @@ TEST_CASE("The CRT filter's parts show the look in use, and changing one makes i
 	FPlayerSettings Settings;
 	bool bCustomPicked = false;
 	// Confirm on the CRT filter's row opens its parts, wherever the window's rows put it.
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 6, Settings, false) == ESettingsAction::OpenCrt);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 9, Settings, false, WideDisplay) == ESettingsAction::OpenCrt);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 5, Settings, false) == ESettingsAction::None);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 6, Settings) == ESettingsAction::OpenCrt);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 9, Settings, WideDisplay) == ESettingsAction::OpenCrt);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 5, Settings) == ESettingsAction::None);
 	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Crt) == 10);
 
 	// The television's look, part by part.
@@ -876,6 +885,63 @@ TEST_CASE("The window's size is chosen among the display's, from the window's ow
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Display, 1, -1, Settings, bCustomPicked, Single));
 }
 
+TEST_CASE("A phone's resolution is its picture's, by its height as the screen changes shape", "[Menu]")
+{
+	FSettingsContext Phone;
+	Phone.Display.WindowSizes = {{1152, 536}, {1544, 720}, {2312, 1080}, {3088, 1440}};
+	Phone.Display.Window = {1544, 720};
+	Phone.Display.bSizesOfPicture = true;
+	FPlayerSettings Settings;
+	bool bCustomPicked = false;
+
+	// There is no window: the size stands first, with words of its own.
+	const FSettingsRow Row = FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Phone);
+	CHECK(Row.Label == Text::Display::PictureResolution.Label);
+	CHECK(Row.Help == Text::Fill(Text::Display::PictureResolution.Help));
+	CHECK(Row.Value == "1544 x 720");
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 1, Settings, false, Phone).Label == Text::Display::Aspect.Label);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, 1, Settings, bCustomPicked, Phone));
+	CHECK(Settings.Display.WindowSize == FDisplaySize{2312, 1080});
+
+	// Unfolded, the screen has another shape and is less high.
+	Phone.Display.WindowSizes = {{640, 536}, {864, 720}, {1200, 1000}};
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Phone).Value == "1200 x 1000");
+	Settings.Display.WindowSize = {1544, 720};
+	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Phone).Value == "864 x 720");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, 1, Settings, bCustomPicked, Phone));
+	CHECK(Settings.Display.WindowSize == FDisplaySize{1200, 1000});
+}
+
+TEST_CASE("A phone's frame rate is chosen up to its screen's", "[Menu]")
+{
+	FSettingsContext Phone;
+	Phone.Display.FrameRates = {30, 60, 120};
+	FPlayerSettings Settings;
+	bool bCustomPicked = false;
+	const auto Shown = [&] { return FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Phone); };
+	CHECK(Shown().Label == Text::Display::FrameRate.Label);
+	CHECK(Shown().Value == "120 fps");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, -1, Settings, bCustomPicked, Phone));
+	CHECK(Shown().Value == "60 fps");
+	CHECK(ReadPlayerSettings(WritePlayerSettings(Settings)).Display.FrameRate == 60);
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, -1, Settings, bCustomPicked, Phone));
+	CHECK(Settings.Display.FrameRate == 30);
+
+	// The screen's own is no number of its own: another screen's highest takes its place.
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, -1, Settings, bCustomPicked, Phone));
+	CHECK(Settings.Display.FrameRate == 0);
+	Phone.Display.FrameRates = {30, 60, 90};
+	CHECK(Shown().Value == "90 fps");
+	Settings.Display.FrameRate = 120;
+	CHECK(Shown().Value == "90 fps");
+	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, 0, 1, Settings, bCustomPicked, Phone));
+	CHECK(Settings.Display.FrameRate == 30);
+
+	// A screen with the one rate has no row.
+	Phone.Display.FrameRates = {60};
+	CHECK(Shown().Label == Text::Display::Aspect.Label);
+}
+
 TEST_CASE("The graphics API is chosen where the system has the two, and kept with the settings", "[Menu]")
 {
 	FSettingsContext Windows = WideDisplay;
@@ -914,21 +980,21 @@ TEST_CASE("The Display page ends with the updates' rows where the game can ask f
 	// Once a newer version is known there is nothing left to check for.
 	CHECK(Shown({EUpdateState::Newer, "1.0.6"}) == "Update available|1.0.6");
 	CHECK_FALSE(FSettingsPages::Step(ESettingsPage::Display, Row, 1, Settings, bCustom, Context));
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, Row, Settings, false, Context) == ESettingsAction::Updates);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, Row, Settings, Context) == ESettingsAction::Updates);
 
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Label == Text::Updates::AtStart.Label);
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Value == Text::On);
 	REQUIRE(FSettingsPages::Step(ESettingsPage::Display, Row + 1, 1, Settings, bCustom, Context));
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Value == Text::Off);
 	CHECK_FALSE(ReadPlayerSettings(WritePlayerSettings(Settings)).bCheckForUpdates);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, Row + 1, Settings, false, Context) == ESettingsAction::None);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, Row + 1, Settings, Context) == ESettingsAction::None);
 
 	// A newer version known as the screen opened comes first on the page, not at its end.
 	Context.Updates = FUpdateNews{EUpdateState::Newer, "1.0.6"};
 	Context.bUpdateFirst = true;
 	REQUIRE(FSettingsPages::RowCount(ESettingsPage::Display, Context) == Row + 2);
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 0, Settings, false, Context).Label == Text::Updates::Available.Label);
-	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 0, Settings, false, Context) == ESettingsAction::Updates);
+	CHECK(FSettingsPages::Activate(ESettingsPage::Display, 0, Settings, Context) == ESettingsAction::Updates);
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, 1, Settings, false, Context).Label == Text::Display::FullScreen.Label);
 	CHECK(FSettingsPages::Row(ESettingsPage::Display, Row + 1, Settings, false, Context).Label == Text::Updates::AtStart.Label);
 }

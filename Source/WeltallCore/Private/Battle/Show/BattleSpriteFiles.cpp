@@ -1,6 +1,7 @@
 #include "Battle/Show/BattleSpriteFiles.h"
 
 #include "Foundation/LittleEndian.h"
+#include "Game/CharacterLooks.h"
 #include "Game/EllysHair.h"
 #include "Media/GameFileIndex.h"
 #include "Media/ProgramFiles.h"
@@ -27,6 +28,19 @@ namespace Weltall
 		constexpr std::size_t CharacterFilesOffset = 0x55BC;
 		constexpr std::size_t TextureWidthsOffset = 0x562C;
 		constexpr std::size_t FirstColumnOffset = 0x5638;
+
+		/** A copy of Elly's sprite file past the characters' own, in whose place the System ID mod's second disc has Id's, and Id's attacks there. */
+		constexpr uint32 EllysSprite = 2;
+		constexpr uint32 SpareSprite = 12;
+		constexpr uint32 SpareAttacks = 29;
+
+		/** Id's own files: the spare ones where the disc has its own there, else the grown Emeralda's, whom its first disc never shows. */
+		FBattleCharacterFiles FindIdsFighter(const FGameFileIndex& Index, const FBattleCharacterFiles& GrownEmeralda)
+		{
+			const FIndexRecord* Copy = Index.Find(FBattleSpriteFiles::PartyDirectory, SpareSprite);
+			const FIndexRecord* Ellys = Index.Find(FBattleSpriteFiles::PartyDirectory, EllysSprite);
+			return Copy != nullptr && Ellys != nullptr && Copy->Size != Ellys->Size ? FBattleCharacterFiles{SpareSprite, SpareAttacks} : GrownEmeralda;
+		}
 
 		TResult<std::vector<uint8>> ReadWhole(const FCdImage& Image, const FGameFileIndex& Index, int32 Directory, int32 Number, bool bSectors = false)
 		{
@@ -120,6 +134,7 @@ namespace Weltall
 		{
 			Files.Characters[Character] = {ReadU32(*Setup, CharacterFilesOffset + 8 * Character), ReadU32(*Setup, CharacterFilesOffset + 8 * Character + 4)};
 		}
+		Files.Characters[IdsFighter] = FindIdsFighter(Index, Files.Characters[FCharacterLooks::GrownEmeralda]);
 		for (std::size_t Character = 0; Character < WidthCount; ++Character)
 		{
 			Files.Widths[Character] = (*Setup)[TextureWidthsOffset + Character];
@@ -134,10 +149,16 @@ namespace Weltall
 		return Files;
 	}
 
+	TResult<std::vector<uint8>> FBattleSpriteFiles::ReadPartyFile(int32 Character, uint32 Number) const
+	{
+		// Another disc chosen for its voices has no Id of his own.
+		const bool bOwn = Character == IdsFighter;
+		return ReadWhole(bOwn ? *Image : *VoiceImage, bOwn ? *Index : *VoiceIndex, PartyDirectory, static_cast<int32>(Number));
+	}
+
 	TResult<FBattleSpriteFile> FBattleSpriteFiles::ReadCharacterSprite(int32 Character) const
 	{
-		return ParseFile(ReadWhole(*VoiceImage, *VoiceIndex, PartyDirectory, static_cast<int32>(Characters[static_cast<std::size_t>(Character)].Sprite)),
-			"character " + std::to_string(Character) + "'s battle sprite");
+		return ParseFile(ReadPartyFile(Character, Characters[static_cast<std::size_t>(Character)].Sprite), "character " + std::to_string(Character) + "'s battle sprite");
 	}
 
 	void FBattleSpriteFile::RecolourPurpleHair()
@@ -154,8 +175,7 @@ namespace Weltall
 
 	TResult<FBattleSpriteFile> FBattleSpriteFiles::ReadAttacks(int32 Character) const
 	{
-		TResult<FBattleSpriteFile> File = ParseFile(ReadWhole(*VoiceImage, *VoiceIndex, PartyDirectory,
-			static_cast<int32>(Characters[static_cast<std::size_t>(Character)].Attacks)), "character " + std::to_string(Character) + "'s attacks");
+		TResult<FBattleSpriteFile> File = ParseFile(ReadPartyFile(Character, Characters[static_cast<std::size_t>(Character)].Attacks), "character " + std::to_string(Character) + "'s attacks");
 		if (File)
 		{
 			File->bVoices = true;

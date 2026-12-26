@@ -1,28 +1,12 @@
 #include "Scene/ScenePolygonOrder.h"
 
 #include "Scene/FieldDrawBuilder.h"
-#include "Graphics/TextureRegion.h"
-#include "Graphics/TextureUpscale.h"
+#include "Scene/SceneRuns.h"
 
 namespace Weltall
 {
 	namespace
 	{
-		void AddScenePolygonRun(std::vector<FFieldDrawRun>& Runs, const FFieldDrawRun& Run, bool bJoinable)
-		{
-			if (bJoinable && !Runs.empty())
-			{
-				FFieldDrawRun& Last = Runs.back();
-				if (Last.Pass == Run.Pass && Last.Blend == Run.Blend && Last.Depth == Run.Depth && Last.bDepthWrite == Run.bDepthWrite && Last.Rule == Run.Rule
-					&& Last.FirstVertex + Last.VertexCount == Run.FirstVertex)
-				{
-					Last.VertexCount += Run.VertexCount;
-					return;
-				}
-			}
-			Runs.push_back(Run);
-		}
-
 		EFieldDepthRule RuleOf(const FScenePolygonItem& Item)
 		{
 			return Item.bModel ? EFieldDepthRule::Model : Item.bScenery ? EFieldDepthRule::Scenery : EFieldDepthRule::Entry;
@@ -46,16 +30,44 @@ namespace Weltall
 			return HasBlendedTexels(Item) ? EFieldPass::PlainTexels : EFieldPass::Opaque;
 		}
 
+		/** Whether one pass draws every texel it reads. */
+		bool IsSolid(const FScenePolygonItem& Item)
+		{
+			return !Item.bTextured || ((Item.Kinds & TexelKinds::Transparent) == 0 && HasOpaqueTexels(Item) != HasBlendedTexels(Item));
+		}
+
 		uint32 AddScenePolygonToOrder(FFieldSceneDraw& Draw, const FScenePolygonItem& Item, EFieldPass Pass, EBlendMode Blend, EFieldRunDepth Depth,
-			bool bDepthWrite, bool bJoinable, EFieldDepthRule Rule = EFieldDepthRule::Entry)
+			bool bDepthWrite, bool bJoinable, EFieldDepthRule Rule = EFieldDepthRule::Entry, bool bWhole = false)
 		{
 			const uint32 First = static_cast<uint32>(Draw.Order.size());
+			const uint32 Solid = IsSolid(Item) ? FFieldSceneDraw::SolidCorner : 0;
 			for (uint32 Corner = 0; Corner < Item.CornerCount; ++Corner)
 			{
-				Draw.Order.push_back(Item.FirstCorner + Corner);
+				Draw.Order.push_back((Item.FirstCorner + Corner) | Solid);
 			}
-			AddScenePolygonRun(Draw.Runs, {First, Item.CornerCount, static_cast<uint8>(Pass), Blend, Depth, bDepthWrite, Rule}, bJoinable);
+			AddSceneRun(Draw.Runs, {First, Item.CornerCount, static_cast<uint8>(Pass), Blend, Depth, bDepthWrite, Rule, bWhole}, bJoinable);
 			return First;
+		}
+
+		/** What a prepass draws a polygon with. */
+		struct FPrepassState
+		{
+			EFieldRunDepth Depth = EFieldRunDepth::Mask;
+			EFieldDepthRule Rule = EFieldDepthRule::Entry;
+
+			bool operator==(const FPrepassState&) const = default;
+		};
+
+		/** Adds the prepass of the items StateOf gives a state. */
+		template <typename TStateOf>
+		void AddPrepass(FFieldSceneDraw& Draw, std::span<const FScenePolygonItem> Items, const TStateOf& StateOf)
+		{
+			AddScenePrepass(Items, StateOf,
+				[](const FScenePolygonItem& Item) { return !Item.bSprite && IsSolid(Item); },
+				[&Draw](const FScenePolygonItem& Item, const FPrepassState& State, bool bWhole)
+				{
+					AddScenePolygonToOrder(Draw, Item, PlainPass(Item), EBlendMode::Average, State.Depth, true, true, State.Rule, bWhole);
+				});
 		}
 
 		/** As the GPU draws a polygon: opaque; a semi-transparent textured one's plain texels, then its blended ones; an untextured one blended. */
@@ -77,7 +89,7 @@ namespace Weltall
 			else if (Item.bTextured)
 			{
 				const uint32 First = AddScenePolygonToOrder(Draw, Item, EFieldPass::PlainTexels, EBlendMode::Average, Depth, bDepthWrite, false, Rule);
-				AddScenePolygonRun(Draw.Runs, {First, Item.CornerCount, static_cast<uint8>(EFieldPass::SemiTransparentTexels), Item.PageBlend, Depth, false, Rule}, false);
+				AddSceneRun(Draw.Runs, {First, Item.CornerCount, static_cast<uint8>(EFieldPass::SemiTransparentTexels), Item.PageBlend, Depth, false, Rule}, false);
 			}
 			else
 			{
@@ -119,22 +131,17 @@ namespace Weltall
 	{
 		// The sprites' and the models' opaque texels mark their pixels; the scenery sorted by depth writes the depth of its own,
 		// what is drawn over the models once they have marked theirs, beside them.
-		for (const FScenePolygonItem& Item : Items)
+		using FState = std::optional<FPrepassState>;
+		AddPrepass(Draw, Items, [](const FScenePolygonItem& Item)
 		{
-			if ((Item.bSprite || Item.bModel || (Item.bScenery && !Item.bOverModels)) && HasOpaqueTexels(Item))
-			{
-				AddScenePolygonToOrder(Draw, Item, PlainPass(Item), EBlendMode::Average, EFieldRunDepth::Mask, true, true, RuleOf(Item));
-			}
-		}
-		for (const FScenePolygonItem& Item : Items)
+			const bool bPart = (Item.bSprite || Item.bModel || (Item.bScenery && !Item.bOverModels)) && HasOpaqueTexels(Item);
+			return bPart ? FState({EFieldRunDepth::Mask, RuleOf(Item)}) : FState();
+		});
+		AddPrepass(Draw, Items, [](const FScenePolygonItem& Item)
 		{
-			if (Item.bScenery && Item.bOverModels && HasOpaqueTexels(Item))
-			{
-				const EFieldPass Plain = PlainPass(Item);
-				const EFieldRunDepth Depth = Item.bGround ? EFieldRunDepth::MaskBesideMarks : EFieldRunDepth::MaskBesideModels;
-				AddScenePolygonToOrder(Draw, Item, Plain, EBlendMode::Average, Depth, true, true, EFieldDepthRule::Scenery);
-			}
-		}
+			const bool bPart = Item.bScenery && Item.bOverModels && HasOpaqueTexels(Item);
+			return bPart ? FState({Item.bGround ? EFieldRunDepth::MaskBesideMarks : EFieldRunDepth::MaskBesideModels, EFieldDepthRule::Scenery}) : FState();
+		});
 		EBlendMode Current = EBlendMode::Average;
 		for (const FScenePolygonItem& Item : Items)
 		{
@@ -153,10 +160,10 @@ namespace Weltall
 				const uint32 First = AddScenePolygonToOrder(Draw, Item, Plain, EBlendMode::Average, EFieldRunDepth::InsideMask, false, false);
 				if (HasBlendedTexels(Item))
 				{
-					AddScenePolygonRun(Draw.Runs,
+					AddSceneRun(Draw.Runs,
 						{First, Item.CornerCount, static_cast<uint8>(EFieldPass::SemiTransparentTexels), Item.PageBlend, EFieldRunDepth::Masked, false}, false);
 				}
-				AddScenePolygonRun(Draw.Runs, {First, Item.CornerCount, static_cast<uint8>(Plain), EBlendMode::Average, EFieldRunDepth::PushedBack, true},
+				AddSceneRun(Draw.Runs, {First, Item.CornerCount, static_cast<uint8>(Plain), EBlendMode::Average, EFieldRunDepth::PushedBack, true},
 					false);
 			}
 			else if (Item.bModel && HasOpaqueTexels(Item))
@@ -167,7 +174,7 @@ namespace Weltall
 					!HasBlendedTexels(Item), EFieldDepthRule::Model);
 				if (HasBlendedTexels(Item))
 				{
-					AddScenePolygonRun(Draw.Runs,
+					AddSceneRun(Draw.Runs,
 						{First, Item.CornerCount, static_cast<uint8>(EFieldPass::SemiTransparentTexels), Item.PageBlend, EFieldRunDepth::Masked, false,
 							EFieldDepthRule::Model},
 						false);
@@ -194,20 +201,11 @@ namespace Weltall
 	{
 		for (FScenePolygonItem& Item : Items)
 		{
-			if (!Item.bSemiTransparent || !Item.bTextured || Item.CornerCount == 0)
+			// An opaque sprite's edges are holes.
+			if (Item.bTextured && Item.CornerCount != 0 && (Item.bSemiTransparent || !Item.bSprite))
 			{
-				continue;
+				Item.Kinds = SceneTexelKinds(Draw.DynamicPolygons[Draw.DynamicCorners[Item.FirstCorner].Polygon], Draw, TexelKinds);
 			}
-			const FFieldScenePolygonState& State = Draw.DynamicPolygons[static_cast<int32>(Draw.DynamicCorners[Item.FirstCorner].Polygon)];
-			if (State.Texture == NoTextureView)
-			{
-				continue;
-			}
-			const EFieldTextureFilter Filter = (State.Flags & FieldPolygonFlags::Sprite) != 0 ? Draw.SpriteFilter : Draw.Filter;
-			const FTexelRect Rect{static_cast<uint8>(State.TexelMin), static_cast<uint8>(State.TexelMin >> 8), static_cast<uint8>(State.TexelMax),
-				static_cast<uint8>(State.TexelMax >> 8)};
-			// A window's texels wrap: only its CLUT tells.
-			Item.Kinds = TexelKinds.Kinds(State.Texture, Rect, Filter == EFieldTextureFilter::Upscaled ? TextureUpscale::Reach : 0, (State.Flags & FieldPolygonFlags::Window) != 0);
 		}
 	}
 }

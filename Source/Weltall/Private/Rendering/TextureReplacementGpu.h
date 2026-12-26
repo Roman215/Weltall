@@ -11,8 +11,10 @@ struct FTextureReplacementResources
 	FTextureRHIRef RegionMaps;
 	FTextureRHIRef Regions;
 	FTextureRHIRef Palettes;
-	/** The atlas of RGBA pictures, and that of those that are BC7 blocks. */
+	/** The atlas of the pictures that stand for texels, and that of surfaces'. */
 	FTextureRHIRef Atlases[2];
+	/** The tiles across the surfaces', as a power of two. */
+	uint32 SurfaceShift = 0;
 	uint32 ViewMask = 0;
 	uint32 ViewCount = 0;
 };

@@ -33,9 +33,9 @@ namespace Weltall
 	 * them with into view space, with the battle's projection (its 320 x 224 screen, the centre below the middle), each in the
 	 * part the frame's order puts it in. With a Blend (BlendBattleFrames' of this frame), drawn between the frame
 	 * before and this one: each anchor's points moved, the cloths, the backdrop, the projection and the colours as the blend
-	 * has them; without, as it is. TexelKinds, following the VRAM the frame is drawn from, lets a semi-transparent polygon's pass
-	 * with no texels to draw be left out. With Packs, what one has whole pictures of, the sprites, the stage and the 3D
-	 * objects, is drawn from them. Reuses Draw's memory.
+	 * has them; without, as it is. TexelKinds, following what the frame is drawn from, tells the polygons without a hole and
+	 * lets a semi-transparent polygon's pass with no texels to draw be left out. With Packs, what one has whole
+	 * pictures of, the sprites, the stage and the 3D objects, is drawn from them. Reuses Draw's memory.
 	 */
 	WELTALLCORE_API void BuildBattleFrameDraw(const FBattleShowFrame& Frame, const FBattleFrameBlend* Blend, const FFieldRenderOptions& Options,
 		FBattleFrameDraw& Draw, FTexelKindCache* TexelKinds = nullptr, IScenePictures* Packs = nullptr);

@@ -1,6 +1,7 @@
 #include "Textures/SurfacePacks.h"
 
 #include "Foundation/AssetKey.h"
+#include "Foundation/Sha1.h"
 #include "Graphics/TextureRegion.h"
 #include "Textures/BeetleTexturePacks.h"
 
@@ -41,6 +42,7 @@ namespace Weltall
 		Listed = {};
 		Grounds.clear();
 		Files.clear();
+		Keys.clear();
 		Pages.clear();
 	}
 
@@ -93,13 +95,31 @@ namespace Weltall
 		}
 	}
 
+	uint64 FSurfacePacks::KeyOf(uint32 Number)
+	{
+		Keys.resize(Files.size());
+		if (Keys[Number] == 0)
+		{
+			const std::string Name = Files[Number]->Name();
+			Keys[Number] = AssetKeyOfDigest(FSha1::Hash({reinterpret_cast<const uint8*>(Name.data()), Name.size()}));
+		}
+		return Keys[Number];
+	}
+
 	uint32 FSurfacePacks::PageState(const FVram& Vram, uint32 View, const FBeetleTexturePacks& Packs)
 	{
-		const FTextureRegion Whole = WholeTextureView(View);
-		const FPage Now{Vram.Lineage(), TextureRegionRevision(Vram, Whole), TextureViewClutRevision(Vram, View), 0};
-		if (const auto Known = Pages.find(View);
-			Known != Pages.end() && Known->second.Lineage == Now.Lineage && Known->second.Units == Now.Units && Known->second.Clut == Now.Clut)
+		const auto Known = Pages.find(View);
+		const bool bKnown = Known != Pages.end() && Known->second.Lineage == Vram.Lineage();
+		// Asked for each polygon of a scene, while VRAM has mostly taken nothing since.
+		if (bKnown && Known->second.Revision == Vram.Revision())
 		{
+			return Known->second.State;
+		}
+		const FTextureRegion Whole = WholeTextureView(View);
+		const FPage Now{Vram.Lineage(), Vram.Revision(), TextureRegionRevision(Vram, Whole), TextureViewClutRevision(Vram, View), 0};
+		if (bKnown && Known->second.Units == Now.Units && Known->second.Clut == Now.Clut)
+		{
+			Known->second.Revision = Now.Revision;
 			return Known->second.State;
 		}
 		if (Pages.size() >= KeptPages)

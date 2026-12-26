@@ -1,6 +1,7 @@
 // A 3D scene's drawing (Weltall::FFieldSceneDraw) as SDL's GPU API draws it, by the rules every frontend's scene shader
 // shares (FieldSceneRules.ush). Each stage is compiled apart, as their resources' places differ: with FIELD_SCENE_VERTEX or
-// FIELD_SCENE_PIXEL, and for a multisampled target PER_SAMPLE_TEXELS too.
+// FIELD_SCENE_PIXEL, and for a multisampled target PER_SAMPLE_TEXELS too, in the versions FieldSceneRules.ush tells of; or
+// FIELD_SCENE_DEPTH, for the depth of polygons without a hole.
 
 #include "SdlBindings.hlsli"
 #include "PsxVram.ush"
@@ -11,21 +12,26 @@ struct FVertexOut
 	float4 Position : SV_Position;
 	float2 TexCoord : TEXCOORD0;
 	float3 Color : TEXCOORD1;
-	nointerpolation uint Polygon : TEXCOORD2;
+	nointerpolation uint4 Polygon : TEXCOORD2;
 	nointerpolation uint ColorFlags : TEXCOORD3;
 };
 
 #if FIELD_SCENE_VERTEX
 
-SDL_VERTEX_BUFFER(FFieldCorner, Corners, 0);
-SDL_VERTEX_BUFFER(FFieldCorner, DynamicCorners, 1);
-SDL_VERTEX_BUFFER(uint, Order, 2);
+// The textures TextureReplacementTables.ush reads, the first of FReplacementTextures::Bindings.
+#define REPLACEMENT_TABLES 3
+SDL_VERTEX_TEXTURE(uint4, ReplacementViews, 0);
+SDL_VERTEX_TEXTURE(uint, ReplacementRegionMaps, 1);
+SDL_VERTEX_TEXTURE(uint4, ReplacementRegions, 2);
+SDL_VERTEX_BUFFER(FFieldCorner, Corners, 0, REPLACEMENT_TABLES);
+SDL_VERTEX_BUFFER(FFieldCorner, DynamicCorners, 1, REPLACEMENT_TABLES);
+SDL_VERTEX_BUFFER(uint, Order, 2, REPLACEMENT_TABLES);
 // Three rows per object: model space to view space, x right, y down, z ahead.
-SDL_VERTEX_BUFFER(float4, Objects, 3);
+SDL_VERTEX_BUFFER(float4, Objects, 3, REPLACEMENT_TABLES);
 // Per polygon, its corners' colours as 8-bit RGB, the first's top byte COLOR_ flags.
-SDL_VERTEX_BUFFER(uint4, Colors, 4);
-SDL_VERTEX_BUFFER(FFieldPolygon, Polygons, 5);
-SDL_VERTEX_BUFFER(FFieldPolygon, DynamicPolygons, 6);
+SDL_VERTEX_BUFFER(uint4, Colors, 4, REPLACEMENT_TABLES);
+SDL_VERTEX_BUFFER(FFieldPolygon, Polygons, 5, REPLACEMENT_TABLES);
+SDL_VERTEX_BUFFER(FFieldPolygon, DynamicPolygons, 6, REPLACEMENT_TABLES);
 
 // FVertexParameters of SceneRenderer.cpp, which says what each is.
 cbuffer FVertexParameters : register(b0, space1)
@@ -40,8 +46,13 @@ cbuffer FVertexParameters : register(b0, space1)
 	uint FirstVertex;
 	float EntryMargin;
 	uint SlopeMargin;
+	// Where the replacement pictures' textures have what (FReplacementParameters).
+	uint ReplacementSurfaceShift;
+	uint ReplacementMask;
+	uint ReplacementCount;
 };
 
+#include "TextureReplacementTables.ush"
 #include "FieldSceneRules.ush"
 
 FVertexOut MainVS(uint VertexId : SV_VertexID)
@@ -53,6 +64,16 @@ FVertexOut MainVS(uint VertexId : SV_VertexID)
 
 #endif
 
+#if FIELD_SCENE_DEPTH
+
+// With nothing to read and no pixel left out, a GPU need not shade them to have their depth.
+float4 MainDepthPS() : SV_Target0
+{
+	return 0.0;
+}
+
+#endif
+
 #if FIELD_SCENE_PIXEL
 
 SDL_PIXEL_TEXTURE(uint, Vram, 0);
@@ -60,12 +81,9 @@ SDL_PIXEL_TEXTURE(uint, Vram, 0);
 SDL_PIXEL_TEXTURE(uint, Upscaled4, 1);
 SDL_PIXEL_TEXTURE(uint, Upscaled8, 2);
 #include "TextureReplacementTextures.hlsli"
-SDL_PIXEL_BUFFER(FFieldPolygon, Polygons, 0, 9);
-SDL_PIXEL_BUFFER(FFieldPolygon, DynamicPolygons, 1, 9);
 
 cbuffer FPixelParameters : register(b0, space3)
 {
-	uint StaticPolygons;
 	uint DrawPass;
 	// The scenery's filter and the characters'.
 	uint Filter;
@@ -74,7 +92,7 @@ cbuffer FPixelParameters : register(b0, space3)
 	float ColorScale;
 	float OutputAlpha;
 	// Where the replacement pictures' textures have what (FReplacementParameters).
-	uint ReplacementBlocksAcross;
+	uint ReplacementSurfaceShift;
 	uint ReplacementMask;
 	uint ReplacementCount;
 };
@@ -83,12 +101,12 @@ cbuffer FPixelParameters : register(b0, space3)
 #include "FieldSceneRules.ush"
 
 #if PER_SAMPLE_TEXELS
-float4 MainMultisampledPS(FVertexOut In, uint Covered : SV_Coverage, out uint Coverage : SV_Coverage) : SV_Target0
+float4 SHADER_ENTRY(FVertexOut In, uint Covered : SV_Coverage, out uint Coverage : SV_Coverage) : SV_Target0
 {
 	return ShadeFieldScenePixel(In.TexCoord, In.Color, In.Polygon, In.ColorFlags, Covered, Coverage);
 }
 #else
-float4 MainPS(FVertexOut In) : SV_Target0
+float4 SHADER_ENTRY(FVertexOut In) : SV_Target0
 {
 	uint Coverage;
 	return ShadeFieldScenePixel(In.TexCoord, In.Color, In.Polygon, In.ColorFlags, 1, Coverage);

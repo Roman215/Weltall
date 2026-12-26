@@ -3,8 +3,11 @@
 #include "Foundation/Report.h"
 #include "Foundation/Workers.h"
 #include "Scene/ScenePictures.h"
+#include "Textures/SurfaceAtlas.h"
 #include "Textures/TextureModFiles.h"
 
+#include <chrono>
+#include <deque>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -35,19 +38,22 @@ namespace Weltall
 	 * (TextureRegionKey). Replacements are PNGs anywhere below the folder except its originals folder, their names ending in
 	 * the key; originals, exported or captured, are below that one (TextureOriginalsFolder). The pictures of Beetle PSX HW
 	 * texture packs below it stand for the uploads they name (FindPacked). Pictures are decoded on threads of its own, many
-	 * at once, and arrive at a later Find. The game's thread's.
+	 * at once, and arrive at a later Find; those a sprite's frame is drawn among are read ahead when nothing else is. The
+	 * game's thread's.
 	 */
 	class FTextureModLibrary final : public IScenePictures
 	{
 	public:
 		/**
-		 * MostBlockPixels is how many pixels of pictures as BC7 blocks the GPU has room for at once, 0 for one that does not
-		 * read BC7 (MostTextureBlockPixels): then no pack's whole surfaces show. InReport is called on any thread.
+		 * InSurfaces is what the GPU has for packs' whole surfaces (SurfaceAtlasFor); none show without. InReport is called on
+		 * any thread.
 		 */
-		WELTALLCORE_API FTextureModLibrary(FReportLine InReport, int64 MostBlockPixels);
+		WELTALLCORE_API FTextureModLibrary(FReportLine InReport, const FSurfaceAtlas& InSurfaces);
 		/** Finish. */
 		WELTALLCORE_API virtual ~FTextureModLibrary() override;
 
+		/** What the GPU has for packs' whole surfaces. */
+		const FSurfaceAtlas& AtlasOfSurfaces() const { return SurfaceAtlas; }
 		/** How the packs kept outside the game's folders are opened (FLinkedTexturePack), from the next time the pictures are found. */
 		void SetLinkedPacks(FOpenLinkedPack Open) { Files.SetLinkedPacks(std::move(Open)); }
 		/** Takes the settings. The folder's pictures are found as replacements are switched on, and not again until they were off. */
@@ -79,19 +85,19 @@ namespace Weltall
 		WELTALLCORE_API virtual bool HasSpriteFrames() const override;
 		/** None where the textures folder has a picture of a part's own key, either. */
 		WELTALLCORE_API virtual FSpriteFrameLookup FindSpriteFrame(const FVram& Vram, std::span<const FSpriteQuad* const> Parts, int64 MaxPixels) override;
-		/** Not while originals are captured, nor on a GPU without BC7. */
+		/** Not while originals are captured. */
 		WELTALLCORE_API virtual bool HasSurfaces() const override;
 		virtual const FSurfacePictures& Surfaces() const override { return Files.Surfaces().Pictures(); }
 		WELTALLCORE_API virtual uint32 SurfacePageState(const FVram& Vram, uint32 View) override;
 		WELTALLCORE_API virtual FTextureModLookup FindSurface(uint32 File) override;
 		WELTALLCORE_API virtual const FWorldMapGroundPictures* FindWorldGround(uint64 Name, int32 BlocksX, int32 BlocksZ) override;
-		virtual int64 MostSurfacePixels() const override { return BlockPixels; }
+		virtual int64 MostSurfacePixels() const override { return SurfaceAtlas.MostPixels; }
 		virtual uint64 DecodesStarted() const override { return Started; }
 		virtual void WaitForDecodes() override { FinishDecodes(FrameWait); }
 		WELTALLCORE_API virtual void CollectDecodes() override;
 		/**
-		 * Waits for the pictures being read to arrive, at most Seconds when that is not negative; true when every one has.
-		 * The arrived ones are there for the next Find.
+		 * Waits for the pictures asked for to arrive, at most Seconds when that is not negative; true when every one has.
+		 * The arrived ones are there for the next Find. Those read ahead are not waited for.
 		 */
 		WELTALLCORE_API bool FinishDecodes(double Seconds = -1.0);
 
@@ -121,6 +127,8 @@ namespace Weltall
 			/** Being read. */
 			bool bPending = false;
 			uint64 LastUse = 0;
+			/** When that was. */
+			std::chrono::steady_clock::time_point LastSeen;
 
 			bool HoldsImage() const { return Image != nullptr || !Resident.expired(); }
 		};
@@ -131,6 +139,24 @@ namespace Weltall
 			std::future<FTextureModFiles::FDecoded> Result;
 			std::vector<uint64> Waiting;
 			std::optional<std::size_t> Sheet;
+			/** Read ahead: nothing has asked for it. */
+			bool bAhead = false;
+		};
+
+		/** When a picture is needed: a sprite's frame shows the game's own pieces until its picture is there, so it goes first. */
+		enum class ENeed : uint8
+		{
+			Now,
+			Soon,
+			Perhaps,
+		};
+
+		/** A group of sprites' frames to be read ahead, from Next on. */
+		struct FGroupAhead
+		{
+			uint32 Group = 0;
+			std::vector<FSpriteFramePacks::FMate> Mates;
+			std::size_t Next = 0;
 		};
 
 		void FindOriginals();
@@ -143,14 +169,20 @@ namespace Weltall
 		bool ShowsSurfaces() const;
 		void ForgetUnused();
 		/** Reads Key's picture in the background with Reader, or waits for the reading of its sheet already under way. */
-		void StartDecode(uint64 Key, std::optional<std::size_t> Sheet, std::function<FTextureModFiles::FDecoded()> Reader);
+		void StartDecode(uint64 Key, std::optional<std::size_t> Sheet, std::function<FTextureModFiles::FDecoded()> Reader, ENeed Need = ENeed::Soon);
 		/** As StartDecode, of a picture Make makes. */
-		void StartMaking(uint64 Key, std::function<std::shared_ptr<FTextureModImage>()> Make);
+		void StartMaking(uint64 Key, std::function<std::shared_ptr<FTextureModImage>()> Make, ENeed Need = ENeed::Soon);
+		/** Whether every picture asked for has been read; those read ahead do not count. */
+		bool HasReadAll() const;
+		/** Reads the next pictures ahead while none that was asked for is being read, and there is room. */
+		void ReadAhead();
+		/** Reads nothing more ahead, and waits for what is being read. */
+		void StopAhead();
 		/** Keeps what a reading gave: its pictures, and for a key waiting that it did not give, why. */
 		void TakeDecoded(FDecodeJob& Job);
 
 		FReportLine Reports;
-		int64 BlockPixels = 0;
+		const FSurfaceAtlas SurfaceAtlas;
 		FTextureModSettings Settings;
 		std::filesystem::path Root;
 		uint64 Configured = 0;
@@ -162,6 +194,7 @@ namespace Weltall
 		std::unordered_map<uint64, FLoadedPicture> Loaded;
 		std::vector<std::future<void>> CaptureJobs;
 		std::vector<FDecodeJob> DecodeJobs;
+		std::deque<FGroupAhead> Ahead;
 		uint64 Started = 0;
 		/** Last: its work is finished before what is above goes. */
 		FWorkers Workers;

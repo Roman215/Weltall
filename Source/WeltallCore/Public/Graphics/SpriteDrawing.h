@@ -45,6 +45,8 @@ namespace Weltall
 		/** The colour, and the GPU code in the top byte (bit 24 raw texture, bit 25 semi-transparent). */
 		uint32 ColorCode = 0;
 		int32 OtIndex = 0;
+		/** How far across from its corners the original draws it, in their units (FSpritePart::MovedLeft). */
+		int16 OriginalAcross = 0;
 
 		/** A corner in view space: through the matrix, without the GTE's rounding. */
 		std::array<float, 3> ViewCorner(std::size_t Corner) const { return ViewPoint(Matrix, Corners[Corner]); }

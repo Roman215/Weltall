@@ -50,7 +50,7 @@ namespace Weltall
 
 	bool FBattleShowLoad::DrawnAsId(int32 Slot) const
 	{
-		return IdsSprite != nullptr && Show.Context->PartyLooks().IsId(Show.Context->PartyCharacters[static_cast<std::size_t>(Slot)]);
+		return IdsSprite != nullptr && Show.Context->IsStoryId(Slot);
 	}
 
 	void FBattleShowLoad::Update()
@@ -306,7 +306,7 @@ namespace Weltall
 	{
 		FSprite* Sprite = Show.Battle.SlotSprites[static_cast<std::size_t>(Slot)];
 		// Where the player has him drawn as Id, his sprite is Id's all along.
-		if (IdsSprite == nullptr || Sprite == nullptr || !OnFoot(Slot)
+		if ((IdsSprite == nullptr && Show.Context->IdsFighter == nullptr) || Sprite == nullptr || !OnFoot(Slot)
 			|| Show.Context->ChosenLooks().IsId(Show.Context->PartyCharacters[static_cast<std::size_t>(Slot)]))
 		{
 			return;
@@ -314,17 +314,28 @@ namespace Weltall
 		const FResource& Own = Resources[static_cast<std::size_t>(Slot)];
 		const FBattleSpriteFile* File = Own.File;
 		FSpriteTextureSlot Place{Own.TextureX, Own.TextureY};
-		if (DrawnAsId(Slot))
+		const bool bFighter = Show.Context->IsIdsFighter(Slot);
+		if (bFighter || DrawnAsId(Slot))
 		{
 			if (!IdsFile)
 			{
-				IdsFile = IdsSprite->File();
+				TResult<FBattleSpriteFile> Read = bFighter ? SpriteFiles->ReadCharacterSprite(FBattleSpriteFiles::IdsFighter) : IdsSprite->File();
+				if (!Read)
+				{
+					Show.ReportFault(EBattleShowFault::File);
+					return;
+				}
+				IdsFile = std::move(*Read);
 				Show.Battle.WritableFiles.push_back(&IdsFile->Sprite());
-				UploadIdsImages();
+				if (!bFighter)
+				{
+					UploadIdsImages();
+				}
 			}
 			File = &*IdsFile;
 			Place = {FIdsBattleSprite::TextureX, FIdsBattleSprite::TextureY};
 		}
+		AttackFiles[static_cast<std::size_t>(Slot)] = SpriteFiles->Character(Show.Context->DrawnOccupant(Slot)).Attacks;
 		Sprite->PrimaryFile = &File->Sprite();
 		Sprite->Extra.ModeTexture = Place;
 		Show.Sprites.SetResource(*Sprite, Sprite->PrimaryFile);

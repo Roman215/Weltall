@@ -21,7 +21,7 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	/** The display's resolutions a window fits on and the window's size now; none where the game has no window of its own. */
+	/** The display's resolutions a window fits on, or a phone's picture's, and the window's size now; none where the game has no window of its own. */
 	Weltall::FDisplayModes Modes() const;
 
 	/** The game is to stand still: its window is not the one in use, and the settings pause it there. */
@@ -40,4 +40,5 @@ private:
 	FDelegateHandle SettingsChanged;
 	Weltall::FDisplaySize Followed;
 	bool bFollowedFullScreen = false;
+	int32 FollowedFrameRate = 0;
 };

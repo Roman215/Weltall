@@ -32,6 +32,11 @@ bool FVramTexture::FollowPictures(const Weltall::FVram& Vram, const Weltall::FDi
 	return Follow(Vram);
 }
 
+const Weltall::IReplacedTexels& FVramTexture::Replaced() const
+{
+	return *BoundReplacements;
+}
+
 void FVramTexture::SetReplacementExclusions(std::span<const Weltall::FVramRect> Rectangles)
 {
 	BoundReplacements->SetExclusions(Rectangles);

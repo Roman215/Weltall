@@ -1,0 +1,73 @@
+#pragma once
+
+// Where the replacement pictures lie for the texture regions a frame draws (Weltall::FTextureReplacementTables): a view's
+// lookup gives its map, the map the region a texel belongs to, and the region's two entries its picture's first tile in the
+// atlas and its size, its rectangle of the view's texels, the colours its CLUT held when the picture was matched to it, where
+// the original picture lies in the view's texels and its size (for part of a picture larger than the view's page, beyond the
+// region), and its flags: whether the picture's alpha is its pixels' kinds, whether no other region has a texel of its
+// rectangle, and whether its CLUT's colours have moved from those. What it reads is declared by the shader before it, with
+// PsxVram.ush: the textures ReplacementViews, ReplacementRegionMaps and ReplacementRegions, ReplacementMask and
+// ReplacementCount.
+
+#define REPLACEMENT_MAP_TEXELS 256
+#define REPLACEMENT_MAPS_ACROSS 16
+#define REPLACEMENT_NONE 0xFFFFFFFF
+#define REPLACEMENT_KINDS_FROM_ALPHA 1
+#define REPLACEMENT_ALL_ITS_OWN 2
+#define REPLACEMENT_FOLLOWS_COLORS 4
+
+// What stands for the texels of a polygon, where it is known for all of them at once (ReplacementOfTexels): nothing, or the
+// region they lie in, by its number from 1 on. Otherwise each texel's place on its view's map tells.
+#define REPLACEMENT_BY_TEXEL 0
+#define REPLACEMENT_ABSENT 0xFFFFFF
+
+// From this view on, a texture is a whole surface's picture (FDrawnPicture::FirstSurfaceView): the view's 256 texels each
+// way are the whole picture, which lies in the surfaces' atlas and draws every pixel as a plain texel.
+#define REPLACEMENT_FIRST_SURFACE 0x80000000
+
+uint ReplacementHash(uint Key)
+{
+	Key ^= Key >> 16;
+	Key *= 0x7FEB352D;
+	Key ^= Key >> 15;
+	Key *= 0x846CA68B;
+	return Key ^ (Key >> 16);
+}
+
+// The map of a view's texels to its regions, none for a view without replacements.
+uint ReplacementMapOf(uint Texture)
+{
+	uint Slot = ReplacementHash(Texture) & ReplacementMask;
+	for (uint Probe = 0; Probe < 8; ++Probe)
+	{
+		const uint4 Entry = ReplacementViews.Load(int3(Slot & 1023, Slot >> 10, 0));
+		if (Entry.x == Texture) return Entry.y;
+		if (Entry.x == PSX_NO_TEXTURE) return REPLACEMENT_NONE;
+		Slot = (Slot + 1) & ReplacementMask;
+	}
+	return REPLACEMENT_NONE;
+}
+
+uint4 ReplacementRegionEntry(uint Index)
+{
+	return ReplacementRegions.Load(int3(Index & 1023, Index >> 10, 0));
+}
+
+uint ReplacementRegionAt(uint Map, uint2 At)
+{
+	const uint2 MapOrigin = uint2(Map % REPLACEMENT_MAPS_ACROSS, Map / REPLACEMENT_MAPS_ACROSS) * REPLACEMENT_MAP_TEXELS;
+	return ReplacementRegionMaps.Load(int3(MapOrigin + At, 0));
+}
+
+// What stands for a view's texels from First to Last, for every pixel of a polygon that reads no others.
+uint ReplacementOfTexels(uint Texture, int2 First, int2 Last)
+{
+	const uint Map = ReplacementCount == 0 ? REPLACEMENT_NONE : ReplacementMapOf(Texture);
+	if (Map == REPLACEMENT_NONE) return REPLACEMENT_ABSENT;
+	const uint Region = ReplacementRegionAt(Map, uint2(First));
+	if (Region == 0) return REPLACEMENT_BY_TEXEL;
+	const uint Rect = ReplacementRegionEntry((Region - 1) * 2).z;
+	const int2 End = int2(Rect & 0xFF, (Rect >> 8) & 0xFF) + int2((Rect >> 16) & 0xFF, Rect >> 24);
+	const bool bAll = all(Last <= End) && (ReplacementRegionEntry((Region - 1) * 2 + 1).z & REPLACEMENT_ALL_ITS_OWN) != 0;
+	return bAll ? Region : REPLACEMENT_BY_TEXEL;
+}

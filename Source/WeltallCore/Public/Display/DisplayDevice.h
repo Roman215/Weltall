@@ -14,6 +14,7 @@ namespace Weltall
 	class FFieldSceneMesh;
 	class FVram;
 	class IDisplayPicture;
+	class IReplacedTexels;
 	class IScenePictures;
 	struct FDisplayFrame;
 	struct FDrawList;
@@ -61,6 +62,9 @@ namespace Weltall
 
 		/** Binds the texture packs' pictures of what a frame draws from Vram, followed last. */
 		virtual void FollowPictures(const FVram& Vram, const FDisplayTextureUses& Uses) = 0;
+
+		/** What stands for its textures since FollowPictures was called last. */
+		virtual const IReplacedTexels& Replaced() const = 0;
 	};
 
 	/** A movie's subtitle line on a frontend's GPU, in its place in the movie's picture. */

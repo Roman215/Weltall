@@ -43,6 +43,8 @@ namespace Weltall
 		WELTALLCORE_API const FWorldMapGroundPictures* Ground(uint64 Name, int32 BlocksX, int32 BlocksZ, const std::filesystem::path& Root);
 		/** A picture's file by its number (FSurfacePicture::File, or a ground's), none when the pack lacks it. */
 		const std::optional<FTextureFile>& File(uint32 Number) const { return Files[Number]; }
+		/** The key its picture is kept under; it has to have one. */
+		WELTALLCORE_API uint64 KeyOf(uint32 Number);
 
 		/** The state of the page a view reads from Vram as Packs' pictures of its uploads make it (AddPagePicture). */
 		WELTALLCORE_API uint32 PageState(const FVram& Vram, uint32 View, const FBeetleTexturePacks& Packs);
@@ -51,6 +53,8 @@ namespace Weltall
 		struct FPage
 		{
 			uint32 Lineage = 0;
+			/** VRAM's own when it was last looked at. */
+			uint32 Revision = 0;
 			uint32 Units = 0;
 			uint32 Clut = 0;
 			uint32 State = 0;
@@ -69,6 +73,8 @@ namespace Weltall
 		std::unordered_map<uint64, FGround> Grounds;
 		/** The surfaces' files, then those of the grounds drawn so far. */
 		std::vector<std::optional<FTextureFile>> Files;
+		/** Their keys, once asked for; 0 before. */
+		std::vector<uint64> Keys;
 		/** The states last worked out, by their views, and the state of VRAM they were read in. */
 		std::unordered_map<uint32, FPage> Pages;
 	};

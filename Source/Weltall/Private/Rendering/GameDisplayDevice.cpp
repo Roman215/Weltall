@@ -61,6 +61,11 @@ void FDisplayVram::FollowPictures(const Weltall::FVram& Vram, const Weltall::FDi
 	Texture->FollowPictures(Vram, Uses);
 }
 
+const Weltall::IReplacedTexels& FDisplayVram::Replaced() const
+{
+	return Texture->Replaced();
+}
+
 std::shared_ptr<Weltall::IDisplayVram> FGameDisplayDevice::MakeVram()
 {
 	return std::make_shared<FDisplayVram>();

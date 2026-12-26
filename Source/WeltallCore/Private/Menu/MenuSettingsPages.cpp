@@ -159,7 +159,7 @@ namespace Weltall
 
 		namespace Display
 		{
-			enum : int32 { UpdateFirst, FullScreen, WindowSize, WindowMouse, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed,
+			enum : int32 { UpdateFirst, FullScreen, WindowSize, FrameRate, WindowMouse, Aspect, IntegerScaling, Sorting, SceneryFilter, SpriteFilter, MovieFilter, Crt, AntiAliasing, Culling, Pilots, Gears, ChapterCards, TextSpeed,
 				AutoAdvance, BattleTextBoxes, BattleSpeed, BattleFlashes, BackgroundPause, WeightUnit, Compass, CardAnimation, GraphicsApi, Updates, UpdatesAtStart, Count };
 
 			/**
@@ -175,6 +175,8 @@ namespace Weltall
 					return !Context.Display.bSupportsFullscreen;
 				case WindowSize:
 					return Context.Display.WindowSizes.empty();
+				case FrameRate:
+					return Context.Display.FrameRates.size() < 2;
 				case WeightUnit:
 					return Context.bWeighsInKilograms;
 				case GraphicsApi:
@@ -235,10 +237,32 @@ namespace Weltall
 				return {Label, "", OptionsText::Fill(Text::Check.Help)};
 			}
 
-			/** The size shown: the player's choice, the window's own until there is one. */
+			/** The size shown: the player's choice, the window's own until there is one. A folding phone's screen changes its shape, so a picture's height counts. */
 			FDisplaySize ShownSize(const FPlayerSettings& Settings, const FDisplayModes& Modes)
 			{
-				return Settings.Display.WindowSize.IsSet() ? Settings.Display.WindowSize : Modes.Window;
+				const FDisplaySize Chosen = Settings.Display.WindowSize;
+				if (!Chosen.IsSet())
+				{
+					return Modes.Window;
+				}
+				if (!Modes.bSizesOfPicture || Modes.WindowSizes.empty())
+				{
+					return Chosen;
+				}
+				const auto AsHigh = std::find_if(Modes.WindowSizes.begin(), Modes.WindowSizes.end(), [&Chosen](const FDisplaySize& Size) { return Size.Height >= Chosen.Height; });
+				return AsHigh != Modes.WindowSizes.end() ? *AsHigh : Modes.WindowSizes.back();
+			}
+
+			/** The rate shown among those offered: the screen's own until one is chosen, or where that is faster than the screen. */
+			std::size_t ShownRate(const FPlayerSettings& Settings, const FDisplayModes& Modes)
+			{
+				const std::size_t Last = Modes.FrameRates.size() - 1;
+				if (Settings.Display.FrameRate <= 0)
+				{
+					return Last;
+				}
+				const auto AsFast = std::lower_bound(Modes.FrameRates.begin(), Modes.FrameRates.end(), Settings.Display.FrameRate);
+				return std::min(static_cast<std::size_t>(AsFast - Modes.FrameRates.begin()), Last);
 			}
 		}
 
@@ -360,8 +384,10 @@ namespace Weltall
 			case Display::WindowSize:
 			{
 				const FDisplaySize Size = Display::ShownSize(Settings, Modes);
-				return Shown(Text::Display::Resolution, Text::Fill(Text::Display::ResolutionValue, {std::to_string(Size.Width), std::to_string(Size.Height)}));
+				return Shown(Modes.bSizesOfPicture ? Text::Display::PictureResolution : Text::Display::Resolution, Text::Fill(Text::Display::ResolutionValue, {std::to_string(Size.Width), std::to_string(Size.Height)}));
 			}
+			case Display::FrameRate:
+				return Shown(Text::Display::FrameRate, Text::Fill(Text::Display::FrameRateValue, {std::to_string(Modes.FrameRates[Display::ShownRate(Settings, Modes)])}));
 			case Display::WindowMouse:
 				return Shown(Text::Display::WindowMouse, ChoiceName(Settings.Display.WindowMouse, Text::Display::WindowMouseValues));
 			case Display::Aspect:
@@ -605,6 +631,14 @@ namespace Weltall
 					return false;
 				}
 				Settings.Display.WindowSize = Next;
+				return true;
+			}
+			case Display::FrameRate:
+			{
+				const std::size_t Count = Modes.FrameRates.size();
+				const std::size_t Next = (Display::ShownRate(Settings, Modes) + (Direction > 0 ? 1 : Count - 1)) % Count;
+				// The last is the screen's own, whichever screen the settings are used with later.
+				Settings.Display.FrameRate = Next + 1 < Count ? Modes.FrameRates[Next] : 0;
 				return true;
 			}
 			case Display::WindowMouse:
@@ -865,7 +899,7 @@ namespace Weltall
 		return false;
 	}
 
-	ESettingsAction FSettingsPages::Activate(ESettingsPage Page, int32 Row, FPlayerSettings& Settings, bool bCustomPicked, const FSettingsContext& Context)
+	ESettingsAction FSettingsPages::Activate(ESettingsPage Page, int32 Row, FPlayerSettings& Settings, const FSettingsContext& Context)
 	{
 		if (Page == ESettingsPage::Display)
 		{
@@ -885,7 +919,7 @@ namespace Weltall
 			Settings.Camera = FFieldCameraOffsets::Defaults();
 			return ESettingsAction::Reset;
 		}
-		if (Page == ESettingsPage::Fixes && (bCustomPicked || Preset(Settings.Fixes) == EFixesPreset::Custom))
+		if (Page == ESettingsPage::Fixes)
 		{
 			return ESettingsAction::OpenCustom;
 		}

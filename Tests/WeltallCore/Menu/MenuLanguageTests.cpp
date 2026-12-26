@@ -74,7 +74,7 @@ namespace
 	}
 
 	/** Texts of the header that are the same in every language, and the English one that stands beside a key of its own. */
-	const std::set<std::string> Untranslated{"", "English", "Weltall {}", "{} s", "{} x {}", "{} / {}", "{}%", "{}: {}"};
+	const std::set<std::string> Untranslated{"", "English", "Weltall {}", "{} s", "{} x {}", "{} fps", "{} / {}", "{}%", "{}: {}"};
 
 	int32 CountOf(std::string_view Text, std::string_view Part)
 	{

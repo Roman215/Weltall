@@ -69,7 +69,7 @@ cbuffer FPixelParameters : register(b0, space3)
 	// The finer font's texels across one of the game's pixels; 0 where no text has one.
 	uint GlyphScale;
 	// Where the replacement pictures' textures have what (FReplacementParameters).
-	uint ReplacementBlocksAcross;
+	uint ReplacementSurfaceShift;
 	uint ReplacementMask;
 	uint ReplacementCount;
 };

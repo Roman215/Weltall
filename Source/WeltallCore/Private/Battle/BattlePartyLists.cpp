@@ -80,6 +80,16 @@ namespace Weltall::BattleParty
 			return CommandAt(Context, FBattleContext::GearCommandIndex(Slot, Entry + FirstGearAbility));
 		}
 
+		/**
+		 * Whether an entry has no command at all: the debugging item teaches gears abilities and Specials past those they
+		 * have, which the original offers unnamed and which then never end.
+		 */
+		bool IsNoCommand(const FBattleCommand& Command)
+		{
+			return Command.Targeting == 0 && Command.Animation == 0 && Command.Flags == 0 && Command.Power == 0 && Command.Handler == 0
+				&& Command.Category == 0;
+		}
+
 		bool EtherLearned(FBattleContext& Context, uint8 Slot, uint8 Entry)
 		{
 			if (BattleIdsForm::IsEntry(Context, Slot, Entry))
@@ -374,7 +384,7 @@ namespace Weltall::BattleParty
 				{
 					const uint8 Entry = static_cast<uint8>(List.Cell + List.TopRow * 2);
 					const FBattleCommand& Command = EtherCommand(Context, Slot, Entry);
-					if (Command.EpCost <= Context.Combatants[Slot].Ep && EtherLearned(Context, Slot, Entry))
+					if (Command.EpCost <= Context.Combatants[Slot].Ep && EtherLearned(Context, Slot, Entry) && !IsNoCommand(Command))
 					{
 						Party.ListWindow = 0;
 						PlayMenuCue(Context, EBattleMenuCue::HideListWindows, Slot, static_cast<uint8>(EBattleMenuList::Ether));
@@ -594,7 +604,7 @@ namespace Weltall::BattleParty
 					if (Command.FuelCost <= Member.GearPart.Fuel
 						&& (HighBit(LearnedWord(Context, Context.PartyCharacters[Slot], GameStateLayout::Skills::Special), List.Cell)
 							|| Context.IsTrueId(Slot, List.Cell))
-						&& (Member.DisabledCommands & Switches[List.Cell]) == 0)
+						&& (Member.DisabledCommands & Switches[List.Cell]) == 0 && !IsNoCommand(Command))
 					{
 						Party.ListWindow = 0;
 						PlayMenuCue(Context, EBattleMenuCue::HideListWindows, Slot, static_cast<uint8>(EBattleMenuList::Special));

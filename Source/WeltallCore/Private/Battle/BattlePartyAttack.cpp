@@ -124,7 +124,7 @@ namespace Weltall::BattleParty
 		/** Fei drawn as Id on foot, whose one press performs one of Id's whole combos. */
 		bool IsDrawnAsId(const FBattleContext& Context, uint8 Slot)
 		{
-			return Slot < FBattleContext::PartySlotCount && Context.ApRecords[Slot].InGear == 0 && Context.PartyLooks().IsId(Context.PartyCharacters[Slot]);
+			return Slot < FBattleContext::PartySlotCount && Context.ApRecords[Slot].InGear == 0 && Context.IsStoryId(Slot);
 		}
 
 		/** The presses of one of Id's combos, as Fei would press them. */

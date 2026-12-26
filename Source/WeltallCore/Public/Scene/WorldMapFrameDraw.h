@@ -48,10 +48,9 @@ namespace Weltall
 	 * anchor's polygons where the blend moves them, under its projection. Reuses Draw's memory. ScreenLines: the lines of
 	 * the screen the frame was projected for (the arena's frames, in the same form, have 218); ColumnScale: the width of
 	 * one of its columns in 320 columns' (the arena's winner screen has 640 across the same width: one half). With a layout,
-	 * where its horizon band lies, for MoveWorldMapFrameDraw. TexelKinds, following the VRAM the frame is drawn from, lets a
-	 * semi-transparent polygon's pass with no texels to draw be left out. With Packs, the sprites one has whole pictures of,
-	 * SpriteVram the VRAM the frame is drawn from, are drawn from them; and with Ground, the pictures one has of the frame's
-	 * ground, the terrain's cells that have been read of them.
+	 * where its horizon band lies, for MoveWorldMapFrameDraw. TexelKinds, following what the frame is drawn from, tells
+	 * the polygons without a hole and lets a semi-transparent polygon's pass with no texels to draw be left out. With Packs, the sprites one has whole pictures of, SpriteVram the VRAM the frame is drawn from, are drawn from
+	 * them; and with Ground, the pictures one has of the frame's ground, the terrain's cells that have been read of them.
 	 */
 	WELTALLCORE_API void BuildWorldMapFrameDraw(const FWorldMapFrame& Frame, const FWorldMapFrameBlend* Blend, const FWorldMapRenderOptions& Options,
 		FFieldSceneDraw& Draw, float ScreenLines = 216.0f, float ColumnScale = 1.0f, FWorldMapDrawLayout* Layout = nullptr,

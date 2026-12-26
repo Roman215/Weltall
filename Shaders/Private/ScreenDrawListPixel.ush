@@ -26,13 +26,17 @@ float4 ShadeDrawListPixel(float2 Screen, float2 TexCoord, float4 Color, float4 C
 		const uint PassKinds = DrawListPassKinds(DrawPass);
 		const float2 Part = frac(DrawListBoundedCoord(TexCoord, Texture.w));
 		bool bGlyph = false;
-		if (!SampleReplacement(Vram, Texture.z, Texel, Part, true, PassKinds, Fetched))
+		float Share;
+		float2 Scale;
+		FReplacementSource Source = ReplacementSourceOf(Texture.z, REPLACEMENT_BY_TEXEL);
+		const FPsxTexture Original = PsxTextureOf(Texture.z);
+		if (!SampleReplacement(Vram, Original, Source, Texel, Part, true, PassKinds, Fetched, Share, Scale))
 		{
 			Fetched.Kind = TEXEL_TRANSPARENT;
 			bGlyph = SampleGlyphs(Vram, Texture.z, Texel, Part, Footprint, PassKinds, Fetched.Rgb, Coverage);
 			if (!bGlyph)
 			{
-				Fetched = PsxFetchTexel(Vram, Texture.z, Texel);
+				Fetched = PsxFetchTexel(Vram, Original, Texel);
 				Coverage = 1.0;
 			}
 			else if (Coverage <= 0.0)

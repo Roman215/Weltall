@@ -7,6 +7,7 @@
 
 #include <array>
 #include <functional>
+#include <initializer_list>
 #include <string_view>
 #include <vector>
 
@@ -154,6 +155,24 @@ TEST_CASE("BC7 blocks of every mode give the pixels the format says", "[Graphics
 	std::array<uint8, 64> Fifth{};
 	DecodeBc7Block(std::span(Together).subspan(5 * Bc7BlockBytes).first<Bc7BlockBytes>(), Fifth);
 	CHECK(std::equal(&Image.Pixels[(5 * 11 + 8) * 4], &Image.Pixels[(5 * 11 + 11) * 4], &Fifth[16]));
+
+	// Halved, a pixel is the mean of the four under it, and at the last column of the picture's two.
+	const FImageRgba8 Halved = DecodeBc7Halved(Together, 11, 10);
+	REQUIRE((Halved.Width == 6 && Halved.Height == 5));
+	const auto MeanOf = [&Image](std::initializer_list<int32> Places, int32 Channel)
+	{
+		int32 Sum = static_cast<int32>(Places.size()) / 2;
+		for (const int32 Place : Places)
+		{
+			Sum += Image.Pixels[static_cast<std::size_t>(Place * 4 + Channel)];
+		}
+		return static_cast<uint8>(Sum / static_cast<int32>(Places.size()));
+	};
+	for (int32 Channel = 0; Channel < 4; ++Channel)
+	{
+		CHECK(Halved.Pixels[static_cast<std::size_t>((3 * 6 + 2) * 4 + Channel)] == MeanOf({6 * 11 + 4, 6 * 11 + 5, 7 * 11 + 4, 7 * 11 + 5}, Channel));
+		CHECK(Halved.Pixels[static_cast<std::size_t>((1 * 6 + 5) * 4 + Channel)] == MeanOf({2 * 11 + 10, 3 * 11 + 10}, Channel));
+	}
 }
 
 TEST_CASE("An HD pack's own pictures give each pixel its kind", "[Graphics]")

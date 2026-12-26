@@ -35,6 +35,10 @@ namespace Weltall
 		bool bOnFloor = false;
 		/** Which of the sprite's pieces the pass drew: all of them, or those on one side of its wading line. */
 		ESpriteClip Clip = ESpriteClip::None;
+		/** For such pieces, that line in the parts' units and the sprite's parts before it cut them, in FFieldFrame::UncutParts. */
+		int32 ClipLine = 0;
+		uint32 FirstUncut = 0;
+		uint32 UncutCount = 0;
 	};
 
 	/** A quad of the characters' drawing: a sprite's part or piece, or a shadow. */
@@ -184,6 +188,7 @@ namespace Weltall
 		std::vector<FFieldScrolledModel> ScrolledModels;
 		std::vector<FFieldCharacterView> Characters;
 		std::vector<FFieldCharacterQuad> Quads;
+		std::vector<FSpriteQuad> UncutParts;
 		std::vector<FFieldParticleQuad> Particles;
 		FFieldBackdrop Backdrop;
 		/** The gears' models as the tick drew them. */

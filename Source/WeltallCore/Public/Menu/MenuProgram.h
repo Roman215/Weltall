@@ -69,7 +69,7 @@ namespace Weltall
 		uint8 Param = 0;
 		/** The gears can be neither boarded nor left where the menu was opened. */
 		bool bGearBoardingLocked = true;
-		/** Member Change opened from free play keeps the current party's size and required gear access. */
+		/** Member Change opened from free play: keeps the party's size and required gear access, and trades only whom PartyChange allows. */
 		bool bKeepParty = false;
 		bool bRequiresGears = false;
 	};

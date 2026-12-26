@@ -307,7 +307,8 @@ namespace Weltall
 		for (int32 Slot = 0; Slot < FBattleContext::PartySlotCount; ++Slot)
 		{
 			const uint8 Character = Context->PartyCharacters[static_cast<std::size_t>(Slot)];
-			const bool bBecomesId = Character == FCharacterLooks::Fei && Context->IdsForm.Entry != FBattleIdsForm::NoEntry;
+			const bool bBecomesId = Character == FCharacterLooks::Fei && Context->IdsForm.Entry != FBattleIdsForm::NoEntry
+				&& Context->IdsFighter == nullptr;
 			if ((bBecomesId || Context->PartyLooks().IsId(Character)) && !IdsSprite)
 			{
 				TResult<FIdsBattleSprite> Read = FIdsBattleSprite::Load(*Files.Image, *Files.Index);

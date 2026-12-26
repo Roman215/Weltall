@@ -16,11 +16,16 @@
 // A whole surface's picture that fades into the distance: TexelMin holds the fog's colour, and in its top byte the fog's level.
 #define FLAG_FOGGED 64
 #define FOG_LEVELS 32.0
+// Set by the vertex shader from the corner's CORNER_SOLID.
+#define FLAG_SOLID 128
 // From this bit, a sprite's or particle's ordering-table entry plus one: against the depth buffer
 // it stands at the far edge of that entry, all its quads alike.
 #define FLAG_ENTRY_SHIFT 8
 // A shadow is tested no nearer than this share of its own depth, however low the eye.
 #define MIN_SHADOW_SHARE 0.1
+
+// On a corner's number in the order: every texel its polygon draws from is drawn by its pass (FFieldSceneDraw::SolidCorner).
+#define CORNER_SOLID 0x80000000u
 
 // The view depth of one ordering-table entry.
 #define ENTRY_DEPTH 16.0
@@ -67,6 +72,22 @@ struct FFieldPolygon
 	uint TexelMin;
 	uint TexelMax;
 };
+
+// A polygon's state as the vertex shader hands it to the pixel shader.
+uint4 PackPolygon(FFieldPolygon Polygon)
+{
+	return uint4(Polygon.Texture, Polygon.Flags, Polygon.TexelMin, Polygon.TexelMax);
+}
+
+FFieldPolygon UnpackPolygon(uint4 Packed)
+{
+	FFieldPolygon Polygon;
+	Polygon.Texture = Packed.x;
+	Polygon.Flags = Packed.y;
+	Polygon.TexelMin = Packed.z;
+	Polygon.TexelMax = Packed.w;
+	return Polygon;
+}
 
 float3 UnpackColor(uint Color)
 {

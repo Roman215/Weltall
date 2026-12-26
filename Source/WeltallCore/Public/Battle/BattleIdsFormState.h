@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/IdsFighter.h"
 #include "Foundation/Types.h"
 
 #include <array>
@@ -11,8 +12,8 @@ namespace Weltall
 
 	/**
 	 * Fei's change into Id in battle (FGameBalance::bIdsForm), the port's own: an entry of his Ether list makes him Id on
-	 * foot for three of his turns, boarding then puts Id in his gear, and Weltall-2's System Id is drawn as Id's gear
-	 * until its Infinity ends.
+	 * foot for three of his turns, boarding then puts Id in his gear, and System Id draws the gear he is in as Id's until
+	 * its Infinity ends.
 	 */
 	struct FBattleIdsForm
 	{
@@ -22,8 +23,9 @@ namespace Weltall
 
 		/** The entry of Fei's Ether list that makes him Id; NoEntry where the battle has no change. */
 		uint8 Entry = NoEntry;
-		/** Fei's own figures while he is Id on foot. */
+		/** Fei's own figures while he is Id on foot, and his attacks where Id has his own. */
 		FBattleIdsStats Own{};
+		std::array<FBattleCommand, FIdsFighter::AttackCount> OwnAttacks{};
 		/** His turns left as Id on foot. */
 		uint8 TurnsLeft = 0;
 		bool bOnFoot = false;

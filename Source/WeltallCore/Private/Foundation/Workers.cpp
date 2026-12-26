@@ -4,12 +4,13 @@
 
 namespace Weltall
 {
-	void FWorkers::Add(std::function<void()> Work)
+	void FWorkers::Add(std::function<void()> Work, bool bUrgent)
 	{
 		constexpr std::size_t MostWorkers = 8;
 		{
 			const std::lock_guard<std::mutex> Lock(Guard);
-			Waiting.push_back(std::move(Work));
+			Waiting.insert(bUrgent ? Waiting.begin() + static_cast<std::ptrdiff_t>(Urgent) : Waiting.end(), std::move(Work));
+			Urgent += bUrgent ? 1 : 0;
 			const std::size_t Processors = std::max(2u, std::thread::hardware_concurrency());
 			if (Idle < Waiting.size() && Threads.size() < std::min(Processors - 1, MostWorkers))
 			{
@@ -33,6 +34,7 @@ namespace Weltall
 			}
 			std::function<void()> Work = std::move(Waiting.front());
 			Waiting.pop_front();
+			Urgent -= Urgent != 0 ? 1 : 0;
 			Lock.unlock();
 			Work();
 			Work = nullptr;

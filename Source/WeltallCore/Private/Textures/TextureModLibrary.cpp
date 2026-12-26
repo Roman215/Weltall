@@ -1,9 +1,9 @@
 #include "Textures/TextureModLibrary.h"
 
 #include "Foundation/AssetKey.h"
-#include "Foundation/Sha1.h"
 #include "Graphics/TextureRegion.h"
 #include "Graphics/Vram.h"
+#include "Textures/PictureKinds.h"
 #include "Textures/TexturePictureReading.h"
 #include "Textures/TexturePngFiles.h"
 
@@ -16,7 +16,14 @@ namespace Weltall
 {
 	namespace
 	{
-		constexpr int64 MostCacheBytes = 256LL * 1024 * 1024;
+		/** Three fighters' frames of an HD pack come to some 350 MiB. */
+		constexpr int64 MostCacheBytes = 384LL * 1024 * 1024;
+		/** What is kept free for what is asked for while pictures are read ahead. */
+		constexpr int64 RoomAhead = 8LL * 1024 * 1024;
+		/** How long a picture is out of use before one read ahead may take its place. */
+		constexpr std::chrono::seconds LongUnused{30};
+		/** The largest picture read ahead, in pixels. */
+		constexpr int64 MostPixelsAhead = 4096LL * 4096;
 		constexpr std::size_t MostCaptureJobs = 8;
 		constexpr std::size_t KeptEntries = 16384;
 
@@ -27,7 +34,7 @@ namespace Weltall
 		}
 	}
 
-	FTextureModLibrary::FTextureModLibrary(FReportLine InReport, int64 MostBlockPixels) : Reports(InReport), BlockPixels(MostBlockPixels), Files(InReport) {}
+	FTextureModLibrary::FTextureModLibrary(FReportLine InReport, const FSurfaceAtlas& InSurfaces) : Reports(InReport), SurfaceAtlas(InSurfaces), Files(InReport) {}
 
 	FTextureModLibrary::~FTextureModLibrary()
 	{
@@ -41,6 +48,7 @@ namespace Weltall
 			return;
 		}
 		WaitForCaptures();
+		StopAhead();
 		FinishDecodes();
 		const bool bFound = Settings.bReplacements && Settings.Folder == InSettings.Folder;
 		Settings = InSettings;
@@ -108,6 +116,7 @@ namespace Weltall
 		Entry.Height = Image->Height;
 		Entry.bFailed = false;
 		Entry.LastUse = ++Uses;
+		Entry.LastSeen = std::chrono::steady_clock::now();
 	}
 
 	bool FTextureModLibrary::LookUp(uint64 Key, int64 MaxPixels, FTextureModLookup& Lookup)
@@ -119,6 +128,7 @@ namespace Weltall
 		}
 		FLoadedPicture& Entry = Found->second;
 		Entry.LastUse = ++Uses;
+		Entry.LastSeen = std::chrono::steady_clock::now();
 		Lookup.bPending = Entry.bPending;
 		if (Entry.bPending || Entry.bFailed)
 		{
@@ -135,7 +145,7 @@ namespace Weltall
 
 	bool FTextureModLibrary::ShowsSurfaces() const
 	{
-		return Settings.bReplacements && !Settings.bCapture && (Settings.ShownPackKinds & (1u << static_cast<uint32>(EVramUploadKind::Scenery))) != 0 && BlockPixels > 0;
+		return Settings.bReplacements && !Settings.bCapture && (Settings.ShownPackKinds & (1u << static_cast<uint32>(EVramUploadKind::Scenery))) != 0 && SurfaceAtlas.MostPixels > 0;
 	}
 
 	void FTextureModLibrary::ForgetUnused()
@@ -146,7 +156,7 @@ namespace Weltall
 		}
 	}
 
-	void FTextureModLibrary::StartDecode(uint64 Key, std::optional<std::size_t> Sheet, std::function<FTextureModFiles::FDecoded()> Reader)
+	void FTextureModLibrary::StartDecode(uint64 Key, std::optional<std::size_t> Sheet, std::function<FTextureModFiles::FDecoded()> Reader, ENeed Need)
 	{
 		ForgetUnused();
 		FLoadedPicture& Entry = Loaded[Key];
@@ -161,17 +171,70 @@ namespace Weltall
 				return;
 			}
 		}
-		DecodeJobs.push_back({Workers.Start(std::move(Reader)), {Key}, Sheet});
-		++Started;
+		DecodeJobs.push_back({Workers.Start([Reader = std::move(Reader)]()
+		{
+			FTextureModFiles::FDecoded Decoded = Reader();
+			if (Decoded.Read.Image)
+			{
+				FindPictureKinds(*Decoded.Read.Image);
+			}
+			for (const auto& [Other, Image] : Decoded.Others)
+			{
+				FindPictureKinds(*Image);
+			}
+			return Decoded;
+		}, Need == ENeed::Now), {Key}, Sheet, Need == ENeed::Perhaps});
+		Started += Need != ENeed::Perhaps ? 1 : 0;
 	}
 
-	void FTextureModLibrary::StartMaking(uint64 Key, std::function<std::shared_ptr<FTextureModImage>()> Make)
+	void FTextureModLibrary::StartMaking(uint64 Key, std::function<std::shared_ptr<FTextureModImage>()> Make, ENeed Need)
 	{
 		StartDecode(Key, std::nullopt, [Key, Make = std::move(Make)]()
 		{
 			const std::shared_ptr<FTextureModImage> Made = Make();
 			return FTextureModFiles::FDecoded{Key, {Made, Made ? Made->Width : 0, Made ? Made->Height : 0, !Made}, {}};
-		});
+		}, Need);
+	}
+
+	bool FTextureModLibrary::HasReadAll() const
+	{
+		return std::ranges::all_of(DecodeJobs, &FDecodeJob::bAhead);
+	}
+
+	void FTextureModLibrary::ReadAhead()
+	{
+		constexpr std::size_t MostAtOnce = 2;
+		while (!Ahead.empty() && HasReadAll() && DecodeJobs.size() < MostAtOnce)
+		{
+			FGroupAhead& Group = Ahead.front();
+			if (Group.Next == Group.Mates.size())
+			{
+				Ahead.pop_front();
+				continue;
+			}
+			const auto Unused = [Before = std::chrono::steady_clock::now() - LongUnused](const auto& Entry) { return Entry.second.Image && Entry.second.LastSeen < Before; };
+			if (CacheBytes + RoomAhead > MostCacheBytes && std::ranges::none_of(Loaded, Unused))
+			{
+				Ahead.clear();
+				return;
+			}
+			const FSpriteFramePacks::FMate Mate = Group.Mates[Group.Next++];
+			const auto Known = Loaded.find(Mate.Key);
+			if (Known == Loaded.end() || !(Known->second.HoldsImage() || Known->second.bPending || Known->second.bFailed))
+			{
+				StartMaking(Mate.Key, Files.Frames().MateMaker(Root, Mate, MostPixelsAhead), ENeed::Perhaps);
+			}
+		}
+	}
+
+	void FTextureModLibrary::StopAhead()
+	{
+		Ahead.clear();
+		for (FDecodeJob& Job : DecodeJobs)
+		{
+			Job.bAhead = false;
+		}
+		FinishDecodes();
 	}
 
 	void FTextureModLibrary::TakeDecoded(FDecodeJob& Job)
@@ -268,17 +331,29 @@ namespace Weltall
 		{
 			return Found;
 		}
-		Found.Picture = Frame->Picture;
-		Found.Unit = Frame->Unit;
+		Found.Width = Frame->Picture.Right - Frame->Picture.Left;
+		Found.Height = Frame->Picture.Bottom - Frame->Picture.Top;
+		Found.Corners = Frame->Corners;
+		Found.Cuts = Frame->Cuts;
 		Found.View = Frame->View;
 		FTextureModLookup Lookup;
 		if (LookUp(Frame->Key, MaxPixels, Lookup))
 		{
 			Found.Image = std::move(Lookup.Image);
 			Found.bPending = Lookup.bPending;
+			const auto Early = std::ranges::find_if(DecodeJobs, [&](const FDecodeJob& Job) { return Lookup.bPending && Job.bAhead && Job.Waiting.front() == Frame->Key; });
+			if (Early != DecodeJobs.end())
+			{
+				Early->bAhead = false;
+				++Started;
+			}
 			return Found;
 		}
-		StartMaking(Frame->Key, Files.Frames().Maker(Root, Vram, Parts, *Frame, MaxPixels));
+		StartMaking(Frame->Key, Files.Frames().Maker(Root, Vram, Parts, *Frame, MaxPixels), ENeed::Now);
+		if (Frame->Picture.Group != 0 && std::ranges::find(Ahead, Frame->Picture.Group, &FGroupAhead::Group) == Ahead.end())
+		{
+			Ahead.push_back({Frame->Picture.Group, Files.Frames().Mates(*Frame)});
+		}
 		Found.bPending = true;
 		return Found;
 	}
@@ -306,13 +381,12 @@ namespace Weltall
 		{
 			return Lookup;
 		}
-		const std::string Name = File->Name();
-		const uint64 Key = AssetKeyOfDigest(FSha1::Hash({reinterpret_cast<const uint8*>(Name.data()), Name.size()}));
-		if (LookUp(Key, BlockPixels, Lookup))
+		const uint64 Key = Files.Surfaces().KeyOf(Number);
+		if (LookUp(Key, SurfaceAtlas.MostPixels, Lookup))
 		{
 			return Lookup;
 		}
-		StartMaking(Key, [File = *File, Root = Root, MaxPixels = BlockPixels, Report = Reports]() { return ReadTexturePictureBlocks(Root, File, MaxPixels, Report); });
+		StartMaking(Key, [File = *File, Root = Root, Atlas = SurfaceAtlas, Report = Reports]() { return ReadSurfacePicture(Root, File, Atlas, Report); });
 		Lookup.bPending = true;
 		return Lookup;
 	}
@@ -330,6 +404,7 @@ namespace Weltall
 			DecodeJobs.erase(DecodeJobs.begin() + static_cast<std::ptrdiff_t>(Index));
 			TakeDecoded(Job);
 		}
+		ReadAhead();
 	}
 
 	bool FTextureModLibrary::FinishDecodes(double Seconds)
@@ -337,6 +412,10 @@ namespace Weltall
 		const auto Until = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(std::max(Seconds, 0.0)));
 		for (const FDecodeJob& Job : DecodeJobs)
 		{
+			if (Job.bAhead)
+			{
+				continue;
+			}
 			if (Seconds < 0.0)
 			{
 				Job.Result.wait();
@@ -347,7 +426,7 @@ namespace Weltall
 			}
 		}
 		CollectDecodes();
-		return DecodeJobs.empty();
+		return HasReadAll();
 	}
 
 	bool FTextureModLibrary::HasCaptureRoom()
@@ -381,7 +460,7 @@ namespace Weltall
 	void FTextureModLibrary::Finish()
 	{
 		WaitForCaptures();
-		FinishDecodes();
+		StopAhead();
 		Workers.Finish();
 	}
 }

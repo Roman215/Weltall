@@ -8,6 +8,7 @@
 #include "Game/GameState.h"
 #include "Game/KernelState.h"
 #include "Game/WorldMapProgram.h"
+#include "Graphics/TexelKinds.h"
 #include "Menu/MenuGameMenus.h"
 #include "Menu/MenuUpdates.h"
 #include "Support/GameDiscs.h"
@@ -83,6 +84,19 @@ namespace
 		REQUIRE(Picture != nullptr);
 		return static_cast<const Testing::FFakeDisplayDevice::FPictureKept&>(*Picture).Shown;
 	}
+
+	/** The frame in which a pack's pictures come to stand for a scene's textures is drawn for their holes, not for the textures' own. */
+	void CheckPicturesHolesAreKnown(FShownRun& Game)
+	{
+		const auto HasWholeRuns = [&Game] { return std::ranges::any_of(Game.Layer<FDisplayScene>(0)->Draw->Runs, &FFieldDrawRun::bWhole); };
+		CHECK(HasWholeRuns());
+		*Game.Device.PictureKinds = TexelKinds::Any;
+		Game.Show(1);
+		CHECK_FALSE(HasWholeRuns());
+		*Game.Device.PictureKinds = 0;
+		Game.Show(1);
+		CHECK(HasWholeRuns());
+	}
 }
 
 TEST_CASE("The field is shown as its scene under its 2D layer, and stands still under a menu", "[Display][Content]")
@@ -112,6 +126,7 @@ TEST_CASE("The field is shown as its scene under its 2D layer, and stands still 
 	CHECK(std::get<FDisplayScene>(Kept.Layers[0]).Draw->Runs.size() == Drawn.Runs.size());
 	CHECK(std::get<FDisplayScene>(Kept.Layers[0]).Draw.get() != Game.Layer<FDisplayScene>(0)->Draw.get());
 	CHECK(Game.Device.MeshesMade == Meshes);
+	CheckPicturesHolesAreKnown(Game);
 
 	// The menu lies over the field's last picture, made once.
 	REQUIRE(RequestMenu(Game.Run->Loop(), 0, 0));
@@ -195,6 +210,7 @@ TEST_CASE("A battle breaks the picture of the field into its transition, then sh
 		return Part != nullptr && Part->List->Place == EDisplayPlace::Middle && !Part->List->Latest.Primitives.empty();
 	});
 	CHECK(bHud);
+	CheckPicturesHolesAreKnown(Game);
 }
 
 TEST_CASE("The world map fades in from black under its own layers, everything in range drawn for a wide display", "[Display][Content]")
@@ -216,6 +232,7 @@ TEST_CASE("The world map fades in from black under its own layers, everything in
 	// Drawn as the wide display needs it: which triangles face the eye is left to where it draws them.
 	const std::vector<FWorldMapPolygon>& Polygons = Game.Run->Loop()->WorldMap()->LatestFrame()->Polygons;
 	CHECK(std::any_of(Polygons.begin(), Polygons.end(), [](const FWorldMapPolygon& Polygon) { return Polygon.bOneSided; }));
+	CheckPicturesHolesAreKnown(Game);
 }
 
 TEST_CASE("The arena shows its scene under a 2D layer that lies where the frame's screen does", "[Display][Content]")

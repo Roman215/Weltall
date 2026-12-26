@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Display/DisplayDevice.h"
+#include "Textures/SurfaceAtlas.h"
 
 #include <SDL3/SDL_gpu.h>
 
@@ -21,8 +22,8 @@ namespace Weltall::Sdl
 	public:
 		FGpuDisplayDevice(SDL_GPUDevice* InDevice, FTextureModLibrary& InPacks);
 
-		/** How many pixels of BC7 pictures Device has room for at once, for the library of texture packs. */
-		static int64 MostBlockPixels(SDL_GPUDevice* Device);
+		/** What Device has for texture packs' whole surfaces, for the library of them. */
+		static FSurfaceAtlas SurfaceAtlas(SDL_GPUDevice* Device);
 
 		std::shared_ptr<IDisplayVram> MakeVram() override;
 		std::shared_ptr<IDisplayMovieLine> MakeMovieLine(const FMovieSubtitlePicture& Line, int32 Width, int32 Height) override;

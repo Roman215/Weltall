@@ -1312,4 +1312,29 @@ import java.util.zip.ZipOutputStream;
 ]]>
 		</insert>
 	</gameActivityOnActivityResultAdditions>
+
+	<gameActivityOnCreateFinalAdditions>
+		<insert>
+<![CDATA[
+		// The typing dialog opens with the keyboard up: the engine leaves it down until the player taps the line.
+		virtualKeyboardAlert.setOnShowListener(new DialogInterface.OnShowListener()
+		{
+			@Override
+			public void onShow(DialogInterface dialog)
+			{
+				virtualKeyboardInputBox.requestFocus();
+				virtualKeyboardInputBox.postDelayed(new Runnable()
+				{
+					@Override
+					public void run()
+					{
+						InputMethodManager keyboard = (InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);
+						keyboard.showSoftInput(virtualKeyboardInputBox, 0);
+					}
+				}, 100);
+			}
+		});
+]]>
+		</insert>
+	</gameActivityOnCreateFinalAdditions>
 </root>

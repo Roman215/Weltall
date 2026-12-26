@@ -26,6 +26,26 @@ namespace Weltall
 	 */
 	WELTALLCORE_API int32 SceneSamples(EFieldAntiAliasing AntiAliasing, std::string_view AndroidAdapter = {});
 
+	/**
+	 * What of the scenes' pixel shader (FieldSceneRules.ush) one of its versions is compiled with. A scene is drawn with the one
+	 * that has no more than it needs: what a shader holds takes a phone's GPU time even where it is not run.
+	 */
+	struct FScenePixelShader
+	{
+		/** REPLACED_TEXELS: pictures of texture packs stand for texels. */
+		bool bReplaced = false;
+		/** FILTERED_TEXELS: a filter other than the nearest texel; and UPSCALED_TEXELS, never without it. */
+		bool bFiltered = false;
+		bool bUpscaled = false;
+
+		static constexpr uint32 Count = 6;
+		/** Its number among the Count there are. */
+		uint32 Index() const { return (bReplaced ? 1u : 0u) + (bUpscaled ? 4u : bFiltered ? 2u : 0u); }
+	};
+
+	/** The version for a scene's two filters as they are drawn, with or without pictures bound for its texels. */
+	WELTALLCORE_API FScenePixelShader ScenePixelShader(EFieldTextureFilter Filter, EFieldTextureFilter SpriteFilter, bool bReplaced);
+
 	enum class ESceneCompare : uint8
 	{
 		Always,
@@ -57,6 +77,9 @@ namespace Weltall
 
 		bool operator==(const FSceneDepthState&) const = default;
 
+		/** Whether what it draws changes the depth or the stencil that later draws are tested against. */
+		bool IsWriting() const { return bDepthWrite || Drawn != ESceneStencil::Keep; }
+
 		/** A number of its own for each state. */
 		uint32 Key() const
 		{
@@ -86,6 +109,8 @@ namespace Weltall
 		/** Which texels the shader keeps (EFieldPass). */
 		uint8 Pass = 0;
 		ESceneBlend Blend = ESceneBlend::Opaque;
+		/** Only depth, of polygons without a hole: its shader reads nothing. */
+		bool bWhole = false;
 		FSceneDepthState Depth;
 		uint8 StencilReference = 0;
 		/** How far from their entries' far edges or their own depth its polygons stand, the scenery's across their planes (bSlopeMargin). */

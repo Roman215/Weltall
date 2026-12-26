@@ -52,11 +52,14 @@ namespace Weltall
 		{
 		case 0:
 			Show.FrameSlots(1u << Slot);
+			// The attack file in memory may be the form's he leaves.
+			return Call(Routine, 1, EPlayRoutine::WaitLoads);
+		case 1:
 			Whiten(true, bBecomesId ? SlowWhiteFrames : QuickWhiteFrames);
 			Routine.Other = bBecomesId ? SlowHoldFrames : QuickWhiteFrames;
-			Routine.Resume = 1;
+			Routine.Resume = 2;
 			return EShowFlow::Frame;
-		case 1:
+		case 2:
 			if (--Routine.Other > 0)
 			{
 				return EShowFlow::Frame;
@@ -69,9 +72,9 @@ namespace Weltall
 			}
 			Whiten(false, bBecomesId ? SlowClearFrames : QuickClearFrames);
 			Routine.Other = bBecomesId ? PoseFrames : QuickClearFrames;
-			Routine.Resume = 2;
+			Routine.Resume = 3;
 			return EShowFlow::Frame;
-		case 2:
+		case 3:
 			if (--Routine.Other > 0)
 			{
 				return EShowFlow::Frame;

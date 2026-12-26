@@ -11,6 +11,7 @@
 #include "Menu/MenuResources.h"
 #include "Misc/App.h"
 #include "RHI.h"
+#include "Shell/AndroidDisplay.h"
 #include "Shell/PlayerSettingsSubsystem.h"
 #include "UnrealClient.h"
 
@@ -145,6 +146,17 @@ void UGameWindowSubsystem::Deinitialize()
 Weltall::FDisplayModes UGameWindowSubsystem::Modes() const
 {
 	Weltall::FDisplayModes Result;
+	const UGameViewportClient* Client = GetGameInstance()->GetGameViewportClient();
+	if (Client != nullptr && Client->Viewport != nullptr && HasOwnWindow())
+	{
+		const FIntPoint Size = Client->Viewport->GetSizeXY();
+		Result.Window = {Size.X, Size.Y};
+	}
+#if PLATFORM_ANDROID
+	Result.WindowSizes = AndroidDisplay::PictureSizes();
+	Result.bSizesOfPicture = true;
+	Result.FrameRates = AndroidDisplay::FrameRates();
+#endif
 	if (!CanChangeWindowMode())
 	{
 		return Result;
@@ -174,12 +186,6 @@ Weltall::FDisplayModes UGameWindowSubsystem::Modes() const
 	});
 	std::sort(Result.WindowSizes.begin(), Result.WindowSizes.end());
 	Result.WindowSizes.erase(std::unique(Result.WindowSizes.begin(), Result.WindowSizes.end()), Result.WindowSizes.end());
-	const UGameViewportClient* Client = GetGameInstance()->GetGameViewportClient();
-	if (Client != nullptr && Client->Viewport != nullptr)
-	{
-		const FIntPoint Size = Client->Viewport->GetSizeXY();
-		Result.Window = {Size.X, Size.Y};
-	}
 	return Result;
 }
 
@@ -195,6 +201,18 @@ void UGameWindowSubsystem::Follow()
 	const Weltall::FDisplayOptions& Display = GetGameInstance()->GetSubsystem<UPlayerSettingsSubsystem>()->Settings().Display;
 	FApp::SetUnfocusedVolumeMultiplier(Display.bSoundInBackground ? 1.0f : 0.0f);
 	const Weltall::FDisplaySize Chosen = Display.WindowSize;
+#if PLATFORM_ANDROID
+	if (Chosen != Followed && HasOwnWindow())
+	{
+		Followed = Chosen;
+		AndroidDisplay::DrawAt(Chosen);
+	}
+	if (Display.FrameRate != FollowedFrameRate && HasOwnWindow())
+	{
+		FollowedFrameRate = Display.FrameRate;
+		AndroidDisplay::FollowRefreshRate(Display.FrameRate);
+	}
+#endif
 	UGameUserSettings* Window = GEngine != nullptr ? GEngine->GetGameUserSettings() : nullptr;
 	if ((Chosen == Followed && Display.bFullScreen == bFollowedFullScreen) || Window == nullptr || !CanChangeWindowMode())
 	{

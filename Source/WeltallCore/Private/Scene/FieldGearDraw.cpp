@@ -145,6 +145,7 @@ namespace Weltall
 		const uint8 Blend = Mesh.GearBlend(Item.Index);
 		Described.FirstCorner = Mesh.FirstCorner(Polygon);
 		Described.CornerCount = Mesh.CornerCount(Polygon);
+		Described.MeshPolygon = Polygon;
 		Described.bSemiTransparent = (Blend & SemiTransparentBlend) != 0;
 		Described.bTextured = (Blend & TexturedBlend) != 0;
 		Described.PageBlend = static_cast<EBlendMode>(Blend >> PageBlendShift & 3);

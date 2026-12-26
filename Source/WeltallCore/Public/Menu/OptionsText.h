@@ -65,8 +65,12 @@ namespace Weltall::OptionsText
 	{
 		inline constexpr FRow FullScreen{"Fullscreen", "Runs in borderless fullscreen. Turn this off to play in a window."};
 		inline constexpr FRow Resolution{"Resolution", "The size of the game window. Fullscreen ignores it."};
+		/** Where the game always fills the screen, as on a phone. */
+		inline constexpr FRow PictureResolution{"Resolution", "Higher is sharper. Lower can run smoother and use less battery."};
 		/** The value: width, then height. */
 		inline constexpr std::string_view ResolutionValue = "{} x {}";
+		inline constexpr FRow FrameRate{"Frame rate", "Lower uses less battery and keeps your device cooler."};
+		inline constexpr std::string_view FrameRateValue = "{} fps";
 		/** On keeps the mouse in the window. */
 		inline constexpr FRow WindowMouse{"Lock mouse to window", "Keeps the mouse in the window. When off, hold a mouse button to turn the camera."};
 		inline constexpr std::array<FWords, 2> WindowMouseValues{On, Off};
@@ -414,12 +418,12 @@ namespace Weltall::OptionsText
 	namespace Fixes
 	{
 		inline constexpr FWords Label = "Bug fixes";
-		inline constexpr std::array<FWords, 3> PresetValues{"Port Enhancements", "Original", "Custom"};
+		inline constexpr std::array<FWords, 3> PresetValues{"Port Enhancements", "Custom", "Original"};
 		/** The help of each preset, in the order above. */
 		inline constexpr std::array<FHelp, 3> PresetHelp{
-			"Fixes the original game's bugs.",
-			"Plays exactly like the original, bugs included.",
+			"Fixes the original game's bugs. Press Confirm to choose each fix.",
 			"Press Confirm to choose each fix yourself.",
+			"Plays exactly like the original, bugs included. Press Confirm to choose each fix.",
 		};
 		/** A fix's value, on and off. */
 		inline constexpr FWords FixOn = On;

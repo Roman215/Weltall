@@ -245,6 +245,8 @@ namespace Weltall
 		/** Where it is tested against the depth, it also writes its own. */
 		bool bDepthWrite = false;
 		EFieldDepthRule Rule = EFieldDepthRule::Entry;
+		/** A prepass of polygons without a hole: their depth is written without reading a texel. */
+		bool bWhole = false;
 	};
 
 	/** A corner of the screen wave's grid: where it is drawn, and the place of the scene drawn so far it shows, both on the 320 x 224 screen. */
@@ -318,7 +320,7 @@ namespace Weltall
 		uint32 FirstClothCorner = 0;
 		/** Whether the gears' part of the frame fits the mesh: when not, nothing of the gears is drawn. */
 		bool bGearsDrawn = false;
-		/** The corners in drawing order, the mesh's first and then the dynamic ones. */
+		/** The corners in drawing order, numbered the mesh's first and then the dynamic ones; with SolidCorner, a solid polygon's. */
 		std::vector<uint32> Order;
 		std::vector<FFieldDrawRun> Runs;
 		/**
@@ -349,6 +351,11 @@ namespace Weltall
 		FFieldPictureStretch PictureStretch;
 
 		static constexpr uint32 NoRedirect = 0xFFFFFFFF;
+		/**
+		 * On a corner in Order: every texel its polygon draws from is drawn by the pass that draws it, so that no pixel of it has
+		 * a hole; the value matches FieldSceneTypes.ush.
+		 */
+		static constexpr uint32 SolidCorner = 0x80000000;
 	};
 
 	/** Makes a frame's drawing of the scenery alone from the core's evaluation of it (under the options' culling), reusing Draw's memory. */
@@ -359,9 +366,9 @@ namespace Weltall
 	 * Makes a displayed frame's drawing of the field from its latest tick's frame: what moves between
 	 * ticks (the models, the characters, the projection) drawn Alpha of the way from the tick before's
 	 * Previous, unless the view cut or the thing jumped; cels and colours the latest tick's. Reuses Draw's memory.
-	 * TexelKinds, following the VRAM the frame is drawn from exactly as the GPU will have it, lets a semi-transparent
-	 * polygon's pass with no texels to draw be left out. With Packs, those of the characters, drawn from SpriteVram, that one
-	 * has whole pictures of are drawn from them. Returns whether it drew between the two (no cut).
+	 * TexelKinds, following what the frame is drawn from exactly as the GPU will have it, tells the polygons without a hole and
+	 * lets a semi-transparent polygon's pass with no texels to draw be left out. With Packs, those of the characters, drawn from
+	 * SpriteVram, that one has whole pictures of are drawn from them. Returns whether it drew between the two (no cut).
 	 */
 	WELTALLCORE_API bool BuildFieldFrameDraw(const FFieldScene& Scene, const FFieldFrame& Latest, const FFieldFrame* Previous, float Alpha,
 		const FFieldSceneMesh& Mesh, const FFieldRenderOptions& Options, FFieldSceneDraw& Draw, FTexelKindCache* TexelKinds = nullptr,

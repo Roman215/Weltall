@@ -66,6 +66,7 @@ namespace Weltall::Sdl
 		bool Follow(const FVram& Vram) override;
 		void WriteScreen(std::span<const FDisplayScreenWrite> Written) override;
 		void FollowPictures(const FVram& Vram, const FDisplayTextureUses& Uses) override;
+		const IReplacedTexels& Replaced() const override { return Bound; }
 
 		/** Whether what it followed last is still to be sent. */
 		bool HasUpload() const { return bUnitsPending || bEdgesPending || bMarksPending || (Font && Font->Texture() == nullptr) || Shown.HasUpload(); }

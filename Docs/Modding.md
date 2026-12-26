@@ -35,6 +35,9 @@ hold **Gear L** and press **Menu** (L2 + □ with the default buttons) on the fi
 Change. Characters the story needs, or has taken away, stay as they are, and the party keeps its size. While you're
 in Gears, you can only pick characters who have one. □ on its own still opens the menu.
 
+You can't swap anyone until the story first lets you choose your party, or while fewer than three are in it. Its scenes
+count on the characters who are there.
+
 ## Voices
 
 Put both discs of a supported English undub in `Games` to play with English text and Japanese voices. If the USA
@@ -272,9 +275,9 @@ them:
 - The ground of the world map, also without seams. Water and other moving ground keep the game's own tiles.
 
 Turn off **Pack characters** to see the game's own characters, or **Pack scenery** for its own maps and ground.
-The surfaces and the ground need a graphics card that reads BC7 textures, which every one that runs Weltall on Windows
-or Linux does. Most Android devices can't, and show the pack's other pictures only. Your own replacements still come
-first for characters. For surfaces and ground, the pack's whole pictures come first.
+Weltall shows the surfaces and the ground at full size when the graphics chip can read BC7 textures, which every one
+that runs Weltall on Windows, Linux or macOS can. Many Android devices can't, and show them at half size. Your own
+replacements still come first for characters. For surfaces and ground, the pack's whole pictures come first.
 
 ## Text
 

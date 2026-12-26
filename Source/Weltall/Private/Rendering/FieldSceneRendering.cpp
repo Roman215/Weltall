@@ -179,29 +179,19 @@ namespace
 		PassParameters->RenderTargets[0] = FRenderTargetBinding(Color, Samples > 1 ? Resolved : nullptr, Load);
 		if (Draw.bDepthBuffer)
 		{
+			// Nothing reads it after the pass: a GPU that draws in tiles then never writes it to memory.
 			FRDGTextureRef Depth = GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Color->Desc.Extent, PF_DepthStencil, FClearValueBinding::DepthZero,
-				TexCreate_DepthStencilTargetable, 1, Samples), TEXT("FieldSceneDepth"));
+				TexCreate_DepthStencilTargetable | TexCreate_Memoryless, 1, Samples), TEXT("FieldSceneDepth"));
 			PassParameters->RenderTargets.DepthStencil = FDepthStencilBinding(Depth, ERenderTargetLoadAction::EClear, ERenderTargetLoadAction::EClear,
 				FExclusiveDepthStencil::DepthWrite_StencilWrite);
 		}
 
 		const FGlobalShaderMap* ShaderMap = GetGlobalShaderMap(GMaxRHIFeatureLevel);
 		TShaderMapRef<FFieldSceneVS> VertexShader(ShaderMap);
-		FFieldScenePS::FPermutationDomain Permutation;
-		Permutation.Set<FFieldScenePS::FPerSampleTexels>(Samples == Weltall::ScenePasses::MsaaSamples);
-		TShaderMapRef<FFieldScenePS> PixelShader(ShaderMap, Permutation);
-		const Weltall::FFloat2 Projection = Weltall::SceneProjectionScale(Draw, Size.X, Size.Y);
-		const FVector2f ProjectionScale(Projection.X, Projection.Y);
-		FRHITexture* VramUnits = Vram.Texture();
 		const FTextureReplacementResources Replacements = Vram.Replacements();
-		TArray<FStatedDraw, SceneRenderingAllocator>* Draws = GraphBuilder.AllocObject<TArray<FStatedDraw, SceneRenderingAllocator>>();
-		for (const Weltall::FSceneRunDraw& Run : Weltall::SceneRunDraws(Draw, First, End))
-		{
-			Draws->Add({Run, SceneDepthStates.Get(Run.Depth)});
-		}
-		uint32 Filter = static_cast<uint32>(Draw.Filter);
-		uint32 SpriteFilter = static_cast<uint32>(Draw.SpriteFilter);
-		if (Draw.Filter == EFieldTextureFilter::Upscaled || Draw.SpriteFilter == EFieldTextureFilter::Upscaled)
+		EFieldTextureFilter Filter = Draw.Filter;
+		EFieldTextureFilter SpriteFilter = Draw.SpriteFilter;
+		if (Weltall::UpscalesTextures(Filter, SpriteFilter))
 		{
 			const FVramTexture::FUpscaled Upscaled = Vram.Upscaled(GraphBuilder);
 			PassParameters->Upscaled4 = Upscaled.Indexed4;
@@ -209,10 +199,29 @@ namespace
 			if (Upscaled.Indexed4 == nullptr)
 			{
 				// A VRAM not set to upscale (FVramTexture::SetUpscaled) is drawn crisp.
-				constexpr uint32 Crisp = static_cast<uint32>(EFieldTextureFilter::Crisp);
-				Filter = Draw.Filter == EFieldTextureFilter::Upscaled ? Crisp : Filter;
-				SpriteFilter = Draw.SpriteFilter == EFieldTextureFilter::Upscaled ? Crisp : SpriteFilter;
+				Filter = Filter == EFieldTextureFilter::Upscaled ? EFieldTextureFilter::Crisp : Filter;
+				SpriteFilter = SpriteFilter == EFieldTextureFilter::Upscaled ? EFieldTextureFilter::Crisp : SpriteFilter;
 			}
+		}
+		const Weltall::FScenePixelShader Needed = Weltall::ScenePixelShader(Filter, SpriteFilter, Replacements.ViewCount != 0);
+		FFieldScenePS::FPermutationDomain Permutation;
+		Permutation.Set<FFieldScenePS::FPerSampleTexels>(Samples == Weltall::ScenePasses::MsaaSamples);
+		Permutation.Set<FFieldScenePS::FReplacedTexels>(Needed.bReplaced);
+		Permutation.Set<FFieldScenePS::FFilteredTexels>(Needed.bFiltered);
+		Permutation.Set<FFieldScenePS::FUpscaledTexels>(Needed.bUpscaled);
+		TShaderMapRef<FFieldScenePS> PixelShader(ShaderMap, Permutation);
+		Permutation.Set<FFieldScenePS::FEarlyTests>(true);
+		TShaderMapRef<FFieldScenePS> EarlyPixelShader(ShaderMap, Permutation);
+		FFieldScenePS::FPermutationDomain DepthOnly;
+		DepthOnly.Set<FFieldScenePS::FDepthOnly>(true);
+		TShaderMapRef<FFieldScenePS> DepthPixelShader(ShaderMap, DepthOnly);
+		const Weltall::FFloat2 Projection = Weltall::SceneProjectionScale(Draw, Size.X, Size.Y);
+		const FVector2f ProjectionScale(Projection.X, Projection.Y);
+		FRHITexture* VramUnits = Vram.Texture();
+		TArray<FStatedDraw, SceneRenderingAllocator>* Draws = GraphBuilder.AllocObject<TArray<FStatedDraw, SceneRenderingAllocator>>();
+		for (const Weltall::FSceneRunDraw& Run : Weltall::SceneRunDraws(Draw, First, End))
+		{
+			Draws->Add({Run, SceneDepthStates.Get(Run.Depth)});
 		}
 		const uint32 StaticCorners = Mesh.Corners();
 		const uint32 StaticPolygons = Mesh.Polygons();
@@ -222,8 +231,8 @@ namespace
 		const FVector4f TickDepth = ToVector(Draw.TickDepth);
 
 		GraphBuilder.AddPass(RDG_EVENT_NAME("FieldScene"), PassParameters, ERDGPassFlags::Raster,
-			[PassParameters, Draws, VertexShader, PixelShader, Viewport, ProjectionScale, VramUnits, Filter, SpriteFilter, StaticCorners, StaticPolygons, bScissor,
-				ScissorRect, FloorUp, TickDepth, Replacements](FRDGAsyncTask, FRHICommandList& RHICmdList)
+			[PassParameters, Draws, VertexShader, PixelShader, EarlyPixelShader, DepthPixelShader, Viewport, ProjectionScale, VramUnits, Filter, SpriteFilter,
+				StaticCorners, StaticPolygons, bScissor, ScissorRect, FloorUp, TickDepth, Replacements](FRDGAsyncTask, FRHICommandList& RHICmdList)
 			{
 				RHICmdList.SetViewport(static_cast<float>(Viewport.Min.X), static_cast<float>(Viewport.Min.Y), 0.0f, static_cast<float>(Viewport.Max.X),
 					static_cast<float>(Viewport.Max.Y), 1.0f);
@@ -245,8 +254,10 @@ namespace
 				VertexParameters.NearPlane = Weltall::ScenePasses::NearPlane;
 				VertexParameters.TickDepth = TickDepth;
 				VertexParameters.FloorUp = FloorUp;
+				VertexParameters.Replacements = TextureReplacementParameters(Replacements);
 				for (const auto& [Run, DepthState] : *Draws)
 				{
+					const TShaderMapRef<FFieldScenePS>& Pixels = Run.bWhole ? DepthPixelShader : Run.Depth.IsWriting() ? PixelShader : EarlyPixelShader;
 					FGraphicsPipelineStateInitializer State;
 					RHICmdList.ApplyCachedRenderTargets(State);
 					State.BlendState = BlendStateOf(Run.Blend);
@@ -254,37 +265,41 @@ namespace
 					State.DepthStencilState = DepthState;
 					State.BoundShaderState.VertexDeclarationRHI = GEmptyVertexDeclaration.VertexDeclarationRHI;
 					State.BoundShaderState.VertexShaderRHI = VertexShader.GetVertexShader();
-					State.BoundShaderState.PixelShaderRHI = PixelShader.GetPixelShader();
+					State.BoundShaderState.PixelShaderRHI = Pixels.GetPixelShader();
 					State.PrimitiveType = PT_TriangleList;
 					SetGraphicsPipelineState(RHICmdList, State, Run.StencilReference);
 					VertexParameters.FirstVertex = Run.FirstVertex;
+					// The depth alone draws no texel.
+					VertexParameters.Replacements.ReplacementCount = Run.bWhole ? 0 : Replacements.ViewCount;
 					VertexParameters.EntryMargin = Run.EntryMargin;
 					VertexParameters.SlopeMargin = Run.bSlopeMargin ? 1u : 0u;
 					VertexParameters.ShadowHeights = FVector2f(Run.ShadowHeights.X, Run.ShadowHeights.Y);
 					SetShaderParameters(RHICmdList, VertexShader, VertexShader.GetVertexShader(), VertexParameters);
-					FFieldScenePS::FParameters PixelParameters;
-					PixelParameters.Polygons = PassParameters->Polygons;
-					PixelParameters.DynamicPolygons = PassParameters->DynamicPolygons;
-					PixelParameters.Vram = VramUnits;
-					PixelParameters.Replacements = TextureReplacementParameters(Replacements);
-					PixelParameters.Upscaled4 = PassParameters->Upscaled4 != nullptr ? PassParameters->Upscaled4->GetRHI() : VramUnits;
-					PixelParameters.Upscaled8 = PassParameters->Upscaled8 != nullptr ? PassParameters->Upscaled8->GetRHI() : VramUnits;
-					PixelParameters.StaticPolygons = StaticPolygons;
-					PixelParameters.DrawPass = Run.Pass;
-					PixelParameters.Filter = Filter;
-					PixelParameters.SpriteFilter = SpriteFilter;
-					PixelParameters.ColorScale = Run.ColorScale;
-					PixelParameters.OutputAlpha = Run.OutputAlpha;
-					SetShaderParameters(RHICmdList, PixelShader, PixelShader.GetPixelShader(), PixelParameters);
+					if (!Run.bWhole)
+					{
+						FFieldScenePS::FParameters PixelParameters;
+						PixelParameters.Vram = VramUnits;
+						PixelParameters.Replacements = TextureReplacementParameters(Replacements);
+						PixelParameters.Upscaled4 = PassParameters->Upscaled4 != nullptr ? PassParameters->Upscaled4->GetRHI() : VramUnits;
+						PixelParameters.Upscaled8 = PassParameters->Upscaled8 != nullptr ? PassParameters->Upscaled8->GetRHI() : VramUnits;
+						PixelParameters.DrawPass = Run.Pass;
+						PixelParameters.Filter = static_cast<uint32>(Filter);
+						PixelParameters.SpriteFilter = static_cast<uint32>(SpriteFilter);
+						PixelParameters.ColorScale = Run.ColorScale;
+						PixelParameters.OutputAlpha = Run.OutputAlpha;
+						SetShaderParameters(RHICmdList, Pixels, Pixels.GetPixelShader(), PixelParameters);
+					}
 					RHICmdList.DrawPrimitive(0, Run.VertexCount / 3, 1);
 				}
 			});
 	}
 
-	FRDGTextureRef CreateSceneColor(FRDGBuilder& GraphBuilder, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size, uint8 Samples, const TCHAR* Name)
+	/** A target of the scene; with bOnePass, one whose samples nothing reads after the pass that resolves them. */
+	FRDGTextureRef CreateSceneColor(FRDGBuilder& GraphBuilder, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size, uint8 Samples, bool bOnePass, const TCHAR* Name)
 	{
+		const ETextureCreateFlags Kept = bOnePass && Samples > 1 ? TexCreate_Memoryless : TexCreate_ShaderResource;
 		return GraphBuilder.CreateTexture(FRDGTextureDesc::Create2D(Size, PF_B8G8R8A8, FClearValueBinding(FLinearColor(Draw.Background.X, Draw.Background.Y, Draw.Background.Z)),
-			TexCreate_RenderTargetable | TexCreate_ShaderResource, 1, Samples), Name);
+			TexCreate_RenderTargetable | Kept, 1, Samples), Name);
 	}
 
 	FRDGTextureRef CreateResolved(FRDGBuilder& GraphBuilder, const Weltall::FFieldSceneDraw& Draw, FIntPoint Size, const TCHAR* Name)
@@ -316,7 +331,7 @@ void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh,
 	const FIntRect Scissor(Drawn.X, Drawn.Y, Drawn.X + Drawn.Width, Drawn.Y + Drawn.Height);
 	const FIntRect* Clip = Scissor != Target ? &Scissor : nullptr;
 
-	FRDGTextureRef Color = CreateSceneColor(GraphBuilder, Draw, Size, Samples, TEXT("FieldSceneColor"));
+	FRDGTextureRef Color = CreateSceneColor(GraphBuilder, Draw, Size, Samples, !Draw.bWave, TEXT("FieldSceneColor"));
 	FRDGTextureRef Resolved = Samples > 1 ? CreateResolved(GraphBuilder, Draw, Size, TEXT("FieldSceneResolved")) : Color;
 	if (!Draw.bWave)
 	{
@@ -326,8 +341,8 @@ void AddFieldScenePasses(FRDGBuilder& GraphBuilder, const FFieldSceneMesh& Mesh,
 	{
 		// The scene drawn so far, then drawn again through the wave's grid (and as it is beside it), then the nearer entries over it.
 		FRDGTextureRef Waved = Samples > 1 ? CreateResolved(GraphBuilder, Draw, Size, TEXT("FieldSceneWaved"))
-										   : CreateSceneColor(GraphBuilder, Draw, Size, 1, TEXT("FieldSceneWaved"));
-		FRDGTextureRef BeforeWave = Samples > 1 ? CreateSceneColor(GraphBuilder, Draw, Size, Samples, TEXT("FieldSceneBeforeWave")) : Waved;
+										   : CreateSceneColor(GraphBuilder, Draw, Size, 1, false, TEXT("FieldSceneWaved"));
+		FRDGTextureRef BeforeWave = Samples > 1 ? CreateSceneColor(GraphBuilder, Draw, Size, Samples, true, TEXT("FieldSceneBeforeWave")) : Waved;
 		AddSceneRuns(GraphBuilder, Mesh, Vram, Draw, Buffers, BeforeWave, Waved, Target, true, 0, Draw.WaveRuns, Clip);
 		const std::vector<Weltall::FFloat4> Vertices = Weltall::SceneWaveVertices(Draw, Size.X, Size.Y);
 		const Weltall::FFloat4 Placement = Weltall::FieldScreenPlacement(Size.X, Size.Y);

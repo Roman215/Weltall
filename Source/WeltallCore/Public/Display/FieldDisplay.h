@@ -84,14 +84,17 @@ namespace Weltall
 
 		/** The picture of the screen a tick took: the frame shown before it, as the display showed it, with VRAM and the scenery as they were. */
 		void TakePicture(const FFieldProgram& Program, const FFieldRenderOptions& Options, const IButtonGlyphs* Glyphs);
-		/** Makes a displayed frame of Source and adds its layers to Frame, their contents left for the caller to finish. */
+		/** Makes a displayed frame of Source, texture packs' pictures bound, and adds its layers to Frame, their contents left for the caller to finish. */
 		FMade Add(const FSource& Source, const FFieldRenderOptions& Options, const IButtonGlyphs* Glyphs, const FShownMovie& Movie, FDisplayFrame& Frame);
 		/** The layers of a scene, its 2D layer and the picture of the screen among it. */
 		void AddLayers(const std::shared_ptr<IDisplayVram>& Vram, const FFieldFrame& Now, uint32 LayerIndex, const FMade& Made, FDisplayFrame& Frame);
 		/** A list to fill, drawn from Vram, the compass as Options has it. */
 		std::shared_ptr<FDisplayList> TakeList(const std::shared_ptr<IDisplayVram>& Vram, const FFieldRenderOptions& Options);
-		/** What the drawing of Now may know of its texels from SceneVram: nothing where the GPU's textures are not the core's VRAM. */
-		FTexelKindCache* TexelKindsOf(const FVram& SceneVram, const FFieldFrame& Now);
+		/**
+		 * Builds Source's scene for the mesh, binds the texture packs' pictures of what it and List draw, and builds it again where
+		 * they are other than it was built for. Whether it was drawn between the two frames.
+		 */
+		bool BuildScene(const FSource& Source, const FFieldRenderOptions& Options, const FDrawList& List, FFieldSceneDraw& Draw);
 		/** The player's buttons in place of the text's button glyphs, LayerIndex kept in step. */
 		void ShowTextButtons(const FFieldFrame& Now, const IButtonGlyphs* Glyphs, FDisplayList& List, uint32& LayerIndex);
 		void WriteScreen(IDisplayVram& Into, const std::vector<FFieldScreenInVram>& Written);

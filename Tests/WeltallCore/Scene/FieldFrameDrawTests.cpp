@@ -30,9 +30,9 @@ namespace
 	{
 		FSpriteFrameLookup Found;
 		Found.Image = std::make_shared<FTextureModImage>();
-		Found.Picture.Right = 8;
-		Found.Picture.Bottom = 8;
-		Found.Unit = 8.0f;
+		Found.Width = 8;
+		Found.Height = 8;
+		Found.Corners = {{{0, 0}, {64, 0}, {0, 64}, {64, 64}}};
 		Found.View = FDrawnPicture::FirstView + 7;
 		return Found;
 	}
@@ -96,16 +96,67 @@ TEST_CASE("A pack's whole picture of a sprite's frame takes the place of its par
 	Build();
 	CHECK((Draw.Pictures.empty() && Draw.DynamicPolygons[0].Texture == PartsPage && Draw.SpriteCells.size() == 2));
 
-	// A sprite some of whose parts blend, or are cut at a waterline, keeps its parts.
+	// A sprite only some of whose parts blend keeps its parts; one that blends all over does not.
 	Packs.bRead = true;
 	Packs.FramesAsked = 0;
 	Test.Frame.Quads[1].Quad.ColorCode |= 1u << 25;
 	Build();
 	CHECK((Draw.Pictures.empty() && Packs.FramesAsked == 0));
-	Test.Frame.Quads[1].Quad.ColorCode &= ~(1u << 25);
-	Test.Frame.Quads[1].Quad.V1 = 5;
+	Test.Frame.Quads[0].Quad.ColorCode |= 1u << 25;
 	Build();
-	CHECK((Draw.Pictures.empty() && Packs.FramesAsked == 0));
+	CHECK((Draw.Pictures.size() == 1 && Packs.FramesAsked == 1));
+	Test.Frame.Quads[0].Quad.ColorCode &= ~(1u << 25);
+	Test.Frame.Quads[1].Quad.ColorCode &= ~(1u << 25);
+
+	// Too far apart for one picture, each part takes its piece, the one that shows its texels turned across as well.
+	Packs.SpriteFrame->Cuts = {{{{0, 0}, {4, 0}, {0, 8}, {4, 8}}}, {{{8, 1}, {4, 1}, {8, 9}, {4, 9}}}};
+	Build();
+	REQUIRE(Draw.Pictures.size() == 1);
+	CHECK(Draw.DynamicPolygons[0].TexelMax == (3u | 7u << 8));
+	CHECK((Draw.DynamicPolygons[1].TexelMin == (4u | 1u << 8) && Draw.DynamicPolygons[1].TexelMax == (7u | 7u << 8)));
+	CHECK((Draw.DynamicCorners[6].TexCoord == FFloat2(8, 1) && Draw.DynamicCorners[7].TexCoord == FFloat2(4, 1)));
+	CHECK(Draw.SpriteCells.empty());
+	CHECK(Seen(Draw, 0) == Place);
+}
+
+TEST_CASE("A wading sprite's picture is cut at its line", "[Scene]")
+{
+	Testing::FSceneTestFrame Test;
+	Test.AddSprite(-40, -20);
+	Test.AddPart(0);
+	Test.Evaluate();
+	const FFieldSceneMesh Mesh(Test.Scene);
+	const FVram Vram;
+	FFieldSceneDraw Draw;
+	Testing::FFakeScenePictures Packs;
+	Packs.SpriteFrame = WholeFrame();
+	Packs.bRead = true;
+	const auto Build = [&]() { BuildFieldFrameDraw(Test.Scene, Test.Frame, nullptr, 1.0f, Mesh, {}, Draw, nullptr, &Packs, &Vram); };
+	Build();
+	const FFloat3 Place = Seen(Draw, 0);
+
+	// A piece of the part shows the picture down to the line, or from there on.
+	const FSpriteQuad Whole = Test.Frame.Quads[0].Quad;
+	Test.Frame.UncutParts = {Whole, Whole};
+	FFieldCharacterView& View = Test.Frame.Characters[0];
+	View.ClipLine = 16;
+	View.UncutCount = 2;
+	for (const bool bAbove : {true, false})
+	{
+		View.Clip = bAbove ? ESpriteClip::KeepAbove : ESpriteClip::KeepBelow;
+		Test.Frame.Quads[0].Quad.V1 = static_cast<int16>(Whole.V1 - 1);
+		Build();
+		CHECK(Packs.PartsAsked == 2);
+		REQUIRE(Draw.Pictures.size() == 1);
+		CHECK(Seen(Draw, 0) - Place == FFloat3(0, bAbove ? 0.0f : 16.0f, 0));
+		CHECK(Seen(Draw, 2) - Place == FFloat3(0, bAbove ? 16.0f : 64.0f, 0));
+		CHECK(Draw.DynamicCorners[0].TexCoord == FFloat2(0, bAbove ? 0.0f : 2.0f));
+		CHECK(Draw.DynamicCorners[2].TexCoord == FFloat2(0, bAbove ? 2.0f : 8.0f));
+	}
+	// Pieces of what is not known are left as they are.
+	View.UncutCount = 0;
+	Build();
+	CHECK(Draw.Pictures.empty());
 }
 
 TEST_CASE("A field's scenery is drawn from a pack's pictures of its surfaces once they are read", "[Scene]")

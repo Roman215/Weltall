@@ -245,6 +245,38 @@ namespace Weltall
 		return Image;
 	}
 
+	FImageRgba8 DecodeBc7Halved(std::span<const uint8> Blocks, int32 Width, int32 Height)
+	{
+		const int32 Across = (Width + 1) / 2;
+		const int32 Down = (Height + 1) / 2;
+		FImageRgba8 Image{Across, Down, std::vector<uint8>(static_cast<std::size_t>(Across) * static_cast<std::size_t>(Down) * 4)};
+		std::array<uint8, 64> Pixels{};
+		std::size_t At = 0;
+		for (int32 Top = 0; Top < Height; Top += 4)
+		{
+			for (int32 Left = 0; Left < Width; Left += 4, At += Bc7BlockBytes)
+			{
+				DecodeBc7Block(Blocks.subspan(At).first<Bc7BlockBytes>(), Pixels);
+				for (int32 Y = Top; Y < std::min(Top + 4, Height); Y += 2)
+				{
+					for (int32 X = Left; X < std::min(Left + 4, Width); X += 2)
+					{
+						// The picture's last column and row may stand alone.
+						const std::size_t First = static_cast<std::size_t>((Y - Top) * 4 + X - Left) * 4;
+						const std::size_t Right = X + 1 < Width ? 4 : 0;
+						const std::size_t Below = Y + 1 < Height ? 16 : 0;
+						uint8* const Out = &Image.Pixels[(static_cast<std::size_t>(Y / 2) * static_cast<std::size_t>(Across) + static_cast<std::size_t>(X / 2)) * 4];
+						for (std::size_t Channel = First; Channel < First + 4; ++Channel)
+						{
+							Out[Channel - First] = static_cast<uint8>((Pixels[Channel] + Pixels[Channel + Right] + Pixels[Channel + Below] + Pixels[Channel + Right + Below] + 2) / 4);
+						}
+					}
+				}
+			}
+		}
+		return Image;
+	}
+
 	bool IsBc7File(std::span<const uint8> File)
 	{
 		return File.size() >= HeaderBytes && std::memcmp(File.data(), "XBC7", 4) == 0;

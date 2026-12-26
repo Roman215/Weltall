@@ -24,6 +24,11 @@ namespace Weltall::BattleObjectMachine
 		constexpr int32 MaskedSlots = 13;
 		/** Op 3E's class that asks whether each target reacts. */
 		constexpr uint8 ReactsClass = 8;
+		/**
+		 * The wait with which a disc patched with the System ID mod marks, in a gear's change into Id's, where the mod's own
+		 * program takes the sequence over: nothing is waited for here, since the change is played after the sequence.
+		 */
+		constexpr int16 ChangeMark = 0x7ABC;
 		/** PeekCode's answer when no record follows. */
 		constexpr int32 NoMoreRecords = -2;
 
@@ -43,7 +48,7 @@ namespace Weltall::BattleObjectMachine
 			{
 				const int16 Ticks = SignedWord(Objects, Run, 1);
 				Object.WaitTicks = static_cast<uint16>(Object.WaitTicks + Run.Ticks);
-				if (Ticks <= static_cast<int16>(Object.WaitTicks))
+				if (Ticks <= static_cast<int16>(Object.WaitTicks) || Ticks == ChangeMark)
 				{
 					Object.WaitTicks = 0;
 					Run.Ticks = 0;

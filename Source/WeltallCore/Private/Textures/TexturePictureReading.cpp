@@ -27,23 +27,32 @@ namespace Weltall
 		return Picture;
 	}
 
-	std::shared_ptr<FTextureModImage> ReadTexturePictureBlocks(const std::filesystem::path& Root, const FTextureFile& File, int64 MaxPixels, const FReportLine& Report)
+	std::shared_ptr<FTextureModImage> ReadSurfacePicture(const std::filesystem::path& Root, const FTextureFile& File, const FSurfaceAtlas& Atlas, const FReportLine& Report)
 	{
 		const std::optional<std::vector<uint8>> Bytes = File.Read(Root, MaxTexturePictureBytes, Report);
 		if (!Bytes)
 		{
 			return nullptr;
 		}
-		auto Read = ReadBc7Blocks(*Bytes, MaxPixels);
+		auto Read = ReadBc7Blocks(*Bytes, Atlas.MostPixels);
 		if (!Read)
 		{
 			Report(EReport::Warning, "Cannot read texture replacement: " + File.Name() + ": " + Read.Error().Message);
 			return nullptr;
 		}
 		const std::shared_ptr<FTextureModImage> Picture = std::make_shared<FTextureModImage>();
+		Picture->bSurface = true;
 		Picture->Width = Read->Width;
 		Picture->Height = Read->Height;
-		Picture->Blocks = std::move(Read->Blocks);
+		if (Atlas.bBlocks)
+		{
+			Picture->Blocks = std::move(Read->Blocks);
+			return Picture;
+		}
+		FImageRgba8 Halved = DecodeBc7Halved(Read->Blocks, Read->Width, Read->Height);
+		Picture->Width = Halved.Width;
+		Picture->Height = Halved.Height;
+		Picture->Rgba = std::move(Halved.Pixels);
 		return Picture;
 	}
 }

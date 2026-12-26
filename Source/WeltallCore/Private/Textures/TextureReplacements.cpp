@@ -3,9 +3,12 @@
 #include "Display/DisplayDevice.h"
 #include "Presentation/DrawList.h"
 #include "Scene/FieldSceneDraw.h"
+#include "Textures/PictureKinds.h"
 #include "Textures/TextureModLibrary.h"
 
 #include <algorithm>
+#include <atomic>
+#include <cmath>
 
 namespace Weltall
 {
@@ -32,6 +35,9 @@ namespace Weltall
 				OverlapsWrapped(Source.Y, Source.Height, Written.Y, Written.Height, FVram::Height);
 		}
 
+		/** The number of the last set of pictures bound to any VRAM. */
+		std::atomic<uint64> LastSet = 0;
+
 		template <typename T, typename TRange>
 		void Append(std::vector<T>& To, const TRange& From)
 		{
@@ -40,7 +46,7 @@ namespace Weltall
 	}
 
 	FTextureReplacements::FTextureReplacements(FTextureModLibrary& InLibrary, int32 MostTextureSize)
-		: Library(InLibrary), Bindings(InLibrary), Tables(MostTextureSize, InLibrary.Report())
+		: Library(InLibrary), Bindings(InLibrary), Tables(MostTextureSize, InLibrary.AtlasOfSurfaces(), InLibrary.Report())
 	{
 	}
 
@@ -74,12 +80,71 @@ namespace Weltall
 			}
 			bBound = false;
 			Bindings.Reset();
-			return Tables.Update({});
+			FTextureReplacementUploads Released = Tables.Update({});
+			KeepShown();
+			return Released;
 		}
 		const bool bChanged = Bindings.Follow(Vram, DrawnRegions, Seeds, DrawnPictures,
 			[this](const FTextureRegion& Region, bool bOwnColors) { return IsExcluded(Region, bOwnColors); });
 		bBound = !Bindings.Bound().empty();
-		return bChanged ? std::optional(Tables.Update(Bindings.Bound())) : std::nullopt;
+		if (!bChanged)
+		{
+			return std::nullopt;
+		}
+		FTextureReplacementUploads Uploads = Tables.Update(Bindings.Bound());
+		KeepShown();
+		return Uploads;
+	}
+
+	void FTextureReplacements::KeepShown()
+	{
+		for (const FBoundTextureRegion& Bound : Bindings.Bound())
+		{
+			if (!FDrawnPicture::IsView(Bound.Region.View) && Tables.Holds(*Bound.Image))
+			{
+				NextShown.push_back({Bound.Region, Bound.Image});
+			}
+		}
+		std::ranges::stable_sort(NextShown, {}, [](const FShownRegion& Entry) { return Entry.Region.View; });
+		if (NextShown != Shown)
+		{
+			std::swap(Shown, NextShown);
+			BoundSet = Shown.empty() ? 0 : ++LastSet;
+		}
+		NextShown.clear();
+	}
+
+	uint8 FTextureReplacements::KindsWithin(uint32 View, const FTexelRect& Rect, bool bFiltered, uint8 Original) const
+	{
+		uint8 Kinds = 0;
+		const auto OfView = std::ranges::equal_range(Shown, View, {}, [](const FShownRegion& Entry) { return Entry.Region.View; });
+		for (const FShownRegion& Entry : OfView)
+		{
+			const FTextureRegion& Region = Entry.Region;
+			const int32 FirstU = std::max<int32>(Rect.FirstU, Region.U);
+			const int32 FirstV = std::max<int32>(Rect.FirstV, Region.V);
+			const int32 LastU = std::min<int32>(Rect.LastU, Region.U + Region.Width - 1);
+			const int32 LastV = std::min<int32>(Rect.LastV, Region.V + Region.Height - 1);
+			if (FirstU > LastU || FirstV > LastV)
+			{
+				continue;
+			}
+			// A pixel of the picture lies over a texel of its own where a texel is a whole number of them; blended, those beside it count too.
+			const FTextureModImage& Image = *Entry.Image;
+			const bool bOwnTexels = !bFiltered && Image.Width % Region.PictureTexelsWide() == 0 && Image.Height % Region.PictureTexelsHigh() == 0;
+			const float ScaleU = static_cast<float>(Image.Width) / static_cast<float>(Region.PictureTexelsWide());
+			const float ScaleV = static_cast<float>(Image.Height) / static_cast<float>(Region.PictureTexelsHigh());
+			const int32 Beside = bFiltered ? 1 : 0;
+			Kinds |= PictureKindsWithin(Image, static_cast<int32>(std::floor(static_cast<float>(FirstU - Region.PictureFirstU()) * ScaleU)) - Beside,
+				static_cast<int32>(std::floor(static_cast<float>(FirstV - Region.PictureFirstV()) * ScaleV)) - Beside,
+				static_cast<int32>(std::ceil(static_cast<float>(LastU + 1 - Region.PictureFirstU()) * ScaleU)) - 1 + Beside,
+				static_cast<int32>(std::ceil(static_cast<float>(LastV + 1 - Region.PictureFirstV()) * ScaleV)) - 1 + Beside, bOwnTexels ? Original : TexelKinds::Any);
+			if (Region.Contains(Rect.FirstU, Rect.FirstV) && Region.Contains(Rect.LastU, Rect.LastV))
+			{
+				return Kinds;
+			}
+		}
+		return Kinds | Original;
 	}
 
 	std::optional<FTextureReplacementUploads> FTextureReplacements::Follow(const FVram& Vram, const FDisplayTextureUses& Uses)

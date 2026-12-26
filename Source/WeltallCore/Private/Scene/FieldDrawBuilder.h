@@ -35,9 +35,9 @@ namespace Weltall
 	/**
 	 * Lays a field frame's corners out in drawing order, in runs of one state: the scenery's polygons,
 	 * the characters' quads, the particles, the panorama and the gears' polygons, in the original's
-	 * painter's order or against a depth buffer. Given the VRAM the frame is drawn from (TexelKinds), a
-	 * semi-transparent polygon's pass that has no texels to draw is left out, and a polygon with only one
-	 * kind of texel joins its neighbours as an opaque one does.
+	 * painter's order or against a depth buffer. Given what the frame is drawn from (TexelKinds), the
+	 * polygons without a hole are marked, a semi-transparent polygon's pass that has no texels to draw is
+	 * left out, and a polygon with only one kind of texel joins its neighbours as an opaque one does.
 	 */
 	class FFieldDrawBuilder
 	{
@@ -68,6 +68,8 @@ namespace Weltall
 		void DepthBuffer(bool bSceneryByDepth = false);
 
 	private:
+		static constexpr uint32 NoMeshPolygon = 0xFFFFFFFF;
+
 		struct FItem
 		{
 			uint32 FirstCorner = 0;
@@ -85,8 +87,10 @@ namespace Weltall
 			EBlendMode PageBlend = EBlendMode::Average;
 			/** The depth rule its runs follow (DepthBuffer's). */
 			EFieldDepthRule Rule = EFieldDepthRule::Entry;
-			/** A semi-transparent textured polygon's kinds of texel (TexelKinds), Any where they are not known. */
+			/** A textured polygon's kinds of texel (TexelKinds), Any where they are not known. */
 			uint8 Kinds = TexelKinds::Any;
+			/** The mesh's polygon it draws from the mesh's own corners; none for one of dynamic corners. */
+			uint32 MeshPolygon = NoMeshPolygon;
 		};
 
 		/** Whether it has texels drawn opaque, which a prepass can take the depth of: any but a wholly blended polygon's. */
@@ -95,14 +99,19 @@ namespace Weltall
 		static bool HasBlendedTexels(const FItem& Item) { return Item.bSemiTransparent && (!Item.bTextured || (Item.Kinds & TexelKinds::SemiTransparent) != 0); }
 		/** The pass that draws its opaque texels: all of a polygon's that has no blended ones. */
 		static EFieldPass PlainPass(const FItem& Item) { return HasBlendedTexels(Item) ? EFieldPass::PlainTexels : EFieldPass::Opaque; }
+		/** Whether one pass draws every texel it reads. */
+		static bool IsSolid(const FItem& Item)
+		{
+			return !Item.bTextured || ((Item.Kinds & TexelKinds::Transparent) == 0 && HasOpaqueTexels(Item) != HasBlendedTexels(Item));
+		}
 		/** Whether it marks the pixels of its opaque texels, sorted there by depth: a sprite, or a model with any. */
 		static bool IsMarking(const FItem& Item) { return Item.bSprite || (Item.bModel && HasOpaqueTexels(Item)); }
 
 		FItem Describe(const FFieldDrawItem& Item) const;
-		/** The item before its kinds of texel are known. */
+		/** The item before its texels are known. */
 		FItem DescribeShape(const FFieldDrawItem& Item) const;
-		/** The kinds of texel a semi-transparent textured item's polygon reads, from the VRAM: Any without one. */
-		uint8 TexelKindsOf(const FItem& Item) const;
+		/** Finds the kinds of texel a textured item's polygons draw, where what they are drawn from is given. */
+		void FindTexels(FItem& Item) const;
 		/** A gear's polygon or cloth triangle; none of its corners when the gears are not drawn. */
 		FItem DescribeGear(const FFieldDrawItem& Item) const;
 		/** A polygon of a child's model. */
@@ -113,7 +122,7 @@ namespace Weltall
 		void Depth(const TItems& Items, bool bSceneryByDepth);
 		/** The item as DepthBuffer draws it: described, with the depth rule its runs follow. */
 		FItem DescribeForDepth(const FFieldDrawItem& Item, bool bSceneryByDepth) const;
-		uint32 Add(const FItem& Item, EFieldPass Pass, EBlendMode Blend, EFieldRunDepth Depth, bool bDepthWrite, bool bJoinable);
+		uint32 Add(const FItem& Item, EFieldPass Pass, EBlendMode Blend, EFieldRunDepth Depth, bool bDepthWrite, bool bJoinable, bool bWhole = false);
 		void AddLayered(const FItem& Item, EBlendMode UntexturedBlend, EFieldRunDepth Depth, bool bDepthWrite);
 
 		const FFieldScene& Scene;

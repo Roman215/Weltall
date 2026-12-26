@@ -19,7 +19,7 @@ namespace Weltall::Sdl
 	/** The uniforms TextureReplacements.ush reads; none are found with a Count of 0. */
 	struct FReplacementParameters
 	{
-		uint32 BlocksAcross = ReplacementTextures::AtlasColumns[1];
+		uint32 SurfaceShift = 0;
 		uint32 Mask = 0;
 		uint32 Count = 0;
 	};
@@ -30,6 +30,8 @@ namespace Weltall::Sdl
 	public:
 		/** How many of them a pixel shader binds, after its own (TextureReplacementTextures.hlsli). */
 		static constexpr std::size_t Count = 6;
+		/** The first of them, which say what stands for which texels: the vertex shader of the 3D scenes binds them too. */
+		static constexpr std::size_t Tables = 3;
 
 		/** What has changed in them, to be sent with the next Upload. */
 		void Take(FTextureReplacementUploads Changed) { Pending.push_back(std::move(Changed)); }
@@ -46,8 +48,9 @@ namespace Weltall::Sdl
 		SdlKit::FGpuTexture RegionMaps;
 		SdlKit::FGpuTexture Regions;
 		SdlKit::FGpuTexture Palettes;
-		/** That of RGBA pictures, and that of BC7 blocks. */
+		/** That of the pictures that stand for texels, and that of surfaces', whose tiles across are this power of two. */
 		std::array<SdlKit::FGpuTexture, 2> Atlases;
+		uint32 SurfaceShift = 0;
 		uint32 ViewMask = 0;
 		uint32 ViewCount = 0;
 		/** The GPU had no room for one of them: no replacement shows any more. */

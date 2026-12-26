@@ -661,15 +661,14 @@ TEST_CASE("The title's first orb opens the options screen, whose changes are mad
 	Press(Menu, EPadButton::Right);
 	CHECK(Settings.Current.SoundOutput == ESoundOutput::WideStereo);
 	CHECK(Settings.Changes == 2);
-	// L1 turns back to Display, round to Modding and on to Fixes; Right picks Original.
+	// L1 turns back to Display, round to Modding and on to Fixes; Left picks Original.
 	Press(Menu, EPadButton::L1);
 	Press(Menu, EPadButton::L1);
 	Press(Menu, EPadButton::L1);
-	Press(Menu, EPadButton::Right);
+	Press(Menu, EPadButton::Left);
 	CHECK_FALSE(Settings.Current.Fixes.Field.bRecoverPartyHpGivesHp);
 	CHECK_FALSE(Settings.Current.Fixes.BattleRules.bDefUpOnFoot);
-	// Right again: Custom, and Cross opens the fixes' list on the first fix; Left turns it back on.
-	Press(Menu, EPadButton::Right);
+	// Cross opens the fixes' list on the first fix; Left turns it back on.
 	Press(Menu, EPadButton::Cross);
 	Press(Menu, EPadButton::Left);
 	CHECK(Settings.Current.Fixes.Field.bRecoverPartyHpGivesHp);

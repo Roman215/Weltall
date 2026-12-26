@@ -5,12 +5,21 @@
 // or raw. A semi-transparent polygon is drawn twice: its plain texels opaque, then the texels with bit 15 set blended, as
 // the GPU treats them.
 //
-// The shader includes FieldSceneTypes.ush and PsxVram.ush before it and declares what its stages read: both Polygons,
-// DynamicPolygons and StaticPolygons; for FIELD_SCENE_VERTEX the corners, Order, Objects, Colors, and the draw's
-// parameters below; for FIELD_SCENE_PIXEL Vram and its upscaled copies, and the pass's filters and shares, and it includes
-// TextureReplacements.ush, whose pictures stand for the texels.
+// The shader includes FieldSceneTypes.ush and PsxVram.ush before it and declares what its stages read: for
+// FIELD_SCENE_VERTEX the corners, Order, Objects, Colors, Polygons, DynamicPolygons, StaticPolygons and the draw's
+// parameters below, including TextureReplacementTables.ush; for FIELD_SCENE_PIXEL Vram and its upscaled copies, and the
+// pass's filters and shares, including TextureReplacements.ush. What a scene has no use for is left out of its pixel shader,
+// which a phone's GPU runs up to three times as fast for it: the pictures that stand for texels are read with
+// REPLACED_TEXELS, any filter but the nearest texel with FILTERED_TEXELS, and the upscaled texels with UPSCALED_TEXELS too.
 
 #pragma once
+
+int2 Unpack(uint Texel)
+{
+	return int2(Texel & 0xFF, (Texel >> 8) & 0xFF);
+}
+
+#if FIELD_SCENE_VERTEX
 
 FFieldPolygon PolygonAt(uint Index)
 {
@@ -21,8 +30,6 @@ FFieldPolygon PolygonAt(uint Index)
 	return DynamicPolygons[Index - StaticPolygons];
 }
 
-#if FIELD_SCENE_VERTEX
-
 FFieldCorner CornerAt(uint Index)
 {
 	if (Index < StaticCorners)
@@ -30,6 +37,12 @@ FFieldCorner CornerAt(uint Index)
 		return Corners[Index];
 	}
 	return DynamicCorners[Index - StaticCorners];
+}
+
+// The corner a place in the order names.
+FFieldCorner OrderedCorner(uint Place)
+{
+	return CornerAt(Order[Place] & ~CORNER_SOLID);
 }
 
 // A corner in view space, through its object's rows.
@@ -46,22 +59,33 @@ float3 ViewOf(FFieldCorner Corner)
 float SlopeAt(uint VertexId, float3 View)
 {
 	const uint First = FirstVertex + VertexId - VertexId % 3;
-	const float3 A = ViewOf(CornerAt(Order[First]));
-	const float3 Across = cross(ViewOf(CornerAt(Order[First + 1])) - A, ViewOf(CornerAt(Order[First + 2])) - A);
+	const float3 A = ViewOf(OrderedCorner(First));
+	const float3 Across = cross(ViewOf(OrderedCorner(First + 1)) - A, ViewOf(OrderedCorner(First + 2)) - A);
 	const float Facing = abs(dot(Across, View));
 	const float Reach = length(Across) * length(View);
 	const float Turned = Facing * MAX_SLOPE_MARGIN > Reach ? Reach / Facing : MAX_SLOPE_MARGIN;
 	return Turned * View.z / length(View);
 }
 
-// Places the corner a draw's vertex VertexId is.
-void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 OutTexCoord, out float3 OutColor, out uint OutPolygon, out uint OutColorFlags)
+// What stands for the texels the polygon draws (ReplacementOfTexels): looked up here, a corner's work rather than a pixel's.
+uint ReplacementOf(FFieldPolygon Polygon)
 {
-	const FFieldCorner Corner = CornerAt(Order[FirstVertex + VertexId]);
+	// A surface's bounds hold its fog, and a window's texels may be any of the page's.
+	const bool bBounded = Polygon.Texture < REPLACEMENT_FIRST_SURFACE && (Polygon.Flags & FLAG_WINDOW) == 0;
+	return ReplacementOfTexels(Polygon.Texture, bBounded ? Unpack(Polygon.TexelMin) : int2(0, 0), bBounded ? Unpack(Polygon.TexelMax) : int2(255, 255));
+}
+
+// Places the corner a draw's vertex VertexId is. Its polygon's state goes along with it (PackPolygon), read once a corner
+// rather than once a pixel; so does what stands for its texels, below its COLOR_ flags.
+void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 OutTexCoord, out float3 OutColor, out uint4 OutPolygon, out uint OutColorFlags)
+{
+	const uint Ordered = Order[FirstVertex + VertexId];
+	const FFieldCorner Corner = CornerAt(Ordered & ~CORNER_SOLID);
+	FFieldPolygon Polygon = PolygonAt(Corner.Polygon);
 	const float3 View = ViewOf(Corner);
 	// Depth is NearPlane over the view depth: a sprite's or particle's that of the entry the field sorts it in. A corner
 	// nearer than the near plane keeps its own, so the drawing still clips there.
-	const uint Entry = PolygonAt(Corner.Polygon).Flags >> FLAG_ENTRY_SHIFT;
+	const uint Entry = Polygon.Flags >> FLAG_ENTRY_SHIFT;
 	const float Margin = SlopeMargin != 0 && EntryMargin != 0.0 ? EntryMargin * SlopeAt(VertexId, View) : EntryMargin;
 	float Depth = max(View.z + Margin, min(View.z, NearPlane));
 	if (Entry != 0)
@@ -72,7 +96,7 @@ void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 Out
 		const float Plane = Entry * ENTRY_DEPTH + EntryMargin - TickDepth.w;
 		Depth = max(Ahead * View.z > 0.0 ? Plane * (View.z / Ahead) : Plane, NearPlane);
 	}
-	const float ShadowHeight = (PolygonAt(Corner.Polygon).Flags & FLAG_BROAD_SHADOW) != 0 ? ShadowHeights.y : ShadowHeights.x;
+	const float ShadowHeight = (Polygon.Flags & FLAG_BROAD_SHADOW) != 0 ? ShadowHeights.y : ShadowHeights.x;
 	if (ShadowHeight > 0.0)
 	{
 		// A point along the eye's ray through the shadow stands ShadowHeight above its floor at this share of the floor's
@@ -81,14 +105,14 @@ void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 Out
 		Depth = View.z * max(1.0 - ShadowHeight / max(Above, ShadowHeight), MIN_SHADOW_SHARE);
 	}
 	OutPosition = float4(View.x * ProjectionScale.x, -View.y * ProjectionScale.y, NearPlane * View.z / Depth, View.z);
-	if ((PolygonAt(Corner.Polygon).Flags & FLAG_ONE_SIDED) != 0)
+	if ((Polygon.Flags & FLAG_ONE_SIDED) != 0)
 	{
 		// Its triangle's corners where they are drawn (x right, y down, z ahead): winding the other way than clockwise on
 		// the screen, all three are put at one point. Every draw starts at a triangle's first corner.
 		const uint First = FirstVertex + VertexId - VertexId % 3;
-		const float3 A = ViewOf(CornerAt(Order[First]));
-		const float3 B = ViewOf(CornerAt(Order[First + 1]));
-		const float3 C = ViewOf(CornerAt(Order[First + 2]));
+		const float3 A = ViewOf(OrderedCorner(First));
+		const float3 B = ViewOf(OrderedCorner(First + 1));
+		const float3 C = ViewOf(OrderedCorner(First + 2));
 		if (dot(A, cross(B, C)) <= 0.0)
 		{
 			OutPosition = float4(0.0, 0.0, 0.0, 1.0);
@@ -96,8 +120,12 @@ void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 Out
 	}
 	OutTexCoord = Corner.TexCoord;
 	OutColor = UnpackColor(Colors[Corner.Polygon][Corner.Corner]);
-	OutPolygon = Corner.Polygon;
-	OutColorFlags = Colors[Corner.Polygon].x & 0xFF000000;
+	if ((Ordered & CORNER_SOLID) != 0)
+	{
+		Polygon.Flags |= FLAG_SOLID;
+	}
+	OutPolygon = PackPolygon(Polygon);
+	OutColorFlags = (Colors[Corner.Polygon].x & 0xFF000000) | ReplacementOf(Polygon);
 }
 
 #endif
@@ -105,10 +133,13 @@ void PlaceFieldSceneCorner(uint VertexId, out float4 OutPosition, out float2 Out
 #if FIELD_SCENE_PIXEL
 
 #if PER_SAMPLE_TEXELS
-// Multisampling's four samples at their standard places, in sixteenths of a pixel from its centre (Direct3D's, which
-// Vulkan's standard places are).
+// How far multisampling's four samples lie from a pixel's centre across and down, in pixels: at their standard places
+// (Direct3D's, which Vulkan's are).
 #define MSAA_SAMPLES 4
-static const float2 SamplePositions[MSAA_SAMPLES] = {float2(-2.0, -6.0), float2(6.0, -2.0), float2(-6.0, 2.0), float2(2.0, 6.0)};
+static const float4 SamplesAcross = float4(-2.0, 6.0, -6.0, 2.0) / 16.0;
+static const float4 SamplesDown = float4(-6.0, -2.0, 2.0, 6.0) / 16.0;
+// How far from the centre they lie at most, across and down, in pixels.
+#define SAMPLE_REACH (6.0 / 16.0)
 #endif
 
 bool DrawnInPass(uint Kind)
@@ -136,59 +167,74 @@ uint PassKinds()
 	return (1u << TEXEL_PLAIN) | (1u << TEXEL_SEMI_TRANSPARENT);
 }
 
-int2 Unpack(uint Texel)
+// The texels a polygon draws from, unpacked once for all those a pixel reads: its texture, and their first and last ones, or
+// with bWindow the window's offset and the bits of a coordinate that it replaces.
+struct FPolygonTexels
 {
-	return int2(Texel & 0xFF, (Texel >> 8) & 0xFF);
+	uint Packed;
+	FPsxTexture Texture;
+	int2 First;
+	int2 Last;
+	bool bWindow;
+};
+
+FPolygonTexels PolygonTexelsOf(FFieldPolygon Polygon)
+{
+	FPolygonTexels Texels;
+	Texels.Packed = Polygon.Texture;
+	Texels.Texture = PsxTextureOf(Polygon.Texture);
+	Texels.First = Unpack(Polygon.TexelMin);
+	Texels.Last = Unpack(Polygon.TexelMax);
+	Texels.bWindow = (Polygon.Flags & FLAG_WINDOW) != 0;
+	return Texels;
 }
 
 // The texel the GPU fetches at a coordinate of the polygon: kept within the polygon's texels, or wrapped in its window.
-int2 PolygonTexel(int2 At, FFieldPolygon Polygon)
+int2 PolygonTexel(int2 At, FPolygonTexels Texels)
 {
-	if ((Polygon.Flags & FLAG_WINDOW) != 0)
-	{
-		const int2 Replaced = Unpack(Polygon.TexelMax);
-		return ((At & 0xFF) & ~Replaced) | (Unpack(Polygon.TexelMin) & Replaced);
-	}
-	return clamp(At, Unpack(Polygon.TexelMin), Unpack(Polygon.TexelMax));
+	return Texels.bWindow ? ((At & 0xFF) & ~Texels.Last) | (Texels.First & Texels.Last) : clamp(At, Texels.First, Texels.Last);
 }
 
-// The upscaled texel at a place UPSCALE_FACTOR times finer than the polygon's texels: kept within the polygon's texels, or
-// wrapped in its window by the texel it lies in.
-int2 PolygonUpscaledTexel(int2 At, FFieldPolygon Polygon)
+// Four coordinates along one axis of the polygon's texels, First and Last being that axis's: as PolygonTexel takes one.
+int4 PolygonTexelsAlong(int4 At, int First, int Last, bool bWindow)
 {
-	if ((Polygon.Flags & FLAG_WINDOW) != 0)
-	{
-		return PolygonTexel(At >> UPSCALE_SHIFT, Polygon) * UPSCALE_FACTOR + (At & (UPSCALE_FACTOR - 1));
-	}
-	return clamp(At, Unpack(Polygon.TexelMin) * UPSCALE_FACTOR, Unpack(Polygon.TexelMax) * UPSCALE_FACTOR + (UPSCALE_FACTOR - 1));
+	return bWindow ? ((At & 0xFF) & ~Last) | (First & Last) : clamp(At, First, Last);
 }
 
-// The texel at a place of the polygon's texels, or of the upscaled texels.
-FPsxTexel PolygonFetch(int2 At, FFieldPolygon Polygon, bool bUpscaled)
+// The colours of four texels of the polygon's: kept within its texels, or wrapped in its window. With bUpscaled the places are
+// UPSCALE_FACTOR times finer, and those of the upscaled texels there.
+uint4 PolygonColors(int4 X, int4 Y, FPolygonTexels Texels, bool bUpscaled)
 {
+#if UPSCALED_TEXELS
 	if (bUpscaled)
 	{
-		return PsxFetchUpscaledTexel(Vram, Upscaled4, Upscaled8, Polygon.Texture, PolygonUpscaledTexel(At, Polygon));
+		const int4 WindowX = PolygonTexelsAlong(X >> UPSCALE_SHIFT, Texels.First.x, Texels.Last.x, true) * UPSCALE_FACTOR + (X & (UPSCALE_FACTOR - 1));
+		const int4 WindowY = PolygonTexelsAlong(Y >> UPSCALE_SHIFT, Texels.First.y, Texels.Last.y, true) * UPSCALE_FACTOR + (Y & (UPSCALE_FACTOR - 1));
+		const int4 WithinX = clamp(X, Texels.First.x * UPSCALE_FACTOR, Texels.Last.x * UPSCALE_FACTOR + (UPSCALE_FACTOR - 1));
+		const int4 WithinY = clamp(Y, Texels.First.y * UPSCALE_FACTOR, Texels.Last.y * UPSCALE_FACTOR + (UPSCALE_FACTOR - 1));
+		return PsxFetchUpscaledColors(Vram, Upscaled4, Upscaled8, Texels.Packed, Texels.Texture, Texels.bWindow ? WindowX : WithinX, Texels.bWindow ? WindowY : WithinY);
 	}
-	return PsxFetchTexel(Vram, Polygon.Texture, PolygonTexel(At, Polygon));
+#endif
+	uint4 Indices;
+	return PsxFetchColors(Vram, Texels.Texture, PolygonTexelsAlong(X, Texels.First.x, Texels.Last.x, Texels.bWindow), PolygonTexelsAlong(Y, Texels.First.y, Texels.Last.y, Texels.bWindow), Indices);
 }
 
-// The texel under the coordinate, as the GPU takes it (rounded down), and whether the pass draws it.
-bool SampleNearest(float2 TexCoord, FFieldPolygon Polygon, out float3 Rgb)
+// The texel under the coordinate, as the GPU takes it (rounded down), and whether the pass draws it: all of the point or none.
+float SampleNearest(float2 TexCoord, FPolygonTexels Texels, out float3 Rgb)
 {
-	const FPsxTexel Texel = PsxFetchTexel(Vram, Polygon.Texture, PolygonTexel(int2(floor(TexCoord)), Polygon));
+	const FPsxTexel Texel = PsxFetchTexel(Vram, Texels.Texture, PolygonTexel(int2(floor(TexCoord)), Texels));
 	Rgb = Texel.Rgb;
-	return DrawnInPass(Texel.Kind);
+	return DrawnInPass(Texel.Kind) ? 1.0 : 0.0;
 }
 
 // Bilinear filtering among the pass's texels only: transparent texels (and, for a semi-transparent
-// polygon, the other kind) leave a hole instead of darkening the edge, and the point is drawn when
-// the pass's texels cover at least half of it. Taps stay inside the polygon's texels, or its window.
+// polygon, the other kind) leave a hole instead of darkening the edge. Gives the share of the point the
+// pass's texels cover. Taps stay inside the polygon's texels, or its window.
 // Crisp is the same with the blend squeezed into the pixel a texel edge crosses (Footprint: texels a
 // pixel spans), so a magnified texel is one colour but at its edges: as sharp as the nearest texel,
 // without the rows doubling and dropping as the picture moves by less than a pixel. Upscaled, the coordinate and the
 // footprint are in the upscaled texels.
-bool SampleBilinear(float2 TexCoord, FFieldPolygon Polygon, bool bCrisp, bool bUpscaled, float2 Footprint, out float3 Rgb)
+float SampleBilinear(float2 TexCoord, FPolygonTexels Texels, bool bCrisp, bool bUpscaled, float2 Footprint, out float3 Rgb)
 {
 	const float2 Centered = TexCoord - 0.5;
 	const int2 Base = int2(floor(Centered));
@@ -197,61 +243,118 @@ bool SampleBilinear(float2 TexCoord, FFieldPolygon Polygon, bool bCrisp, bool bU
 	{
 		Fraction = saturate((Fraction - 0.5) / clamp(Footprint, 1e-4, 1.0) + 0.5);
 	}
-	float3 Sum = 0.0;
-	float Coverage = 0.0;
-	for (int Y = 0; Y < 2; ++Y)
-	{
-		for (int X = 0; X < 2; ++X)
-		{
-			const FPsxTexel Texel = PolygonFetch(Base + int2(X, Y), Polygon, bUpscaled);
-			const float Weight = (X == 0 ? 1.0 - Fraction.x : Fraction.x) * (Y == 0 ? 1.0 - Fraction.y : Fraction.y);
-			if (DrawnInPass(Texel.Kind))
-			{
-				Sum += Texel.Rgb * Weight;
-				Coverage += Weight;
-			}
-		}
-	}
-	Rgb = Coverage > 0.0 ? Sum / Coverage : 0.0;
-	return Coverage >= 0.5;
+	const FPsxTexels Taps = PsxTexelsOf(PolygonColors(Base.x + int4(0, 1, 0, 1), Base.y + int4(0, 0, 1, 1), Texels, bUpscaled));
+	const float4 Shares = float4(1.0 - Fraction.x, Fraction.x, 1.0 - Fraction.x, Fraction.x) * float4(1.0 - Fraction.yy, Fraction.yy) * float4((PassKinds() >> Taps.Kind) & 1);
+	const float Coverage = Shares.x + Shares.y + Shares.z + Shares.w;
+	Rgb = Coverage > 0.0 ? float3(dot(Taps.Red, Shares), dot(Taps.Green, Shares), dot(Taps.Blue, Shares)) / Coverage : 0.0;
+	return Coverage;
 }
 
-bool SampleTexel(float2 TexCoord, FFieldPolygon Polygon, uint PolygonFilter, float2 Footprint, out float3 Rgb)
+// The colour under the coordinate, and the share of the point there that the pass's texels cover: it is drawn from half of
+// it on. Stride is how many of the texels tapped, or of a replacement picture's pixels, the pixel spans.
+float SampleTexel(float2 TexCoord, FPolygonTexels Texels, inout FReplacementSource Source, uint PolygonFilter, float2 Footprint, out float3 Rgb, out float2 Stride)
 {
+#if REPLACED_TEXELS
 	FPsxTexel Replacement;
-	const float2 Bounded = (Polygon.Flags & FLAG_WINDOW) != 0 ? TexCoord : clamp(TexCoord, float2(Unpack(Polygon.TexelMin)), float2(Unpack(Polygon.TexelMax)) + 0.99999);
-	if (SampleReplacement(Vram, Polygon.Texture, PolygonTexel(int2(floor(TexCoord)), Polygon), frac(Bounded), PolygonFilter != FILTER_NEAREST, PassKinds(),
-		Replacement))
+	float Share;
+	float2 Scale;
+	const float2 Bounded = Texels.bWindow ? TexCoord : clamp(TexCoord, float2(Texels.First), float2(Texels.Last) + 0.99999);
+	if (SampleReplacement(Vram, Texels.Texture, Source, PolygonTexel(int2(floor(TexCoord)), Texels), frac(Bounded), PolygonFilter != FILTER_NEAREST,
+		PassKinds(), Replacement, Share, Scale))
 	{
 		Rgb = Replacement.Rgb;
-		return DrawnInPass(Replacement.Kind);
+		Stride = Footprint * Scale;
+		return Share;
 	}
-	if (PolygonFilter == FILTER_NEAREST)
-	{
-		return SampleNearest(TexCoord, Polygon, Rgb);
-	}
+#endif
+	Stride = Footprint;
+#if FILTERED_TEXELS
+#if UPSCALED_TEXELS
 	if (PolygonFilter == FILTER_UPSCALED)
 	{
-		return SampleBilinear(TexCoord * UPSCALE_FACTOR, Polygon, true, true, Footprint * UPSCALE_FACTOR, Rgb);
+		Stride = Footprint * UPSCALE_FACTOR;
+		return SampleBilinear(TexCoord * UPSCALE_FACTOR, Texels, true, true, Stride, Rgb);
 	}
-	return SampleBilinear(TexCoord, Polygon, PolygonFilter == FILTER_CRISP, false, Footprint, Rgb);
+#endif
+	if (PolygonFilter != FILTER_NEAREST)
+	{
+		return SampleBilinear(TexCoord, Texels, PolygonFilter == FILTER_CRISP, false, Footprint, Rgb);
+	}
+#endif
+	return SampleNearest(TexCoord, Texels, Rgb);
 }
+
+#if PER_SAMPLE_TEXELS
+#if REPLACED_TEXELS
+// DrawnSamples, but for those the polygon covers, where ReplacementKindsAreTogether and the pictures' pixels are not filtered: the
+// usual case with a texture pack, told by one read for each sample.
+uint DrawnPictureSamples(float2 TexCoord, float2 TexelsAcross, float2 TexelsDown, FPolygonTexels Texels, FReplacementSource Source, bool bDrawn, bool bWhole)
+{
+	const float2 First = float2(Texels.First);
+	const float2 Last = float2(Texels.Last) + 0.99999;
+	const float4 X = clamp(TexCoord.x + TexelsAcross.x * SamplesAcross + TexelsDown.x * SamplesDown, First.x, Last.x);
+	const float4 Y = clamp(TexCoord.y + TexelsAcross.y * SamplesAcross + TexelsDown.y * SamplesDown, First.y, Last.y);
+	const float2 Centre = floor(clamp(TexCoord, First, Last));
+	const bool4 bCentres = and(bool4(bWhole, bWhole, bWhole, bWhole), and(floor(X) == Centre.x, floor(Y) == Centre.y));
+	const uint4 Drawn = select(bCentres, uint(bDrawn), (PassKinds() >> ReplacementKindsAt(Source, X, Y)) & 1) << uint4(0, 1, 2, 3);
+	return Drawn.x | Drawn.y | Drawn.z | Drawn.w;
+}
+#endif
+
+// Those of Covered, the pixel's samples the polygon covers, that it draws. bDrawn is whether it draws the pixel's centre:
+// with bWhole, so are the samples over the centre's texel. Their colours are not worked out: they would be most of what a
+// pixel costs a phone.
+uint DrawnSamples(float2 TexCoord, float2 TexelsAcross, float2 TexelsDown, float2 Footprint, FPolygonTexels Texels, inout FReplacementSource Source,
+	uint SampleFilter, uint Covered, bool bDrawn, bool bWhole)
+{
+#if REPLACED_TEXELS
+	if (SampleFilter == FILTER_NEAREST && !Texels.bWindow && ReplacementKindsAreTogether(Source))
+	{
+		return DrawnPictureSamples(TexCoord, TexelsAcross, TexelsDown, Texels, Source, bDrawn, bWhole) & Covered;
+	}
+#endif
+	const int2 Centre = PolygonTexel(int2(floor(TexCoord)), Texels);
+	uint Drawn = 0;
+	for (uint Sample = 0; Sample < MSAA_SAMPLES; ++Sample)
+	{
+		if ((Covered & (1u << Sample)) == 0)
+		{
+			continue;
+		}
+		const float2 At = TexCoord + TexelsAcross * SamplesAcross[Sample] + TexelsDown * SamplesDown[Sample];
+		bool bSampleDrawn = bDrawn;
+		if (!bWhole || any(PolygonTexel(int2(floor(At)), Texels) != Centre))
+		{
+			float3 Unread;
+			float2 Stride;
+			bSampleDrawn = SampleTexel(At, Texels, Source, SampleFilter, Footprint, Unread, Stride) >= 0.5;
+		}
+		if (bSampleDrawn)
+		{
+			Drawn |= 1u << Sample;
+		}
+	}
+	return Drawn;
+}
+#endif
 
 // The colour of a pixel of a polygon, or none (discarded). With PER_SAMPLE_TEXELS, Covered are the pixel's samples the
 // polygon covers and Coverage those of them it draws.
-float4 ShadeFieldScenePixel(float2 TexCoord, float3 Color, uint PolygonIndex, uint ColorFlags, uint Covered, out uint Coverage)
+float4 ShadeFieldScenePixel(float2 TexCoord, float3 Color, uint4 PackedPolygon, uint ColorFlags, uint Covered, out uint Coverage)
 {
-	const FFieldPolygon Polygon = PolygonAt(PolygonIndex);
+	const FFieldPolygon Polygon = UnpackPolygon(PackedPolygon);
 	const bool bRaw = (Polygon.Flags & FLAG_RAW) != 0 && (ColorFlags & COLOR_MODULATED) == 0;
+	const uint Known = ColorFlags & 0xFFFFFF;
 	const float2 TexelsAcross = ddx(TexCoord);
 	const float2 TexelsDown = ddy(TexCoord);
 	const float2 Footprint = abs(TexelsAcross) + abs(TexelsDown);
 	float3 Rgb = Color;
 	Coverage = Covered;
+#if REPLACED_TEXELS
 	if (Polygon.Texture != PSX_NO_TEXTURE && Polygon.Texture >= REPLACEMENT_FIRST_SURFACE)
 	{
 		float3 Surface;
-		if (!SampleSurface(Polygon.Texture, TexCoord, TexelsAcross, TexelsDown, Filter != FILTER_NEAREST, Surface))
+		if (!SampleSurface(Known, TexCoord, TexelsAcross, TexelsDown, Filter != FILTER_NEAREST, Surface))
 		{
 			discard;
 		}
@@ -261,40 +364,46 @@ float4 ShadeFieldScenePixel(float2 TexCoord, float3 Color, uint PolygonIndex, ui
 		}
 		Rgb = bRaw ? Surface : saturate(Surface * Color * (255.0 / 128.0));
 	}
-	else if (Polygon.Texture != PSX_NO_TEXTURE)
+	else
+#endif
+	if (Polygon.Texture != PSX_NO_TEXTURE)
 	{
+	#if FILTERED_TEXELS
 		const uint PolygonFilter = (Polygon.Flags & FLAG_SPRITE) != 0 ? SpriteFilter : Filter;
+	#else
+		const uint PolygonFilter = FILTER_NEAREST;
+	#endif
+		const FPolygonTexels Texels = PolygonTexelsOf(Polygon);
+		FReplacementSource Source = ReplacementSourceOf(Polygon.Texture, Known);
 		float3 Texel;
-		bool bDrawn = SampleTexel(TexCoord, Polygon, PolygonFilter, Footprint, Texel);
+		float2 Stride;
+		const float Share = SampleTexel(TexCoord, Texels, Source, PolygonFilter, Footprint, Texel, Stride);
+		const bool bDrawn = Share >= 0.5;
+		bool bVisible = bDrawn;
 	#if PER_SAMPLE_TEXELS
 		// The shader runs once a pixel, at its centre, but each sample keeps or drops the texel under it: a transparent
 		// texel at the centre would otherwise take away the samples over a drawn one beside it, opening a crack where
-		// another polygon starts at that texel's edge.
-		const int2 Centre = PolygonTexel(int2(floor(TexCoord)), Polygon);
-		Coverage = 0;
-		for (uint Sample = 0; Sample < MSAA_SAMPLES; ++Sample)
+		// another polygon starts at that texel's edge. Most pixels lie within a polygon without a transparent texel, within one
+		// texel, or among texels all drawn or all not, their samples with them: those are done with the centre's.
+		const float2 Reach = Footprint * SAMPLE_REACH;
+		const bool bNear = PolygonFilter == FILTER_NEAREST || all(Stride * SAMPLE_REACH <= 0.5);
+		const bool bAlike = (Polygon.Flags & FLAG_SOLID) != 0
+			|| (PolygonFilter == FILTER_NEAREST ? all(floor(TexCoord - Reach) == floor(TexCoord + Reach)) : bNear && (Share <= 0.0 || Share > 0.999));
+		if (!bAlike)
 		{
-			if ((Covered & (1u << Sample)) == 0)
+			// Where the pixel spans more than a texel, the one under a sample tells as well as a blend of four.
+			const uint SampleFilter = bNear ? PolygonFilter : FILTER_NEAREST;
+			Coverage = DrawnSamples(TexCoord, TexelsAcross, TexelsDown, Footprint, Texels, Source, SampleFilter, Covered, bDrawn, PolygonFilter == FILTER_NEAREST);
+			bVisible = Coverage != 0;
+			if (!bDrawn && bVisible)
 			{
-				continue;
+				// It takes the colour under the first sample drawn.
+				const uint First = firstbitlow(Coverage);
+				SampleTexel(TexCoord + TexelsAcross * SamplesAcross[First] + TexelsDown * SamplesDown[First], Texels, Source, SampleFilter, Footprint, Texel, Stride);
 			}
-			const float2 Offset = SamplePositions[Sample] / 16.0;
-			const float2 At = TexCoord + TexelsAcross * Offset.x + TexelsDown * Offset.y;
-			bool bSampleDrawn = bDrawn;
-			if (PolygonFilter != FILTER_NEAREST || any(PolygonTexel(int2(floor(At)), Polygon) != Centre))
-			{
-				float3 AtTexel;
-				bSampleDrawn = SampleTexel(At, Polygon, PolygonFilter, Footprint, AtTexel);
-				if (bSampleDrawn && Coverage == 0 && !bDrawn)
-				{
-					Texel = AtTexel;
-				}
-			}
-			Coverage |= bSampleDrawn ? 1u << Sample : 0u;
 		}
-		bDrawn = Coverage != 0;
 	#endif
-		if (!bDrawn)
+		if (!bVisible)
 		{
 			discard;
 		}

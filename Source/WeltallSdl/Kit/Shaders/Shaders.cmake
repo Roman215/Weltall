@@ -18,12 +18,13 @@ foreach(Folder "${CMAKE_CURRENT_LIST_DIR}" ${SDLKIT_SHADER_FOLDERS})
 endforeach()
 
 # One stage of a shader (vs or ps, its entry point Entry, compiled with the definitions that follow) for Target: the header
-# <Name><Entry>.h, which holds the arrays <Name><Entry>Spirv and <Name><Entry>Msl. Metal's is compiled apart: it numbers
+# <Name><Entry>.h, which holds the arrays <Name><Entry>Spirv and <Name><Entry>Msl. The shader has Entry as SHADER_ENTRY, to
+# name a stage by that is compiled in several versions. Metal's is compiled apart: it numbers
 # the buffers the shaders read otherwise (SdlBindings.hlsli).
 function(sdlkit_shader Target Source Entry Stage)
 	get_filename_component(Name "${Source}" NAME_WE)
 	set(Base "${SDLKIT_SHADER_OUTPUT}/${Name}${Entry}")
-	set(Compile "${SDLKIT_DXC}" -nologo -T ${Stage}_6_0 -E ${Entry} -spirv -HV 2021 -WX ${SDLKIT_SHADER_INCLUDE_OPTIONS})
+	set(Compile "${SDLKIT_DXC}" -nologo -T ${Stage}_6_0 -E ${Entry} -D SHADER_ENTRY=${Entry} -spirv -HV 2021 -WX ${SDLKIT_SHADER_INCLUDE_OPTIONS})
 	foreach(Definition ${ARGN})
 		list(APPEND Compile -D ${Definition}=1)
 	endforeach()

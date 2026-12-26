@@ -775,6 +775,8 @@ namespace Weltall
 		std::array<int32, 2> RenderHelpLines(const std::array<std::span<const uint8>, 2>& Lines);
 		/** A name from the kernel's tables, or none (and a fault) past its table. */
 		std::span<const uint8> TableString(int32 Table, int32 Entry);
+		/** The name of a Deathblow of Slot's member as it is drawn; empty where there is none. */
+		std::span<const uint8> SlotDeathblowName(uint8 Slot, uint8 Deathblow) const;
 		void DrawComboCells();
 
 		// The gear cockpit (BattleShowHudCockpit.cpp).

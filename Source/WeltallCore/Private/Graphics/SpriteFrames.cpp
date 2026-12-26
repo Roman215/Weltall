@@ -90,6 +90,7 @@ namespace Weltall
 			{
 				Part->GrowWidth = 0;
 				Part->GrowHeight = 0;
+				Part->MovedLeft = 0;
 				Part->Flags &= ~FlipVerticallyFlag;
 			}
 			for (uint8 Command = File.Byte(At); (Command & 0x80) != 0; Command = File.Byte(At))
@@ -278,7 +279,8 @@ namespace Weltall
 			Walker.Position(bWide, &Part);
 			if (bMirroredPartsPlacedByArt && (Part.Flags & FlipHorizontallyFlag) != 0 && Part.GrowWidth == 0)
 			{
-				Part.X = static_cast<int16>(Part.X - CellPadding(File, Cell + 4, Width, Part.Height, bEightBit));
+				Part.MovedLeft = static_cast<uint8>(CellPadding(File, Cell + 4, Width, Part.Height, bEightBit));
+				Part.X = static_cast<int16>(Part.X - Part.MovedLeft);
 			}
 		}
 		Sprite.BuildFlags = (Sprite.BuildFlags & ~SpriteBuildFlags::PartCountMask) | static_cast<uint32>(Built) << SpriteBuildFlags::PartCountShift;

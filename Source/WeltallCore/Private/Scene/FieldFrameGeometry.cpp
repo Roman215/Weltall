@@ -228,9 +228,18 @@ namespace Weltall
 			const uint32 Color = Quad.ColorCode & 0xFFFFFF;
 			Draw.Colors.emplace_back(Color, Color, Color, Color);
 			const FFieldCharacterView& Character = Latest.Characters[Entry.Character];
-			if (!Character.bOnFloor && Character.Clip == ESpriteClip::None)
+			if (!Character.bOnFloor)
 			{
 				Frames.AddPart(Entry.Character, Quad, Cell);
+			}
+		}
+		for (std::size_t Number = 0; Number < Latest.Characters.size(); ++Number)
+		{
+			const FFieldCharacterView& Character = Latest.Characters[Number];
+			if (Character.UncutCount != 0)
+			{
+				Frames.SetCut(static_cast<uint32>(Number), {std::span(Latest.UncutParts).subspan(Character.FirstUncut, Character.UncutCount),
+					static_cast<float>(Character.ClipLine), Character.Clip == ESpriteClip::KeepAbove});
 			}
 		}
 		Frames.Finish();

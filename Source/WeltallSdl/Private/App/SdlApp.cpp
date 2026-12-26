@@ -148,7 +148,7 @@ namespace Weltall::Sdl
 			SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "The game cannot be drawn: %s", SDL_GetError());
 			return FError{std::string(OptionsText::Stop::NoGraphics)};
 		}
-		TexturePacks = std::make_unique<FTextureModLibrary>(LogReport, FGpuDisplayDevice::MostBlockPixels(Device));
+		TexturePacks = std::make_unique<FTextureModLibrary>(LogReport, FGpuDisplayDevice::SurfaceAtlas(Device));
 		Assets = std::make_unique<FPlayerAssets>(Files.Discs, Files.Settings, Files.Content, *TexturePacks, LogReport);
 		DisplayDevice = std::make_unique<FGpuDisplayDevice>(Device, *TexturePacks);
 		FolderChooser = std::make_unique<FDiscFolderChooser>(Window->Get(), Files.Discs, Files.Settings);

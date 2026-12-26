@@ -1,6 +1,7 @@
 #include "Battle/BattleIdsForm.h"
 
 #include "Battle/BattleContext.h"
+#include "Battle/IdsFighter.h"
 #include "Foundation/LittleEndian.h"
 #include "Game/GameState.h"
 
@@ -169,28 +170,101 @@ TEST_CASE("Id who boards rides Id's gear in Infinity until it ends, his figures 
 	CHECK_FALSE(BattleIdsForm::BeginTurn(Context, FParty::Slot));
 }
 
-TEST_CASE("System Id makes Fei's gear Id's in Weltall-2 alone, once its turn has played", "[Battle]")
+TEST_CASE("System Id makes any gear of Fei's Id's, once its turn has played", "[Battle]")
 {
+	const uint8 Gear = GENERATE(FCharacterLooks::Weltall, FCharacterLooks::Weltall2, FCharacterLooks::Xenogears);
 	FParty Party;
 	FBattleContext& Context = *Party.Context;
 	Context.ApRecords[FParty::Slot].InGear = 1;
-	Party.Fei().Gear = FCharacterLooks::Weltall2;
+	Party.Fei().Gear = Gear;
 	BattleIdsForm::StartInfinity(Context, FParty::Slot);
 	CHECK_FALSE(BattleIdsForm::TakeGearForm(Context, FParty::Slot));
 	Party.Prepare();
 	BattleIdsForm::StartInfinity(Context, FParty::Slot);
 	CHECK_FALSE(Context.IdsForm.bInGear);
 	CHECK(BattleIdsForm::TakeGearForm(Context, FParty::Slot));
-	CHECK(Context.PartyLooks().WearsIdsGear(FCharacterLooks::Weltall2));
+	CHECK(Context.PartyLooks().WearsIdsGear(Gear));
 	CHECK_FALSE(BattleIdsForm::TakeGearForm(Context, FParty::Slot));
 	// Used again while it lasts, there is nothing to change.
 	BattleIdsForm::StartInfinity(Context, FParty::Slot);
 	CHECK_FALSE(BattleIdsForm::TakeGearForm(Context, FParty::Slot));
 	CHECK(Context.IdsForm.bInGear);
+	// Another's Infinity is no change of Fei's.
 	Context.IdsForm.bInGear = false;
-	Party.Fei().Gear = FCharacterLooks::Xenogears;
-	BattleIdsForm::StartInfinity(Context, FParty::Slot);
+	BattleIdsForm::StartInfinity(Context, 0);
 	CHECK_FALSE(BattleIdsForm::TakeGearForm(Context, FParty::Slot));
+}
+
+TEST_CASE("Where the disc has a fighter of Id's own, Fei fights with his attacks while he is Id", "[Battle]")
+{
+	FParty Party;
+	FBattleContext& Context = *Party.Context;
+	const auto Attack = [&Context](std::size_t Number) -> FBattleCommand&
+	{
+		return Context.Commands[static_cast<std::size_t>(FBattleContext::PartyCommandIndex(FParty::Slot, static_cast<int32>(Number)))];
+	};
+	constexpr std::size_t Deathblow = 13;
+	constexpr uint8 HisEffect = 0x13;
+	FIdsFighter Id;
+	for (std::size_t Number = 0; Number < FIdsFighter::AttackCount; ++Number)
+	{
+		Id.Attacks[Number].Power = 90;
+		Attack(Number).Power = 10;
+	}
+	Id.Attacks[Deathblow].Flags = BattleCommandFlags::OwnAnimation;
+	Id.Attacks[Deathblow].Animation = HisEffect;
+	Attack(FirstAbility).Power = 10;
+	Context.IdsFighter = &Id;
+	Context.Slots[FParty::Slot].Occupant = FCharacterLooks::Fei;
+	Party.Prepare();
+	CHECK_FALSE(Context.IsIdsFighter(FParty::Slot));
+	CHECK(Context.UsableDeathblows(FCharacterLooks::Fei, 0x8000) == 0x8000);
+	CHECK(Context.DrawnOccupant(FParty::Slot) == FCharacterLooks::Fei);
+
+	BattleIdsForm::TakeForm(Context, FParty::Slot);
+	CHECK(Context.IsIdsFighter(FParty::Slot));
+	CHECK_FALSE(Context.IsIdsFighter(0));
+	CHECK_FALSE(Context.IsStoryId(FParty::Slot));
+	CHECK(Context.PartyLooks().IsId(FCharacterLooks::Fei));
+	CHECK(Attack(0).Power == 90);
+	CHECK(Attack(FIdsFighter::AttackCount - 1).Power == 90);
+	// His magic stays Fei's, and so do its effects.
+	CHECK(Attack(FirstAbility).Power == 10);
+	CHECK(Context.EffectOwner(FParty::Slot, HisEffect) == FCharacterLooks::GrownEmeralda);
+	CHECK(Context.EffectOwner(FParty::Slot, 0x1E) == FCharacterLooks::Fei);
+	CHECK(Context.UsableDeathblows(FCharacterLooks::Fei, 0x8000) == FIdsFighter::Learned);
+	CHECK(Context.UsableDeathblows(FCharacterLooks::Elly, 0x8000) == 0x8000);
+	CHECK(Context.DrawnOccupant(FParty::Slot) != FCharacterLooks::Fei);
+
+	SECTION("until his turns are over")
+	{
+		for (int32 Turn = 0; Turn < 3; ++Turn)
+		{
+			CHECK_FALSE(BattleIdsForm::BeginTurn(Context, FParty::Slot));
+		}
+		CHECK(Attack(0).Power == 90);
+		CHECK(BattleIdsForm::BeginTurn(Context, FParty::Slot));
+	}
+	SECTION("until he boards")
+	{
+		BattleIdsForm::Board(Context, FParty::Slot);
+	}
+	CHECK(Attack(0).Power == 10);
+	CHECK(Attack(FIdsFighter::AttackCount - 1).Power == 10);
+	CHECK_FALSE(Context.IsIdsFighter(FParty::Slot));
+	CHECK(Context.UsableDeathblows(FCharacterLooks::Fei, 0x8000) == 0x8000);
+}
+
+TEST_CASE("Without a fighter of Id's own, the story's Id stands in for him", "[Battle]")
+{
+	FParty Party;
+	FBattleContext& Context = *Party.Context;
+	Party.Prepare();
+	CHECK_FALSE(Context.IsStoryId(FParty::Slot));
+	BattleIdsForm::TakeForm(Context, FParty::Slot);
+	CHECK(Context.IsStoryId(FParty::Slot));
+	CHECK_FALSE(Context.IsStoryId(0));
+	CHECK_FALSE(Context.IsIdsFighter(FParty::Slot));
 }
 
 TEST_CASE("True Id stays the looks' own: the change alone does not give it", "[Battle]")

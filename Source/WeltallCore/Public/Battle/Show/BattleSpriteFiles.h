@@ -87,6 +87,8 @@ namespace Weltall
 	{
 	public:
 		static constexpr int32 CharacterCount = 11;
+		/** Id's own fighter (FIdsFighter), whose files a disc patched with the System ID mod has beside the characters'. */
+		static constexpr int32 IdsFighter = CharacterCount;
 		static constexpr int32 PartyDirectory = 45;
 		static constexpr int32 EffectDirectory = 14;
 		static constexpr int32 EffectFirstFile = 0x22;
@@ -132,11 +134,14 @@ namespace Weltall
 		WELTALLCORE_API TResult<std::vector<uint8>> ReadEnemySounds() const;
 
 	private:
+		/** File Number of the party's directory, one of Character's. */
+		TResult<std::vector<uint8>> ReadPartyFile(int32 Character, uint32 Number) const;
+
 		const FCdImage* Image = nullptr;
 		const FGameFileIndex* Index = nullptr;
 		const FCdImage* VoiceImage = nullptr;
 		const FGameFileIndex* VoiceIndex = nullptr;
-		std::array<FBattleCharacterFiles, CharacterCount> Characters{};
+		std::array<FBattleCharacterFiles, CharacterCount + 1> Characters{};
 		std::array<uint8, WidthCount> Widths{};
 		uint16 FirstColumn = 0;
 		int32 Effects = 0;

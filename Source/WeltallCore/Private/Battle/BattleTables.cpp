@@ -98,6 +98,22 @@ namespace Weltall
 		{
 			return File.Error();
 		}
-		return Parse(*File);
+		TResult<FBattleTables> Tables = Parse(*File);
+		if (!Tables)
+		{
+			return Tables;
+		}
+		const TResult<std::vector<uint8>> FeisTable = UnpackContainerSection(*File, FirstCharacterSection);
+		if (!FeisTable)
+		{
+			return FeisTable.Error();
+		}
+		TResult<std::optional<FIdsFighter>> Fighter = FIdsFighter::Load(Image, Index, *FeisTable);
+		if (!Fighter)
+		{
+			return Fighter.Error();
+		}
+		Tables->Id = std::move(*Fighter);
+		return Tables;
 	}
 }

@@ -182,6 +182,7 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Defaults, "field.battle_flashes") == "original");
 	CHECK(ValueOf(Defaults, "sound.output") == "stereo");
 	CHECK(ValueOf(Defaults, "display.window_size").empty());
+	CHECK(ValueOf(Defaults, "display.frame_rate") == "0");
 	CHECK(ValueOf(Defaults, "display.aspect") == "window");
 	CHECK(ValueOf(Defaults, "field.compass") == "16:9");
 	CHECK(ReadPlayerSettings("field.compass = off\n").Field.Compass == ECompassPlacement::Off);

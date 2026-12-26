@@ -1,7 +1,18 @@
 #include "Rendering/SceneRenderer.h"
 
+#include "FieldSceneMainDepthPS.h"
+#include "FieldSceneMainFilteredPS.h"
+#include "FieldSceneMainFilteredReplacedPS.h"
+#include "FieldSceneMainMultisampledFilteredPS.h"
+#include "FieldSceneMainMultisampledFilteredReplacedPS.h"
 #include "FieldSceneMainMultisampledPS.h"
+#include "FieldSceneMainMultisampledReplacedPS.h"
+#include "FieldSceneMainMultisampledUpscaledPS.h"
+#include "FieldSceneMainMultisampledUpscaledReplacedPS.h"
 #include "FieldSceneMainPS.h"
+#include "FieldSceneMainReplacedPS.h"
+#include "FieldSceneMainUpscaledPS.h"
+#include "FieldSceneMainUpscaledReplacedPS.h"
 #include "FieldSceneMainVS.h"
 #include "Rendering/BlendState.h"
 #include "Kit/Gpu/Gpu.h"
@@ -27,12 +38,11 @@ namespace Weltall::Sdl
 	namespace
 	{
 		constexpr uint32 VertexBuffers = 7;
-		constexpr uint32 PixelBuffers = 2;
 		/** The textures the pixel shader has of its own, before the replacements'. */
 		constexpr uint32 OwnTextures = 3;
 		constexpr uint32 PixelTextures = OwnTextures + static_cast<uint32>(FReplacementTextures::Count);
 
-		/** FieldScene.hlsl's vertex shader's uniforms, padded to the 16 bytes uniform buffers are counted in. */
+		/** FieldScene.hlsl's vertex shader's uniforms. */
 		struct FVertexParameters
 		{
 			/** What gives a point of the view drawn the depth it had in the tick's own (FFieldSceneDraw::TickDepth). */
@@ -50,23 +60,32 @@ namespace Weltall::Sdl
 			uint32 FirstVertex = 0;
 			float EntryMargin = 0.0f;
 			uint32 SlopeMargin = 0;
-			uint32 Padding[3] = {};
+			FReplacementParameters Replacements;
 		};
 		static_assert(sizeof(FVertexParameters) == 80);
 
 		/** Its pixel shader's. */
 		struct FPixelParameters
 		{
-			uint32 StaticPolygons = 0;
 			uint32 DrawPass = 0;
 			uint32 Filter = 0;
 			uint32 SpriteFilter = 0;
 			float ColorScale = 1.0f;
 			float OutputAlpha = 1.0f;
 			FReplacementParameters Replacements;
-			uint32 Padding[3] = {};
 		};
-		static_assert(sizeof(FPixelParameters) == 48);
+		static_assert(sizeof(FPixelParameters) == 32);
+
+#define WELTALL_SCENE_SHADER(Entry) SdlKit::FShaderCode{FieldScene##Entry##Spirv, FieldScene##Entry##Msl, #Entry}
+		/** The versions of the pixel shader, as FSceneRenderer::PixelShaders has them. */
+		constexpr SdlKit::FShaderCode PixelShaderCodes[2 * FScenePixelShader::Count] = {
+			WELTALL_SCENE_SHADER(MainPS), WELTALL_SCENE_SHADER(MainReplacedPS),
+			WELTALL_SCENE_SHADER(MainFilteredPS), WELTALL_SCENE_SHADER(MainFilteredReplacedPS),
+			WELTALL_SCENE_SHADER(MainUpscaledPS), WELTALL_SCENE_SHADER(MainUpscaledReplacedPS),
+			WELTALL_SCENE_SHADER(MainMultisampledPS), WELTALL_SCENE_SHADER(MainMultisampledReplacedPS),
+			WELTALL_SCENE_SHADER(MainMultisampledFilteredPS), WELTALL_SCENE_SHADER(MainMultisampledFilteredReplacedPS),
+			WELTALL_SCENE_SHADER(MainMultisampledUpscaledPS), WELTALL_SCENE_SHADER(MainMultisampledUpscaledReplacedPS),
+		};
 
 		EBlendState BlendOf(ESceneBlend Blend)
 		{
@@ -195,13 +214,11 @@ namespace Weltall::Sdl
 		Renderer->Common = &Common;
 		Renderer->Pictures = &Pictures;
 		Renderer->Passes = &Passes;
-		Renderer->VertexShader = SdlKit::FGpuShader(Device, SdlKit::CreateShader(Device, {FieldSceneMainVSSpirv, FieldSceneMainVSMsl, "MainVS"}, SDL_GPU_SHADERSTAGE_VERTEX,
-			Bindings(0, VertexBuffers)));
-		Renderer->PixelShader = SdlKit::FGpuShader(Device, SdlKit::CreateShader(Device, {FieldSceneMainPSSpirv, FieldSceneMainPSMsl, "MainPS"}, SDL_GPU_SHADERSTAGE_FRAGMENT,
-			Bindings(PixelTextures, PixelBuffers)));
-		Renderer->MultisampledPixelShader = SdlKit::FGpuShader(Device, SdlKit::CreateShader(Device,
-			{FieldSceneMainMultisampledPSSpirv, FieldSceneMainMultisampledPSMsl, "MainMultisampledPS"}, SDL_GPU_SHADERSTAGE_FRAGMENT, Bindings(PixelTextures, PixelBuffers)));
-		return Renderer->VertexShader && Renderer->PixelShader && Renderer->MultisampledPixelShader ? std::move(Renderer) : nullptr;
+		Renderer->VertexShader = SdlKit::FGpuShader(Device, SdlKit::CreateShader(Device, WELTALL_SCENE_SHADER(MainVS), SDL_GPU_SHADERSTAGE_VERTEX,
+			Bindings(static_cast<uint32>(FReplacementTextures::Tables), VertexBuffers)));
+		Renderer->DepthPixelShader = SdlKit::FGpuShader(Device, SdlKit::CreateShader(Device, WELTALL_SCENE_SHADER(MainDepthPS), SDL_GPU_SHADERSTAGE_FRAGMENT, {}));
+		return Renderer->VertexShader && Renderer->DepthPixelShader && Renderer->PixelShaderFor({}, false) != nullptr && Renderer->PixelShaderFor({}, true) != nullptr
+			? std::move(Renderer) : nullptr;
 	}
 
 	FSceneRenderer::~FSceneRenderer() = default;
@@ -364,7 +381,6 @@ namespace Weltall::Sdl
 		const FVramTexture& Vram = static_cast<const FVramTexture&>(*Ready.Vram);
 		SDL_GPUBuffer* const VertexStorage[VertexBuffers] = {Mesh.Corners(), Ready.DynamicCorners.Get(), Ready.Order.Get(), Ready.Objects.Get(), Ready.Colors.Get(),
 			Mesh.Polygons(), Ready.DynamicPolygons.Get()};
-		SDL_GPUBuffer* const PixelStorage[PixelBuffers] = {Mesh.Polygons(), Ready.DynamicPolygons.Get()};
 
 		FVertexParameters VertexParameters;
 		VertexParameters.TickDepth = Draw.TickDepth;
@@ -373,15 +389,14 @@ namespace Weltall::Sdl
 		VertexParameters.StaticCorners = Mesh.Mesh().Corners();
 		VertexParameters.StaticPolygons = Mesh.Mesh().Polygons();
 		FPixelParameters PixelParameters;
-		PixelParameters.StaticPolygons = VertexParameters.StaticPolygons;
 		const FVramTexture::FUpscaled Upscaled = Vram.Upscaled();
 		// A VRAM not set to upscale (IDisplayVram::SetUpscaled) is drawn crisp.
 		const auto FilterOf = [&Upscaled](EFieldTextureFilter Filter)
 		{
-			return static_cast<uint32>(Filter == EFieldTextureFilter::Upscaled && Upscaled.Indexed4 == nullptr ? EFieldTextureFilter::Crisp : Filter);
+			return Filter == EFieldTextureFilter::Upscaled && Upscaled.Indexed4 == nullptr ? EFieldTextureFilter::Crisp : Filter;
 		};
-		PixelParameters.Filter = FilterOf(Draw.Filter);
-		PixelParameters.SpriteFilter = FilterOf(Draw.SpriteFilter);
+		PixelParameters.Filter = static_cast<uint32>(FilterOf(Draw.Filter));
+		PixelParameters.SpriteFilter = static_cast<uint32>(FilterOf(Draw.SpriteFilter));
 		const SDL_GPUTextureSamplerBinding Textures[OwnTextures] = {
 			Common->ReadNearest(Vram.Units()),
 			Common->ReadNearest(Upscaled.Indexed4 != nullptr ? Upscaled.Indexed4 : Vram.Units()),
@@ -389,10 +404,12 @@ namespace Weltall::Sdl
 		};
 		const auto Replacements = Vram.Replacements().Bindings(*Common, Vram.Units());
 		PixelParameters.Replacements = Vram.Replacements().Parameters();
+		VertexParameters.Replacements = PixelParameters.Replacements;
+		const FScenePixelShader Pixels = ScenePixelShader(FilterOf(Draw.Filter), FilterOf(Draw.SpriteFilter), PixelParameters.Replacements.Count != 0);
 		SDL_GPUGraphicsPipeline* Bound = nullptr;
 		for (const FSceneRunDraw& Run : SceneRunDraws(Draw, First, End))
 		{
-			SDL_GPUGraphicsPipeline* Pipeline = PipelineFor(Run, Ready.bMultisampled, bDepth);
+			SDL_GPUGraphicsPipeline* Pipeline = PipelineFor(Run, Pixels, Ready.bMultisampled, bDepth);
 			if (Pipeline == nullptr)
 			{
 				continue;
@@ -401,9 +418,12 @@ namespace Weltall::Sdl
 			{
 				SDL_BindGPUGraphicsPipeline(Pass.Handle(), Pipeline);
 				SDL_BindGPUVertexStorageBuffers(Pass.Handle(), 0, VertexStorage, VertexBuffers);
-				SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, OwnTextures);
-				SDL_BindGPUFragmentSamplers(Pass.Handle(), OwnTextures, Replacements.data(), static_cast<Uint32>(Replacements.size()));
-				SDL_BindGPUFragmentStorageBuffers(Pass.Handle(), 0, PixelStorage, PixelBuffers);
+				SDL_BindGPUVertexSamplers(Pass.Handle(), 0, Replacements.data(), static_cast<Uint32>(FReplacementTextures::Tables));
+				if (!Run.bWhole)
+				{
+					SDL_BindGPUFragmentSamplers(Pass.Handle(), 0, Textures, OwnTextures);
+					SDL_BindGPUFragmentSamplers(Pass.Handle(), OwnTextures, Replacements.data(), static_cast<Uint32>(Replacements.size()));
+				}
 				Bound = Pipeline;
 			}
 			if (bDepth)
@@ -414,18 +434,36 @@ namespace Weltall::Sdl
 			VertexParameters.EntryMargin = Run.EntryMargin;
 			VertexParameters.SlopeMargin = Run.bSlopeMargin ? 1 : 0;
 			VertexParameters.ShadowHeights = Run.ShadowHeights;
+			// The depth alone draws no texel.
+			VertexParameters.Replacements.Count = Run.bWhole ? 0 : PixelParameters.Replacements.Count;
 			SDL_PushGPUVertexUniformData(Pass.Commands(), 0, &VertexParameters, sizeof(VertexParameters));
-			PixelParameters.DrawPass = Run.Pass;
-			PixelParameters.ColorScale = Run.ColorScale;
-			PixelParameters.OutputAlpha = Run.OutputAlpha;
-			SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &PixelParameters, sizeof(PixelParameters));
+			if (!Run.bWhole)
+			{
+				PixelParameters.DrawPass = Run.Pass;
+				PixelParameters.ColorScale = Run.ColorScale;
+				PixelParameters.OutputAlpha = Run.OutputAlpha;
+				SDL_PushGPUFragmentUniformData(Pass.Commands(), 0, &PixelParameters, sizeof(PixelParameters));
+			}
 			SDL_DrawGPUPrimitives(Pass.Handle(), Run.VertexCount / 3 * 3, 1, 0, 0);
 		}
 	}
 
-	SDL_GPUGraphicsPipeline* FSceneRenderer::PipelineFor(const FSceneRunDraw& Draw, bool bMultisampled, bool bDepth)
+	SDL_GPUShader* FSceneRenderer::PixelShaderFor(const FScenePixelShader& Pixels, bool bMultisampled)
 	{
-		const uint32 Key = (bDepth ? Draw.Depth.Key() : 0) | static_cast<uint32>(Draw.Blend) << 24 | (bMultisampled ? 1u << 28 : 0) | (bDepth ? 1u << 29 : 0);
+		const std::size_t Index = Pixels.Index() + (bMultisampled ? FScenePixelShader::Count : 0);
+		SdlKit::FGpuShader& Shader = PixelShaders[Index];
+		if (!Shader)
+		{
+			Shader = SdlKit::FGpuShader(Device, SdlKit::CreateShader(Device, PixelShaderCodes[Index], SDL_GPU_SHADERSTAGE_FRAGMENT, Bindings(PixelTextures, 0)));
+		}
+		return Shader.Get();
+	}
+
+	SDL_GPUGraphicsPipeline* FSceneRenderer::PipelineFor(const FSceneRunDraw& Draw, const FScenePixelShader& Pixels, bool bMultisampled, bool bDepth)
+	{
+		const uint32 Shader = Draw.bWhole ? FScenePixelShader::Count : Pixels.Index();
+		const uint64 Key = (bDepth ? Draw.Depth.Key() : 0) | static_cast<uint32>(Draw.Blend) << 24 | (bMultisampled ? 1u << 28 : 0) | (bDepth ? 1u << 29 : 0)
+			| static_cast<uint64>(Shader) << 32;
 		const auto [Kept, bNew] = Pipelines.try_emplace(Key);
 		if (bNew)
 		{
@@ -434,7 +472,7 @@ namespace Weltall::Sdl
 			Target.blend_state = BlendState(BlendOf(Draw.Blend));
 			SDL_GPUGraphicsPipelineCreateInfo Info{};
 			Info.vertex_shader = VertexShader.Get();
-			Info.fragment_shader = bMultisampled ? MultisampledPixelShader.Get() : PixelShader.Get();
+			Info.fragment_shader = Draw.bWhole ? DepthPixelShader.Get() : PixelShaderFor(Pixels, bMultisampled);
 			Info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
 			Info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
 			Info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;

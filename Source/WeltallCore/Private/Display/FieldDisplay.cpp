@@ -136,8 +136,7 @@ namespace Weltall
 			ShownVram->Follow(Drawing.PictureVram());
 			WriteScreen(*ShownVram, Shown->ScreenInVram);
 			FDisplayFrame Frame;
-			const FMade Made = Add({Drawing.PictureScene(), Drawing.PictureVram(), ShownVram, *Shown}, Options, Glyphs, ShownMovie, Frame);
-			ShownVram->FollowPictures(Drawing.PictureVram(), {&Mesh->Mesh(), {Made.Draw.get()}, {&Made.List->Latest}, Shown->Gears.TextureSeeds, {}});
+			Add({Drawing.PictureScene(), Drawing.PictureVram(), ShownVram, *Shown}, Options, Glyphs, ShownMovie, Frame);
 			Picture = Device.MakePicture(std::move(Frame));
 		}
 		Pictures[PicturesTaken] = Picture;
@@ -154,15 +153,22 @@ namespace Weltall
 		Into.WriteScreen(Writes);
 	}
 
-	FTexelKindCache* FFieldDisplay::TexelKindsOf(const FVram& SceneVram, const FFieldFrame& Now)
+	bool FFieldDisplay::BuildScene(const FSource& Source, const FFieldRenderOptions& Options, const FDrawList& List, FFieldSceneDraw& Draw)
 	{
-		// A replacement may draw where the original's texels do not, and the screen's pixels written into VRAM are not the core's.
-		if (Device.Packs() != nullptr || !Now.ScreenInVram.empty())
+		// The screen's pixels written into VRAM are not the core's: nothing is known of its texels then.
+		const bool bKinds = Source.Now.ScreenInVram.empty();
+		const auto Build = [&]()
 		{
-			return nullptr;
-		}
-		TexelKinds.Follow(SceneVram);
-		return &TexelKinds;
+			if (bKinds)
+			{
+				TexelKinds.Follow(Source.SceneVram, &Source.Vram->Replaced());
+			}
+			return BuildFieldFrameDraw(Source.Scene, Source.Now, Source.Before, Source.Alpha, Mesh->Mesh(), Options, Draw, bKinds ? &TexelKinds : nullptr, Device.Packs(),
+				&Source.SceneVram);
+		};
+		const bool bBlended = Build();
+		Source.Vram->FollowPictures(Source.SceneVram, {&Mesh->Mesh(), {&Draw}, {&List}, Source.Now.Gears.TextureSeeds, {}});
+		return bKinds && TexelKinds.IsOutdated() ? Build() : bBlended;
 	}
 
 	std::shared_ptr<FDisplayList> FFieldDisplay::TakeList(const std::shared_ptr<IDisplayVram>& From, const FFieldRenderOptions& Options)
@@ -197,11 +203,9 @@ namespace Weltall
 				ShowTextButtons(Now, Glyphs, List, LayerIndex);
 				Frame.Layers.emplace_back(FDisplayListPart(Made.List));
 			}
+			Source.Vram->FollowPictures(Source.SceneVram, {&Mesh->Mesh(), {}, {&List.Latest}, Now.Gears.TextureSeeds, {}});
 			return Made;
 		}
-		Made.Draw = Draws.Take();
-		Made.bBlended = BuildFieldFrameDraw(Source.Scene, Now, Source.Before, Source.Alpha, Mesh->Mesh(), Options, *Made.Draw, TexelKindsOf(Source.SceneVram, Now),
-			Device.Packs(), &Source.SceneVram);
 		List.Latest.Primitives.assign(Now.Screen.Primitives.begin(), Now.Screen.Primitives.end());
 		List.Alpha = Source.Alpha;
 		List.bPrevious = Source.Before != nullptr;
@@ -211,6 +215,8 @@ namespace Weltall
 			List.Matches.assign(Matches.begin(), Matches.end());
 		}
 		ShowTextButtons(Now, Glyphs, List, LayerIndex);
+		Made.Draw = Draws.Take();
+		Made.bBlended = BuildScene(Source, Options, List.Latest, *Made.Draw);
 		AddLayers(Source.Vram, Now, LayerIndex, Made, Frame);
 		return Made;
 	}
@@ -280,7 +286,6 @@ namespace Weltall
 				MoveFieldSceneView(*Made.Draw, Player.UnroundedViewWithOffsets(Drawn), Player.UnroundedViewWithOffsets(Live));
 			}
 		}
-		Vram->FollowPictures(Drawing.Vram(), {&Mesh->Mesh(), {Made.Draw.get()}, {&Made.List->Latest}, Latest->Gears.TextureSeeds, {}});
 		return true;
 	}
 
@@ -296,9 +301,6 @@ namespace Weltall
 		{
 			const FFieldPresenter& Drawing = Program.Drawing();
 			FMade Made;
-			Made.Draw = Draws.Take();
-			BuildFieldFrameDraw(Drawing.Scene(), *Latest, nullptr, 1.0f, Mesh->Mesh(), Options, *Made.Draw, TexelKindsOf(Drawing.Vram(), *Latest), Device.Packs(),
-				&Drawing.Vram());
 			Made.List = TakeList(Vram, Options);
 			// The picture of the screen keeps its place among the layer's primitives that remain.
 			uint32 LayerIndex = 0;
@@ -312,7 +314,8 @@ namespace Weltall
 				LayerIndex += Index < Latest->Cover.LayerIndex ? 1u : 0u;
 				Made.List->Latest.Primitives.push_back(Primitive);
 			}
-			Vram->FollowPictures(Drawing.Vram(), {&Mesh->Mesh(), {Made.Draw.get()}, {&Made.List->Latest}, Latest->Gears.TextureSeeds, {}});
+			Made.Draw = Draws.Take();
+			BuildScene({Drawing.Scene(), Drawing.Vram(), Vram, *Latest}, Options, Made.List->Latest, *Made.Draw);
 			FDisplayFrame Shown;
 			AddLayers(Vram, *Latest, LayerIndex, Made, Shown);
 			Still = Device.MakePicture(std::move(Shown));

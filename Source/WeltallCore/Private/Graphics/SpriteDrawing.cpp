@@ -39,8 +39,8 @@ namespace Weltall
 		 * The kernel's corners v0 to v3 go to the GPU as its corners 0, 1, 3 and 2, with the texels'
 		 * first row at v0 and v1 and their first column at v0 and v3.
 		 */
-		void AddQuad(std::vector<FSpriteQuad>& Quads, const FGteMatrix& Matrix, const std::array<FCorner, 4>& Corners, const FSpritePart& Part,
-			int32 FirstRow, int32 Rows, int32 OtIndex)
+		void AddQuad(std::vector<FSpriteQuad>& Quads, const FSprite& Sprite, const FGteMatrix& Matrix, const std::array<FCorner, 4>& Corners,
+			const FSpritePart& Part, int32 FirstRow, int32 Rows, int32 OtIndex)
 		{
 			FSpriteQuad& Quad = Quads.emplace_back();
 			Quad.Matrix = Matrix;
@@ -55,6 +55,8 @@ namespace Weltall
 			Quad.Clut = Part.Clut;
 			Quad.ColorCode = Part.ColorCode;
 			Quad.OtIndex = OtIndex;
+			const int32 Moved = Part.MovedLeft << Sprite.SizeShift();
+			Quad.OriginalAcross = static_cast<int16>((Sprite.DrawFlags & SpriteDrawFlags::Mirrored) != 0 ? -Moved : Moved);
 		}
 
 		/** The matrix of a part's anchor group: the sprite's, or turned and moved by the group's anchor. */
@@ -192,7 +194,7 @@ namespace Weltall
 				return FCorner{static_cast<int16>(CornerX - PivotX), static_cast<int16>(CornerY - PivotY)};
 			};
 			const int32 Ot = (Sprite.DrawFlags & GroupsSortNearer) != 0 ? OtIndex - static_cast<int32>(Group) : OtIndex;
-			AddQuad(*Quads, Current, {At(X.First, FirstY), At(X.Second, FirstY), At(X.Second, SecondY), At(X.First, SecondY)}, Part, Part.V, Part.Height, Ot);
+			AddQuad(*Quads, Sprite, Current, {At(X.First, FirstY), At(X.Second, FirstY), At(X.Second, SecondY), At(X.First, SecondY)}, Part, Part.V, Part.Height, Ot);
 		}
 		return Current;
 	}
@@ -314,8 +316,8 @@ namespace Weltall
 				std::swap(FirstY, SecondY);
 			}
 			const FAcross X = Across(Sprite, Part, Width);
-			AddQuad(Quads, Matrix, {FCorner{X.First, FirstY}, FCorner{X.Second, FirstY}, FCorner{X.Second, SecondY}, FCorner{X.First, SecondY}}, Part, FirstRow,
-				Rows, OtIndex);
+			AddQuad(Quads, Sprite, Matrix, {FCorner{X.First, FirstY}, FCorner{X.Second, FirstY}, FCorner{X.Second, SecondY}, FCorner{X.First, SecondY}}, Part,
+				FirstRow, Rows, OtIndex);
 		}
 	}
 }

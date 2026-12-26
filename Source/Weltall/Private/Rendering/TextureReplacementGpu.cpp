@@ -8,8 +8,7 @@ namespace
 {
 	using namespace Weltall::ReplacementTextures;
 
-	constexpr EPixelFormat AtlasFormats[2] = {PF_R8G8B8A8, PF_BC7};
-	const TCHAR* const AtlasNames[2] = {TEXT("TextureReplacementAtlas"), TEXT("TextureReplacementBlocks")};
+	const TCHAR* const AtlasNames[2] = {TEXT("TextureReplacementAtlas"), TEXT("TextureReplacementSurfaces")};
 
 	FTextureRHIRef CreateEmpty(FRHICommandListBase& RHICmdList, const TCHAR* Name, FIntPoint Size, EPixelFormat Format)
 	{
@@ -42,26 +41,41 @@ namespace
 		return CreateFilled(RHICmdList, Name, Width, Format, Data.data(), static_cast<int32>(Data.size()), sizeof(T));
 	}
 
-	void UploadPicture(FRHICommandListImmediate& RHICmdList, FRHITexture* Atlas, const Weltall::FTextureModImage& Image, uint32 FirstTile)
+	void UploadPicture(FRHICommandListImmediate& RHICmdList, FRHITexture* Atlas, const Weltall::FTextureModImage& Image, uint32 FirstTile, int32 Columns)
 	{
 		const uint8* const Data = Image.Blocks.empty() ? Image.Rgba.data() : Image.Blocks.data();
 		const uint32 Pitch = static_cast<uint32>(Weltall::ReplacementRowBytes(Image));
-		for (const Weltall::FReplacementTileCopy& Copy : Weltall::ReplacementTileCopies(Image, FirstTile))
+		for (const Weltall::FReplacementTileCopy& Copy : Weltall::ReplacementTileCopies(Image, FirstTile, Columns))
 		{
 			const FUpdateTextureRegion2D Region(Copy.X, Copy.Y, 0, 0, Copy.Width, Copy.Height);
 			RHICmdList.UpdateTexture2D(Atlas, 0, Region, Pitch, Data + Copy.Offset);
 		}
 	}
 
-	/** An atlas Rows tiles tall holding what Old held. */
-	FTextureRHIRef GrowAtlas(FRHICommandListImmediate& RHICmdList, int32 Which, FRHITexture* Old, int32 OldRows, int32 Rows)
+	/**
+	 * Writes parts of a texture the shaders read. An update by itself leaves the driver free to drop the rest of the texture
+	 * (Vulkan: a layout that starts undefined), so the texture is made ready for all of them here.
+	 */
+	template <typename TWrite>
+	void WriteParts(FRHICommandListImmediate& RHICmdList, FRHITexture* Texture, TWrite&& Write)
 	{
-		const int32 Width = AtlasColumns[Which] * TileSize;
-		FTextureRHIRef Atlas = CreateEmpty(RHICmdList, AtlasNames[Which], FIntPoint(Width, Rows * TileSize), AtlasFormats[Which]);
-		if (OldRows == 0) return Atlas;
+		RHICmdList.Transition(FRHITransitionInfo(Texture, ERHIAccess::SRVMask, ERHIAccess::CopyDest));
+		{
+			const FRHICommandListScopedAllowExtraTransitions Unprepared(RHICmdList, false);
+			Write();
+		}
+		RHICmdList.Transition(FRHITransitionInfo(Texture, ERHIAccess::CopyDest, ERHIAccess::SRVMask));
+	}
+
+	/** An atlas Changed.Rows tiles tall holding what Old held. */
+	FTextureRHIRef GrowAtlas(FRHICommandListImmediate& RHICmdList, const TCHAR* Name, FRHITexture* Old, const Weltall::FTextureReplacementUploads::FAtlas& Changed)
+	{
+		const int32 Width = Changed.Columns * TileSize;
+		FTextureRHIRef Atlas = CreateEmpty(RHICmdList, Name, FIntPoint(Width, Changed.Rows * TileSize), Changed.bBlocks ? PF_BC7 : PF_R8G8B8A8);
+		if (Changed.OldRows == 0) return Atlas;
 		RHICmdList.Transition({FRHITransitionInfo(Old, ERHIAccess::SRVMask, ERHIAccess::CopySrc), FRHITransitionInfo(Atlas, ERHIAccess::SRVMask, ERHIAccess::CopyDest)});
 		FRHICopyTextureInfo Copy;
-		Copy.Size = FIntVector(Width, OldRows * TileSize, 1);
+		Copy.Size = FIntVector(Width, Changed.OldRows * TileSize, 1);
 		RHICmdList.CopyTexture(Old, Atlas, Copy);
 		RHICmdList.Transition({FRHITransitionInfo(Old, ERHIAccess::CopySrc, ERHIAccess::SRVMask), FRHITransitionInfo(Atlas, ERHIAccess::CopyDest, ERHIAccess::SRVMask)});
 		return Atlas;
@@ -94,17 +108,28 @@ void FTextureReplacementGpu::Send(Weltall::FTextureReplacementUploads&& Changed)
 		for (int32 Which = 0; Which < 2; ++Which)
 		{
 			const Weltall::FTextureReplacementUploads::FAtlas& New = Uploads.Atlases[Which];
-			if (New.bNew) Gpu.Atlases[Which] = GrowAtlas(RHICmdList, Which, Gpu.Atlases[Which], New.OldRows, New.Rows);
-			for (const auto& [Image, FirstTile] : New.Pictures) UploadPicture(RHICmdList, Gpu.Atlases[Which], *Image, FirstTile);
+			if (New.bNew) Gpu.Atlases[Which] = GrowAtlas(RHICmdList, AtlasNames[Which], Gpu.Atlases[Which], New);
+			if (New.Pictures.empty()) continue;
+			WriteParts(RHICmdList, Gpu.Atlases[Which], [&]
+			{
+				for (const auto& [Image, FirstTile] : New.Pictures) UploadPicture(RHICmdList, Gpu.Atlases[Which], *Image, FirstTile, New.Columns);
+			});
 		}
+		Gpu.SurfaceShift = FMath::FloorLog2(static_cast<uint32>(FMath::Max(1, Uploads.Atlases[1].Columns)));
 		if (Uploads.bNewMaps)
 		{
 			Gpu.RegionMaps = CreateEmpty(RHICmdList, TEXT("TextureReplacementMaps"), FIntPoint(MapsAcross * MapTexels, Uploads.MapRows * MapTexels), PF_R16_UINT);
 		}
-		for (const auto& [Slot, Map] : Uploads.Maps)
+		if (!Uploads.Maps.empty())
 		{
-			const FUpdateTextureRegion2D Region(Slot % MapsAcross * MapTexels, Slot / MapsAcross * MapTexels, 0, 0, MapTexels, MapTexels);
-			RHICmdList.UpdateTexture2D(Gpu.RegionMaps, 0, Region, MapTexels * sizeof(uint16), reinterpret_cast<const uint8*>(Map.data()));
+			WriteParts(RHICmdList, Gpu.RegionMaps, [&]
+			{
+				for (const auto& [Slot, Map] : Uploads.Maps)
+				{
+					const FUpdateTextureRegion2D Region(Slot % MapsAcross * MapTexels, Slot / MapsAcross * MapTexels, 0, 0, MapTexels, MapTexels);
+					RHICmdList.UpdateTexture2D(Gpu.RegionMaps, 0, Region, MapTexels * sizeof(uint16), reinterpret_cast<const uint8*>(Map.data()));
+				}
+			});
 		}
 		if (!Uploads.Regions.empty())
 		{

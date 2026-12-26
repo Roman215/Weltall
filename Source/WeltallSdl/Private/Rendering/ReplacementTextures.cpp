@@ -7,6 +7,7 @@
 #include <SDL3/SDL_log.h>
 
 #include <algorithm>
+#include <bit>
 #include <span>
 
 namespace Weltall::Sdl
@@ -15,8 +16,6 @@ namespace Weltall::Sdl
 
 	namespace
 	{
-		constexpr std::array<SDL_GPUTextureFormat, 2> AtlasFormats{SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM};
-
 		/** A texture of Width texels a row filled from Data, its last row filled up with zeros. */
 		template <typename TTexel>
 		SdlKit::FGpuTexture MakeTable(SDL_GPUDevice* Device, SDL_GPUCopyPass* Copy, SDL_GPUTextureFormat Format, int32 Width, std::vector<TTexel>& Data)
@@ -28,10 +27,11 @@ namespace Weltall::Sdl
 		}
 
 		/** An atlas Changed.Rows tiles tall holding what Old held. */
-		SdlKit::FGpuTexture GrowAtlas(SDL_GPUDevice* Device, SDL_GPUCopyPass* Copy, std::size_t Which, SDL_GPUTexture* Old, const FTextureReplacementUploads::FAtlas& Changed)
+		SdlKit::FGpuTexture GrowAtlas(SDL_GPUDevice* Device, SDL_GPUCopyPass* Copy, SDL_GPUTexture* Old, const FTextureReplacementUploads::FAtlas& Changed)
 		{
-			const int32 Width = AtlasColumns[Which] * TileSize;
-			SdlKit::FGpuTexture Atlas = SdlKit::MakeTexture(Device, AtlasFormats[Which], Width, Changed.Rows * TileSize, SDL_GPU_TEXTUREUSAGE_SAMPLER);
+			const int32 Width = Changed.Columns * TileSize;
+			const SDL_GPUTextureFormat Format = Changed.bBlocks ? SDL_GPU_TEXTUREFORMAT_BC7_RGBA_UNORM : SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+			SdlKit::FGpuTexture Atlas = SdlKit::MakeTexture(Device, Format, Width, Changed.Rows * TileSize, SDL_GPU_TEXTUREUSAGE_SAMPLER);
 			if (Atlas && Old != nullptr && Changed.OldRows > 0)
 			{
 				SDL_GPUTextureLocation From{};
@@ -43,7 +43,7 @@ namespace Weltall::Sdl
 			return Atlas;
 		}
 
-		bool UploadPicture(SDL_GPUDevice* Device, SDL_GPUCopyPass* Copy, SDL_GPUTexture* Atlas, const FTextureModImage& Image, uint32 FirstTile)
+		bool UploadPicture(SDL_GPUDevice* Device, SDL_GPUCopyPass* Copy, SDL_GPUTexture* Atlas, const FTextureModImage& Image, uint32 FirstTile, int32 Columns)
 		{
 			const bool bBlocks = !Image.Blocks.empty();
 			const SdlKit::FGpuTransferBuffer Transfer = SdlKit::MakeFilledTransfer(Device, std::as_bytes(std::span(bBlocks ? Image.Blocks : Image.Rgba)));
@@ -53,7 +53,7 @@ namespace Weltall::Sdl
 			}
 			// Blocks are 16 bytes of 4 texels each way.
 			const int32 RowTexels = ReplacementRowBytes(Image) / 4;
-			for (const FReplacementTileCopy& Tiles : ReplacementTileCopies(Image, FirstTile))
+			for (const FReplacementTileCopy& Tiles : ReplacementTileCopies(Image, FirstTile, Columns))
 			{
 				SdlKit::CopyToTexture(Copy, Transfer.Get(), Atlas, {Tiles.X, Tiles.Y, Tiles.Width, Tiles.Height, static_cast<uint32>(Tiles.Offset), RowTexels});
 			}
@@ -75,13 +75,14 @@ namespace Weltall::Sdl
 				const FTextureReplacementUploads::FAtlas& Atlas = Changed.Atlases[Which];
 				if (Atlas.bNew)
 				{
-					Atlases[Which] = GrowAtlas(Device, Copy, Which, Atlases[Which].Get(), Atlas);
+					Atlases[Which] = GrowAtlas(Device, Copy, Atlases[Which].Get(), Atlas);
 				}
 				for (const auto& [Image, FirstTile] : Atlas.Pictures)
 				{
-					bRoom = bRoom && Atlases[Which] && UploadPicture(Device, Copy, Atlases[Which].Get(), *Image, FirstTile);
+					bRoom = bRoom && Atlases[Which] && UploadPicture(Device, Copy, Atlases[Which].Get(), *Image, FirstTile, Atlas.Columns);
 				}
 			}
+			SurfaceShift = static_cast<uint32>(std::countr_zero(static_cast<uint32>(std::max(Changed.Atlases[1].Columns, 1))));
 			if (Changed.bNewMaps)
 			{
 				RegionMaps = SdlKit::MakeTexture(Device, SDL_GPU_TEXTUREFORMAT_R16_UINT, MapsAcross * MapTexels, Changed.MapRows * MapTexels, SDL_GPU_TEXTUREUSAGE_SAMPLER);
@@ -127,6 +128,7 @@ namespace Weltall::Sdl
 	FReplacementParameters FReplacementTextures::Parameters() const
 	{
 		FReplacementParameters Made;
+		Made.SurfaceShift = SurfaceShift;
 		Made.Mask = ViewMask;
 		Made.Count = bLost ? 0 : ViewCount;
 		return Made;

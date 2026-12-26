@@ -24,6 +24,8 @@ namespace Weltall
 		std::shared_ptr<const FTextureModImage> Image;
 		/** Null for a direct page. */
 		std::shared_ptr<const std::vector<uint16>> Palette;
+		/** The CLUT has held other colours since: the drawing follows them. */
+		bool bFollowsColors = false;
 
 		bool operator==(const FBoundTextureRegion&) const = default;
 	};
@@ -87,6 +89,8 @@ namespace Weltall
 			uint64 Named = 0;
 			uint32 UnitsRevision = 0;
 			uint32 ClutRevision = 0;
+			/** VRAM's own when it was last looked at: while that is the same, so are the others. */
+			uint32 VramRevision = 0;
 			uint64 LastFrame = 0;
 			/** The revision of what has been learned when it was last bound. */
 			uint64 LearnedSeen = 0;
@@ -96,6 +100,10 @@ namespace Weltall
 			bool bPending = false;
 			std::shared_ptr<const FTextureModImage> Image;
 			std::shared_ptr<const std::vector<uint16>> Palette;
+			/** FBoundTextureRegion::bFollowsColors, with the palette and the CLUT's revision it was last told by. */
+			bool bFollowsColors = false;
+			const std::vector<uint16>* Compared = nullptr;
+			uint32 ComparedRevision = 0;
 		};
 
 		/** A replacement an index image matched, with the colours it matched through. */
@@ -115,6 +123,8 @@ namespace Weltall
 		void FindPicture(FBinding& Picture, const FTextureRegion& Region);
 		/** Asks again for this frame's pictures whose replacements were being read. */
 		void RetryPictures();
+		/** Whether the region's CLUT holds other colours than those its replacement was matched with, or has since. */
+		bool FollowsColors(FBinding& Binding, const FVram& Vram, uint32 View);
 		void Forget();
 
 		FTextureModLibrary& Library;

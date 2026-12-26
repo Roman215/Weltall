@@ -218,7 +218,8 @@ Later in the story, Citan and Emeralda each get a second look. Press □ on them
 changes their sprites, attack animations and Deathblow names, but not their strength.
 
 To change who is in your party while exploring, turn on **Options → Modding → Party changes**, then hold L2 and press
-□. Characters the story needs, or has taken away, stay as they are.
+□. Characters the story needs, or has taken away, stay as they are. That goes for everyone until the story first lets
+you choose your party.
 
 ### Save states
 
@@ -296,6 +297,16 @@ or a keyboard. Under **Options → Controls → Touch screen** you can switch to
 transparent and turn off vibration.
 
 **Exit** at the bottom of the title menu closes Weltall. Press Home to leave it open and come back later.
+
+### Picture and battery
+
+Two settings under **Options → Display** decide how sharp and how smooth the game looks:
+
+- **Resolution** starts at 1080 lines on faster devices, and at 720 or fewer on others. You can go up to your screen's own.
+- **Frame rate** starts at your screen's own rate. A lower one saves battery and keeps the device cooler.
+
+If the game doesn't keep up, turn **Anti-aliasing** off before you lower the resolution. World maps and battles are the
+heaviest places to try it in.
 
 ### Saves, mods and updates
 
@@ -406,7 +417,7 @@ running, or on the virtual device named in `ANDROID_AVD`, with the disc image in
 `python Scripts/package_sdl.py` builds its Windows and Linux packages. The macOS app is built on GitHub by
 `.github/workflows/apple.yml`.
 
-`python Scripts/release.py 1.1.1` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
+`python Scripts/release.py 1.1.2` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
 macOS app GitHub built from the same commit, and creates a draft release on GitHub with the downloads and the release notes.
 It uses the GitHub CLI.
 

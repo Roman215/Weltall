@@ -49,6 +49,8 @@ namespace Weltall
 		uint32 ColorCode = 0;
 		/** Bits 0-2 the anchor group, 3 8-bit texels, 4 flipped horizontally, 5 flipped vertically. */
 		uint32 Flags = 0;
+		/** How many texels left of where the file has it X puts it (FSpriteSystem::bMirroredPartsPlacedByArt). */
+		uint8 MovedLeft = 0;
 	};
 
 	/** Where a sprite's cells and palettes are in VRAM, and which file it draws from through which tables. */

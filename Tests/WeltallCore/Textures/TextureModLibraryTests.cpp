@@ -2,6 +2,7 @@
 #include "Foundation/Crc32.h"
 #include "Graphics/BeetleTextureNames.h"
 #include "Graphics/Png.h"
+#include "Graphics/SpriteFramePictures.h"
 #include "Graphics/TextureRegion.h"
 #include "Graphics/TextureSheet.h"
 #include "Support/TestFolder.h"
@@ -12,10 +13,13 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <mutex>
 #include <span>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace Weltall;
@@ -106,7 +110,7 @@ namespace
 				const std::lock_guard Lock(Guard);
 				Warnings.push_back(Line);
 			}
-		}, 0};
+		}, {}};
 	};
 }
 
@@ -444,4 +448,80 @@ TEST_CASE("A texture pack's zip kept outside the textures folder is read through
 	Mods.Refresh();
 	CHECK_FALSE(Shows());
 	CHECK(Mods.WarningsOf("Cannot read texture pack") == 3);
+}
+
+TEST_CASE("A sprite's frame has the pictures it is drawn among read ahead, and one that blends where it does", "[textures]")
+{
+	// Four frames of a part each, 4 x 4 texels of a direct page that have the console's bit 15.
+	FVram Vram;
+	FVramImage Image{{320, 0, 16, 4}, {}};
+	for (int32 Texel = 0; Texel < 16 * 4; ++Texel)
+	{
+		Image.Units.push_back(static_cast<uint16>(0x8001 + Texel));
+	}
+	Vram.Upload(Image);
+	std::array<FSpriteQuad, 4> Frames;
+	std::string Index;
+	FLibrary Mods("WeltallSpriteFramesAhead");
+	for (std::size_t Frame = 0; Frame < Frames.size(); ++Frame)
+	{
+		FSpriteQuad& Quad = Frames[Frame];
+		Quad.Matrix = FGteMatrix::Identity();
+		Quad.Corners = {{{-16, -32, 0}, {16, -32, 0}, {-16, 0, 0}, {16, 0, 0}}};
+		Quad.U0 = static_cast<int16>(4 * Frame);
+		Quad.U1 = static_cast<int16>(4 * Frame + 4);
+		Quad.V1 = Quad.CellV1 = 4;
+		Quad.TexturePage = 5 | 2 << 7;
+		const std::array<const FSpriteQuad*, 1> Parts{&Quad};
+		const auto Name = SpriteFrameNameOf(Vram, Parts);
+		REQUIRE(Name);
+		char Line[96];
+		std::snprintf(Line, sizeof(Line), "%016llx p/%zu.png -2 -4 2 0 0 0 hero\n", static_cast<unsigned long long>(Name->Shown), Frame);
+		Index += Line;
+		Mods.Folder.Put("xhd_frames/p/" + std::to_string(Frame) + ".png", TextOf(SolidPng(16, 16)));
+	}
+	Mods.Folder.Put("xhd_frames/index.txt", Index);
+	Mods.Configure(true, false);
+	FTextureModLibrary& Library = Mods.Library;
+	REQUIRE(Library.HasSpriteFrames());
+	const auto Find = [&](std::size_t Frame)
+	{
+		const std::array<const FSpriteQuad*, 1> Parts{&Frames[Frame]};
+		return Library.FindSpriteFrame(Vram, Parts, MostPixels);
+	};
+
+	// The first is waited for; the others come by themselves, and nothing waits for them.
+	CHECK(Find(0).bPending);
+	CHECK(Library.DecodesStarted() == 1);
+	CHECK(Library.FinishDecodes());
+	const FSpriteFrameLookup First = Find(0);
+	REQUIRE(First.Image);
+	CHECK((First.Width == 4 && First.Height == 4 && First.Cuts.empty()));
+	CHECK(First.Corners == FSpriteCorners{{{-16, -32}, {16, -32}, {-16, 0}, {16, 0}}});
+	CHECK(First.Image->Rgba[3] == TexelKindAlpha::Plain);
+	// One asked for while it is read ahead is waited for as any other.
+	if (Find(1).bPending)
+	{
+		CHECK(Library.DecodesStarted() == 2);
+		CHECK(Library.FinishDecodes());
+	}
+	CHECK(Find(1).Image);
+	const uint64 Started = Library.DecodesStarted();
+	for (int32 Tries = 0; Tries < 500; ++Tries)
+	{
+		Library.CollectDecodes();
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
+	CHECK((Find(2).Image && Find(3).Image));
+	CHECK(Library.DecodesStarted() == Started);
+
+	// Drawn semi-transparent, its texels blend, and so does a picture of its own.
+	Frames[0].ColorCode |= 1u << 25;
+	CHECK(Find(0).bPending);
+	CHECK(Library.FinishDecodes());
+	const FSpriteFrameLookup Blending = Find(0);
+	REQUIRE(Blending.Image);
+	CHECK(Blending.View != First.View);
+	CHECK(Blending.Image->Rgba[3] == TexelKindAlpha::SemiTransparent);
+	CHECK(Mods.Warnings.empty());
 }

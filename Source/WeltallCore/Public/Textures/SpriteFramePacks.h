@@ -24,9 +24,10 @@ namespace Weltall
 	class FSpriteFramePacks
 	{
 	public:
-		/** Where in a pack its pictures are listed, and the file beside it that lists their other colours. */
+		/** Where in a pack its pictures are listed, and the files beside it that list their other colours and the frames by their parts. */
 		static constexpr std::string_view IndexPath = "xhd_frames/index.txt";
 		static constexpr std::string_view TableName = "tables.txt";
+		static constexpr std::string_view PartsName = "parts.txt";
 
 		WELTALLCORE_API explicit FSpriteFramePacks(FReportLine InReport);
 
@@ -35,13 +36,24 @@ namespace Weltall
 		WELTALLCORE_API void Add(const FTextureFile& Index, const std::filesystem::path& Root);
 		std::size_t Num() const { return Pictures->Num(); }
 
-		/** A frame's picture: how it lies and is shown, and the key and the view of it in the colours this frame has. */
+		/** A frame's picture, and the key and the view of it in the colours this frame has. */
 		struct FFrame
 		{
 			uint64 Key = 0;
 			uint32 View = 0;
 			FSpriteFramePicture Picture;
-			float Unit = 0.0f;
+			/** All its pixels blend, its parts being semi-transparent and their texels ones that do. */
+			bool bBlends = false;
+			/** Where it lies (FSpriteFrameLookup). */
+			FSpriteCorners Corners{};
+			std::vector<FSpriteCorners> Cuts;
+		};
+
+		/** Another picture of a frame's group, by its key: one that is likely to be drawn soon. */
+		struct FMate
+		{
+			uint64 Key = 0;
+			uint32 File = 0;
 		};
 
 		/**
@@ -53,6 +65,9 @@ namespace Weltall
 		/** What reads the frame's picture on any thread, in the colours its parts show now. What it reads is null when it cannot be read. */
 		WELTALLCORE_API std::function<std::shared_ptr<FTextureModImage>()> Maker(const std::filesystem::path& Root, const FVram& Vram, std::span<const FSpriteQuad* const> Parts,
 			const FFrame& Frame, int64 MaxPixels) const;
+		/** The pictures of the frame's group, and what reads one of them as Maker does. */
+		WELTALLCORE_API std::vector<FMate> Mates(const FFrame& Frame) const;
+		WELTALLCORE_API std::function<std::shared_ptr<FTextureModImage>()> MateMaker(const std::filesystem::path& Root, const FMate& Mate, int64 MaxPixels) const;
 
 	private:
 		/** An index's pictures: the number of its first file, and the index, which the files' names start from. */
@@ -69,6 +84,15 @@ namespace Weltall
 			uint32 Revision = 0;
 			std::optional<FFrame> Frame;
 		};
+
+		/** How a picture is changed as it is read: its shifts and the colours they go by, and whether it is made to blend. */
+		struct FChange
+		{
+			uint32 Shifts = 0;
+			FSpriteFrameColors Colors;
+			bool bBlends = false;
+		};
+		std::function<std::shared_ptr<FTextureModImage>()> Reader(const std::filesystem::path& Root, uint32 File, FChange Change, int64 MaxPixels) const;
 
 		FReportLine Report;
 		std::shared_ptr<FSpriteFramePictures> Pictures;

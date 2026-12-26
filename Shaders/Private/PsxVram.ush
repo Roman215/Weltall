@@ -59,71 +59,115 @@ FPsxTexel PsxTexelOf(uint Color)
 	return Texel;
 }
 
-// The colour of the texel at (U, V) of the packed texture, and its index into the CLUT (its colour on a direct page): U and V
-// wrap within the page's 256 x 256 as the GPU's 8-bit coordinates do.
-uint PsxFetchColor(Texture2D<uint> Vram, uint Texture, int2 UV, out uint Index)
+// Where a packed texture's texels lie, worked out once for all those a pixel reads: the first units of its page and of its
+// CLUT, how many texels a unit holds as a power of two (one of a direct page), and whether it lies in VRAM at all.
+struct FPsxTexture
 {
-	Index = 0;
-	if (Texture >= PSX_FIRST_PICTURE) return 0;
-	const uint U = uint(UV.x) & 255;
-	const uint V = uint(UV.y) & 255;
-	const int PageX = int(Texture & 0xF) * 64;
-	const int PageY = PsxPageY(Texture);
-	const uint Depth = (Texture >> 5) & 3;
-	const int ClutX = int((Texture >> 8) & 0x3F) * 16;
-	const int ClutY = PsxClutY(Texture);
-	if (Depth == 0)
-	{
-		const uint Unit = PsxVramUnit(Vram, PageX + int(U >> 2), PageY + int(V));
-		Index = (Unit >> ((U & 3) * 4)) & 0xF;
-		return PsxVramUnit(Vram, ClutX + int(Index), ClutY);
-	}
-	if (Depth == 1)
-	{
-		const uint Unit = PsxVramUnit(Vram, PageX + int(U >> 1), PageY + int(V));
-		Index = (Unit >> ((U & 1) * 8)) & 0xFF;
-		return PsxVramUnit(Vram, ClutX + int(Index), ClutY);
-	}
-	Index = PsxVramUnit(Vram, PageX + int(U), PageY + int(V));
-	return Index;
+	int2 Page;
+	int2 Clut;
+	uint UnitShift;
+	bool bInVram;
+};
+
+FPsxTexture PsxTextureOf(uint Texture)
+{
+	FPsxTexture Made;
+	Made.Page = int2(int(Texture & 0xF) * 64, PsxPageY(Texture));
+	Made.Clut = int2(int((Texture >> 8) & 0x3F) * 16, PsxClutY(Texture));
+	Made.UnitShift = 2 - min((Texture >> 5) & 3, 2);
+	Made.bInVram = Texture < PSX_FIRST_PICTURE;
+	return Made;
 }
 
-// The texel at (U, V) of the packed texture.
-FPsxTexel PsxFetchTexel(Texture2D<uint> Vram, uint Texture, int2 UV)
+// The colour of the texel at (U, V) of a texture, and its index into the CLUT (its colour on a direct page): U and V
+// wrap within the page's 256 x 256 as the GPU's 8-bit coordinates do.
+uint PsxFetchColor(Texture2D<uint> Vram, FPsxTexture Texture, int2 UV, out uint Index)
+{
+	Index = 0;
+	if (!Texture.bInVram) return 0;
+	const uint U = uint(UV.x) & 255;
+	const uint V = uint(UV.y) & 255;
+	Index = PsxVramUnit(Vram, Texture.Page.x + int(U >> Texture.UnitShift), Texture.Page.y + int(V));
+	if (Texture.UnitShift == 0) return Index;
+	const uint Bits = 16u >> Texture.UnitShift;
+	Index = (Index >> ((U & ((1u << Texture.UnitShift) - 1)) * Bits)) & ((1u << Bits) - 1);
+	return PsxVramUnit(Vram, Texture.Clut.x + int(Index), Texture.Clut.y);
+}
+
+// The texel at (U, V) of a texture.
+FPsxTexel PsxFetchTexel(Texture2D<uint> Vram, FPsxTexture Texture, int2 UV)
 {
 	uint Index;
 	return PsxTexelOf(PsxFetchColor(Vram, Texture, UV, Index));
+}
+
+// Four texels at once. A phone's GPU waits long for what it reads from a texture: reads that do not depend on each other are
+// asked for together, with no branch between them.
+struct FPsxTexels
+{
+	float4 Red;
+	float4 Green;
+	float4 Blue;
+	uint4 Kind;
+};
+
+float4 PsxChannels(uint4 Colors, uint Shift)
+{
+	const uint4 Channels = (Colors >> Shift) & 31;
+	return float4((Channels << 3) | (Channels >> 2)) / 255.0;
+}
+
+FPsxTexels PsxTexelsOf(uint4 Colors)
+{
+	FPsxTexels Texels;
+	Texels.Red = PsxChannels(Colors, 0);
+	Texels.Green = PsxChannels(Colors, 5);
+	Texels.Blue = PsxChannels(Colors, 10);
+	Texels.Kind = uint4(Colors != 0) * (TEXEL_PLAIN + (Colors >> 15) * (TEXEL_SEMI_TRANSPARENT - TEXEL_PLAIN));
+	return Texels;
+}
+
+uint4 PsxVramUnits(Texture2D<uint> Vram, int4 X, int4 Y)
+{
+	const int4 Column = X & (VRAM_WIDTH - 1);
+	return uint4(Vram.Load(int3(Column.x, Y.x, 0)), Vram.Load(int3(Column.y, Y.y, 0)), Vram.Load(int3(Column.z, Y.z, 0)), Vram.Load(int3(Column.w, Y.w, 0)));
+}
+
+// The colours of four texels of a texture, as PsxFetchColor gives one's.
+uint4 PsxFetchColors(Texture2D<uint> Vram, FPsxTexture Texture, int4 AtU, int4 AtV, out uint4 Indices)
+{
+	const uint4 U = uint4(AtU) & 255;
+	const uint4 Units = PsxVramUnits(Vram, Texture.Page.x + int4(U >> Texture.UnitShift), Texture.Page.y + (AtV & 255));
+	const uint Bits = 16u >> Texture.UnitShift;
+	Indices = (Units >> ((U & ((1u << Texture.UnitShift) - 1)) * Bits)) & ((1u << Bits) - 1);
+	const uint4 Colors = PsxVramUnits(Vram, Texture.Clut.x + int4(Indices), int4(Texture.Clut.yyyy));
+	return (Texture.UnitShift == 0 ? Units : Colors) * uint(Texture.bInVram);
 }
 
 // How many times finer the upscaled texels are than the page's (TextureUpscale::Factor).
 #define UPSCALE_SHIFT 2
 #define UPSCALE_FACTOR (1 << UPSCALE_SHIFT)
 
-// The upscaled texel at (U, V), in UPSCALE_FACTOR-ths of a texel of the page, which wrap within its 256 x 256 texels:
-// its index from VRAM's 4-bit or 8-bit reading upscaled (Upscaled4, Upscaled8; TextureUpscale.usf), through the
+// The colours of four upscaled texels, each at (U, V) in UPSCALE_FACTOR-ths of a texel of the page, which wrap within its 256 x 256
+// texels: their indices from VRAM's 4-bit or 8-bit reading upscaled (Upscaled4, Upscaled8; TextureUpscale.usf), through the
 // texture's CLUT. A 15-bit page has no indices, and the port's rows are not upscaled: their texels are their own.
-FPsxTexel PsxFetchUpscaledTexel(Texture2D<uint> Vram, Texture2D<uint> Upscaled4, Texture2D<uint> Upscaled8, uint Texture, int2 UV)
+uint4 PsxFetchUpscaledColors(Texture2D<uint> Vram, Texture2D<uint> Upscaled4, Texture2D<uint> Upscaled8, uint Packed, FPsxTexture Texture, int4 AtU, int4 AtV)
 {
-	const uint Depth = (Texture >> 5) & 3;
-	if (Depth >= 2 || ((Texture >> 7) & 1) != 0 || Texture >= PSX_FIRST_PICTURE)
+	uint4 Indices;
+	if (Texture.UnitShift == 0 || ((Packed >> 7) & 1) != 0 || !Texture.bInVram)
 	{
-		return PsxFetchTexel(Vram, Texture, UV >> UPSCALE_SHIFT);
+		return PsxFetchColors(Vram, Texture, AtU >> UPSCALE_SHIFT, AtV >> UPSCALE_SHIFT, Indices);
 	}
-	const uint U = uint(UV.x) & (256 * UPSCALE_FACTOR - 1);
-	const uint V = uint(UV.y) & (256 * UPSCALE_FACTOR - 1);
-	const int PageX = int(Texture & 0xF) * 64;
-	const int PageY = PsxPageY(Texture);
-	const int ClutX = int((Texture >> 8) & 0x3F) * 16;
-	const int ClutY = PsxClutY(Texture);
-	const int Y = (PageY * UPSCALE_FACTOR + int(V)) & (VRAM_HEIGHT * UPSCALE_FACTOR - 1);
-	uint Index;
-	if (Depth == 0)
+	const int4 Y = (Texture.Page.y * UPSCALE_FACTOR + (AtV & (256 * UPSCALE_FACTOR - 1))) & (VRAM_HEIGHT * UPSCALE_FACTOR - 1);
+	const int Texels = int(uint(VRAM_WIDTH) << Texture.UnitShift);
+	const int4 X = ((Texture.Page.x << Texture.UnitShift) * UPSCALE_FACTOR + (AtU & (256 * UPSCALE_FACTOR - 1))) & (Texels * UPSCALE_FACTOR - 1);
+	if (Texture.UnitShift == 2)
 	{
-		Index = Upscaled4.Load(int3((PageX * 4 * UPSCALE_FACTOR + int(U)) & (VRAM_WIDTH * 4 * UPSCALE_FACTOR - 1), Y, 0));
+		Indices = uint4(Upscaled4.Load(int3(X.x, Y.x, 0)), Upscaled4.Load(int3(X.y, Y.y, 0)), Upscaled4.Load(int3(X.z, Y.z, 0)), Upscaled4.Load(int3(X.w, Y.w, 0)));
 	}
 	else
 	{
-		Index = Upscaled8.Load(int3((PageX * 2 * UPSCALE_FACTOR + int(U)) & (VRAM_WIDTH * 2 * UPSCALE_FACTOR - 1), Y, 0));
+		Indices = uint4(Upscaled8.Load(int3(X.x, Y.x, 0)), Upscaled8.Load(int3(X.y, Y.y, 0)), Upscaled8.Load(int3(X.z, Y.z, 0)), Upscaled8.Load(int3(X.w, Y.w, 0)));
 	}
-	return PsxTexelOf(PsxVramUnit(Vram, ClutX + int(Index), ClutY));
+	return PsxVramUnits(Vram, Texture.Clut.x + int4(Indices), int4(Texture.Clut.yyyy));
 }

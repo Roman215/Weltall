@@ -4,6 +4,7 @@
 #include "Kit/Gpu/GpuResource.h"
 #include "Scene/ScenePasses.h"
 
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <unordered_map>
@@ -56,7 +57,9 @@ namespace Weltall::Sdl
 		/** The runs [First, End) of a scene, whose own target is Area of the pass's. */
 		void DrawRuns(const SdlKit::FRenderPass& Pass, const FReadyScene& Ready, const FDisplayRect& Area, const FDisplayRect& Scissor, int32 First, int32 End, bool bDepth);
 		/** The pipeline of a draw's states, made the first time it is asked for; null when it cannot be. */
-		SDL_GPUGraphicsPipeline* PipelineFor(const FSceneRunDraw& Draw, bool bMultisampled, bool bDepth);
+		SDL_GPUGraphicsPipeline* PipelineFor(const FSceneRunDraw& Draw, const FScenePixelShader& Pixels, bool bMultisampled, bool bDepth);
+		/** A version of the pixel shader, made the first time it is asked for; null when it cannot be. */
+		SDL_GPUShader* PixelShaderFor(const FScenePixelShader& Pixels, bool bMultisampled);
 
 		SDL_GPUDevice* Device = nullptr;
 		SDL_GPUTextureFormat Format = SDL_GPU_TEXTUREFORMAT_INVALID;
@@ -66,9 +69,11 @@ namespace Weltall::Sdl
 		FPictureRenderer* Pictures = nullptr;
 		const FPicturePasses* Passes = nullptr;
 		SdlKit::FGpuShader VertexShader;
-		SdlKit::FGpuShader PixelShader;
-		SdlKit::FGpuShader MultisampledPixelShader;
-		std::unordered_map<uint32, SdlKit::FGpuPipeline> Pipelines;
+		/** By FScenePixelShader's number, for one sample and then for several. */
+		std::array<SdlKit::FGpuShader, 2 * FScenePixelShader::Count> PixelShaders;
+		/** For the depth of polygons without a hole (FSceneRunDraw::bWhole), whatever the samples. */
+		SdlKit::FGpuShader DepthPixelShader;
+		std::unordered_map<uint64, SdlKit::FGpuPipeline> Pipelines;
 		std::vector<std::unique_ptr<FReadyScene>> ReadyScenes;
 		std::size_t ReadyCount = 0;
 	};

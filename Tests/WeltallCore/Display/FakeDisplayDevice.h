@@ -3,6 +3,7 @@
 #include "Display/DisplayDevice.h"
 #include "Display/DisplayFrame.h"
 #include "Graphics/Mdec.h"
+#include "Graphics/TexelKinds.h"
 #include "Graphics/Vram.h"
 #include "Media/MovieSubtitles.h"
 #include "Scene/FieldSceneDraw.h"
@@ -16,8 +17,20 @@ namespace Weltall::Testing
 	/** A display device without a GPU: what was asked of it, and the VRAMs as they were last followed. */
 	struct FFakeDisplayDevice final : IDisplayDevice
 	{
+		/** Pictures of one kind of texel that stand for every texel of a VRAM. */
+		struct FReplacedKept final : IReplacedTexels
+		{
+			uint64 Set() const override { return Number; }
+			uint8 KindsWithin(uint32, const FTexelRect&, bool, uint8) const override { return Kinds; }
+
+			uint64 Number = 0;
+			uint8 Kinds = 0;
+		};
+
 		struct FVramKept final : IDisplayVram
 		{
+			explicit FVramKept(std::shared_ptr<const uint8> InPictureKinds) : PictureKinds(std::move(InPictureKinds)) {}
+
 			void SetUpscaled(bool bInUpscaled) override { bUpscaled = bInUpscaled; }
 
 			bool Follow(const FVram& Vram) override
@@ -40,7 +53,14 @@ namespace Weltall::Testing
 				PicturesRevision = Vram.Revision();
 				ModelsUsed = Uses.Models.size();
 				SheetsUsed = Uses.Sheets.size();
+				if (Stands.Kinds != *PictureKinds)
+				{
+					Stands.Kinds = *PictureKinds;
+					++Stands.Number;
+				}
 			}
+
+			const IReplacedTexels& Replaced() const override { return Stands; }
 
 			std::unique_ptr<FVram> Kept;
 			uint32 Lineage = 0;
@@ -52,6 +72,8 @@ namespace Weltall::Testing
 			uint32 PicturesRevision = 0;
 			std::size_t ModelsUsed = 0;
 			std::size_t SheetsUsed = 0;
+			std::shared_ptr<const uint8> PictureKinds;
+			FReplacedKept Stands;
 		};
 
 		struct FMeshKept final : IDisplaySceneMesh
@@ -84,7 +106,7 @@ namespace Weltall::Testing
 			std::shared_ptr<IDisplayMovieLine> Line;
 		};
 
-		std::shared_ptr<IDisplayVram> MakeVram() override { return Vrams.emplace_back(std::make_shared<FVramKept>()); }
+		std::shared_ptr<IDisplayVram> MakeVram() override { return Vrams.emplace_back(std::make_shared<FVramKept>(PictureKinds)); }
 
 		std::shared_ptr<IDisplayMovieLine> MakeMovieLine(const FMovieSubtitlePicture&, int32 Width, int32 Height) override
 		{
@@ -134,6 +156,8 @@ namespace Weltall::Testing
 		int32 BuffersMade = 0;
 		/** The pictures of display frames, in the order they were made. */
 		std::vector<std::shared_ptr<FPictureKept>> Pictures;
+		/** The kinds of texel (TexelKinds) of the pictures the VRAMs' next FollowPictures bind; 0 while they bind none. */
+		std::shared_ptr<uint8> PictureKinds = std::make_shared<uint8>(uint8{0});
 		/** The texture packs in use, null for none. */
 		IScenePictures* TexturePacks = nullptr;
 	};

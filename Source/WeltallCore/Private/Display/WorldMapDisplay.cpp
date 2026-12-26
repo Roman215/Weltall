@@ -95,12 +95,13 @@ namespace Weltall
 		Ground = Packs != nullptr ? Packs->FindWorldGround(Program.Drawing().GroundName(), Scene.Terrain.BlocksX(), Scene.Terrain.BlocksZ()) : nullptr;
 	}
 
-	void FWorldMapDisplay::BuildDraw(const FWorldMapProgram& Program, const FWorldMapRenderOptions& Options, FTexelKindCache* Kinds)
+	void FWorldMapDisplay::BuildDraw(const FWorldMapProgram& Program, const FWorldMapRenderOptions& Options)
 	{
+		TexelKinds.Follow(Program.Drawing().Vram(), &Vram->Replaced());
 		// Pictures of a pack since put away are gone; the next tick finds the others.
 		IScenePictures* Packs = Device.Packs();
 		const FWorldMapGroundPictures* Kept = Packs != nullptr && GroundGeneration == Packs->Generation() ? Ground : nullptr;
-		BuildWorldMapFrameDraw(*Program.LatestFrame(), &Blend, Options, BuiltDraw, static_cast<float>(WorldMapScreenSize.Height), 1.0f, &BuiltLayout, Kinds,
+		BuildWorldMapFrameDraw(*Program.LatestFrame(), &Blend, Options, BuiltDraw, static_cast<float>(WorldMapScreenSize.Height), 1.0f, &BuiltLayout, &TexelKinds,
 			Packs, &Program.Drawing().Vram(), Kept);
 	}
 
@@ -175,16 +176,9 @@ namespace Weltall
 		BlendWorldMapFrames(*Latest, Previous, AnchorMatches, Alpha, Blend);
 		UnroundWorldMapBlend(*Latest, Previous, Alpha, Blend);
 		MoveWorldMapBlendToView(*Latest, Previous, Alpha, Program.LiveViewOffsets(), Blend);
-		// A replacement may draw where the original's texels do not.
-		FTexelKindCache* Kinds = nullptr;
-		if (Device.Packs() == nullptr)
-		{
-			TexelKinds.Follow(Program.Drawing().Vram());
-			Kinds = &TexelKinds;
-		}
 		if (!BuiltOptions || !(*BuiltOptions == Options))
 		{
-			BuildDraw(Program, Options, Kinds);
+			BuildDraw(Program, Options);
 			BuiltOptions = Options;
 		}
 		const std::shared_ptr<FFieldSceneDraw> Draw = Draws.Take();
@@ -192,10 +186,15 @@ namespace Weltall
 		if (!MoveWorldMapFrameDraw(*Latest, &Blend, BuiltLayout, *Draw))
 		{
 			// The horizon's band wrapped into other pieces since the build: built again at this moment.
-			BuildDraw(Program, Options, Kinds);
+			BuildDraw(Program, Options);
 			*Draw = BuiltDraw;
 		}
 		Vram->FollowPictures(Program.Drawing().Vram(), {nullptr, {Draw.get()}, {&Latest->Minimap, &Latest->Windows, &Latest->Screen}, Latest->TextureSeeds, {}});
+		if (TexelKinds.IsOutdated())
+		{
+			BuildDraw(Program, Options);
+			*Draw = BuiltDraw;
+		}
 		Frame.Screen = WorldMapScreenSize;
 		Frame.Layers.emplace_back(FDisplayScene{WorldMapScreenSize, false, NoMesh, Vram, Draw});
 		AddLayer(Overlays, EDisplayPlace::Middle, Alpha, Frame);

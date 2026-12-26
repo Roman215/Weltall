@@ -51,36 +51,46 @@ of the game: the USA version, the original Japanese version or a supported Engli
 
 ## What's new
 
-### RetroAchievements
+### Speed
 
-- You can now unlock the game's achievements on [RetroAchievements](https://retroachievements.org) as you play. Sign in
-  under **Options → RetroAchievements**, where you can also see the whole list. Unlocks count as casual (softcore).
-  [Issue #81](https://github.com/Roman215/Weltall/issues/81)
+- 3D scenes take much less work to draw. A PC's graphics card is done with them in about half the time, and a phone draws the
+  world map about three times faster.
 
-### Languages
+### Android
 
-- The Russian translation by RGR and Timber Maniacs now works. Weltall's own menus are in Russian with it too.
-  [Issue #85](https://github.com/Roman215/Weltall/issues/85)
-- Fixed **Button layout** with the Japanese version: choosing **Japan** swapped the buttons back to the USA layout. On a
-  keyboard, Enter now confirms and Escape cancels there too. If you changed the face buttons yourself for the Japanese
-  version, check them once under **Options → Controls**. [Issue #90](https://github.com/Roman215/Weltall/issues/90)
+- You can now sign in to RetroAchievements. The box to type in used to close after a few seconds.
+- There are two new settings under **Options → Display**. **Resolution** goes up to your screen's own, and now starts at 1080
+  lines instead of 720 on faster devices. **Frame rate** can hold the game back to save battery and keep your device cooler.
+- Xenogears HD: the world map's ground no longer flickers between the pack's pictures and the game's. The pack's ground,
+  floors and walls were missing on Android and show now. If your device's graphics chip can't read them as they are, you see
+  them at half size. [Issue #93](https://github.com/Roman215/Weltall/issues/93)
 
-### Mods
+### Xenogears HD
 
-- Discs patched with HexBreaker's System ID mod now work. You can also turn its transformations on for any discs with
-  **Options → Modding → System ID**. [Issue #88](https://github.com/Roman215/Weltall/issues/88)
-- On Android, large texture packs like Xenogears HD are no longer unpacked. Weltall reads the zip file where you keep it, so
-  the pack doesn't take up any extra space. [Issue #79](https://github.com/Roman215/Weltall/issues/79)
-- Fixed Perfect Works Build showing numbers instead of some punctuation when `Assets/text` also has an unedited copy of the
-  game's font. [Issue #74](https://github.com/Roman215/Weltall/issues/74)
+- With version 2.0 of the pack, characters no longer flicker between its old and new pictures as they move.
+  [Issue #94](https://github.com/Roman215/Weltall/issues/94)
+- The poses version 2.0 added show up now, such as the ones for Deathblows and throws.
+- See-through characters, and ones standing in water, use the pack's new pictures too.
 
-### Settings and saves
+### Party changes
 
-- Your settings and saves now live in a `Romasters` folder that my other ports will share, for example
-  `%LOCALAPPDATA%\\Romasters\\Weltall` on Windows. Weltall moves them there the first time it starts. If you go back to
-  an older version, move the `Weltall` folder back out of `Romasters`.
-- If you use a `Portable` folder, logs and crash reports now go there too. If copying your saves into it failed partway, older
-  saves could come back the next time you started. That's fixed.
+- Fixed getting stuck in place after swapping the lead character with **Options → Modding → Party changes**.
+  [Issue #91](https://github.com/Roman215/Weltall/issues/91)
+- You can't swap anyone until the story first lets you choose your party, or while fewer than three are in it. Some scenes
+  waited for a character who wasn't there anymore, and the game froze. If you already swapped Fei out early on, you can still
+  bring him back.
+
+### System ID
+
+- Fixed a freeze when Fei used System Id in Weltall. [Issue #92](https://github.com/Roman215/Weltall/issues/92)
+- On discs patched with the mod, Id now fights with the mod's own Deathblows, including Black Hole.
+- Choosing an empty Ether or Special in a gear no longer freezes the battle. The Debug Skill item can add those.
+
+### Options
+
+- **Options → Fixes → Bug fixes**: you can press Confirm on **Port Enhancements** or **Original** to open the list and turn
+  single fixes on or off. The setting changes to **Custom** by itself.
+- **Custom** now comes right after **Port Enhancements**, so it starts with every fix on instead of off.
 
 ## Playing
 

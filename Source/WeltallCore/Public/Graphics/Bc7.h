@@ -22,6 +22,8 @@ namespace Weltall
 
 	/** The picture its blocks hold, row by row of blocks; Blocks must hold them all (Bc7Bytes). */
 	WELTALLCORE_API FImageRgba8 DecodeBc7(std::span<const uint8> Blocks, int32 Width, int32 Height);
+	/** The same at half its size each way (rounded up), each pixel the mean of those it stands for. */
+	WELTALLCORE_API FImageRgba8 DecodeBc7Halved(std::span<const uint8> Blocks, int32 Width, int32 Height);
 
 	/** A picture as its blocks, Bc7Bytes(Width, Height) of them. */
 	struct FBc7Picture

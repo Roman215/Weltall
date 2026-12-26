@@ -8,7 +8,6 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "OffscreenRender.h"
-#include "PixelFormat.h"
 #include "RenderingThread.h"
 #include "Rendering/FieldSceneRendering.h"
 #include "Rendering/TextureMods.h"
@@ -79,11 +78,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTexturePackFieldSurfacesTest, "Weltall.Renderi
 
 bool FTexturePackFieldSurfacesTest::RunTest(const FString&)
 {
-	if (!GPixelFormats[PF_BC7].Supported)
-	{
-		AddInfo(TEXT("This GPU does not read BC7: packs' surfaces are not drawn."));
-		return true;
-	}
 	// Two quads side by side, 100 pixels a side, a white texel each: a floor of a part drawn 1000 units ahead with H = 500.
 	Weltall::FVram Vram;
 	Vram.Upload({{0, 0, 4, 1}, std::vector<Weltall::uint16>(4, 0x1111)});
@@ -181,11 +175,6 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTexturePackWorldGroundTest, "Weltall.Rendering
 
 bool FTexturePackWorldGroundTest::RunTest(const FString&)
 {
-	if (!GPixelFormats[PF_BC7].Supported)
-	{
-		AddInfo(TEXT("This GPU does not read BC7: packs' ground is not drawn."));
-		return true;
-	}
 	Weltall::FVram Vram;
 	Vram.Upload({{0, 0, 4, 1}, std::vector<Weltall::uint16>(4, 0x1111)});
 	Vram.Upload({{0, 256, 4, 1}, {0x0000, 0x7FFF, 0x7FFF, 0x7FFF}});

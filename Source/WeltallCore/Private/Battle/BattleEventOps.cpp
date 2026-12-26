@@ -1,5 +1,6 @@
 #include "Battle/BattleEventSteps.h"
 #include "Battle/BattleGameState.h"
+#include "Battle/BattleIdsForm.h"
 #include "Battle/BattlePartySteps.h"
 #include "Battle/BattleRules.h"
 #include "Battle/BattleSteps.h"
@@ -432,7 +433,12 @@ namespace Weltall::BattleEventSteps
 			Context.Combatants[Fei].Gear = 0;
 			BattleGameState::Byte(*Context.GameState, GameStateLayout::CharacterOffset(Fei) + GameStateLayout::Character::Gear) = 0;
 			BattleParty::PlaceBoardedGear(Context, Fei);
-			if (Context.Fault == EBattleFault::None && Context.Show != nullptr)
+			if (Context.Fault != EBattleFault::None)
+			{
+				return;
+			}
+			BattleIdsForm::Board(Context, Fei);
+			if (Context.Show != nullptr)
 			{
 				Context.Show->BoardGear(Fei);
 			}
@@ -443,6 +449,7 @@ namespace Weltall::BattleEventSteps
 			constexpr uint8 Fei = 0;
 			Context.ChangedSlots[Fei] = 1;
 			Context.Combatants[Fei].BattleFlags |= BattleFlags::InGear;
+			BattleIdsForm::FinishBoarding(Context, Fei);
 			BattleSteps::LeaveGroup(Context, Fei);
 			Context.ApRecords[Fei].InGear = BoardedInBattle;
 			Context.Slots[Fei].InGear = 1;

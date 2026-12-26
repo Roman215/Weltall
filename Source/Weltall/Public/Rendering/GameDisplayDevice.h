@@ -18,6 +18,7 @@ public:
 	virtual bool Follow(const Weltall::FVram& Vram) override;
 	virtual void WriteScreen(std::span<const Weltall::FDisplayScreenWrite> Written) override;
 	virtual void FollowPictures(const Weltall::FVram& Vram, const Weltall::FDisplayTextureUses& Uses) override;
+	virtual const Weltall::IReplacedTexels& Replaced() const override;
 
 	const TSharedRef<FVramTexture> Texture;
 };

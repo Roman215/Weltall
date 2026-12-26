@@ -3,6 +3,7 @@
 #include "Foundation/AssetKey.h"
 #include "Textures/TextureModLibrary.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace Weltall
@@ -63,8 +64,10 @@ namespace Weltall
 			FBindings::value_type& Entry = *Bindings.try_emplace(FRegionId{Vram.Lineage(), Region}).first;
 			Drawn.push_back(&Entry);
 			FBinding& Binding = Entry.second;
-			const uint32 Units = TextureRegionRevision(Vram, Region);
-			const uint32 Clut = TextureViewClutRevision(Vram, Region.View);
+			const bool bUntouched = Binding.bRead && Binding.VramRevision == Vram.Revision();
+			const uint32 Units = bUntouched ? Binding.UnitsRevision : TextureRegionRevision(Vram, Region);
+			const uint32 Clut = bUntouched ? Binding.ClutRevision : TextureViewClutRevision(Vram, Region.View);
+			Binding.VramRevision = Vram.Revision();
 			const bool bSteady = Binding.bRead && Binding.UnitsRevision == Units;
 			if (!bSteady)
 			{
@@ -128,11 +131,11 @@ namespace Weltall
 		{
 			Next.push_back({Picture.Region, Picture.Image, nullptr});
 		}
-		for (const FBindings::value_type* const Entry : Drawn)
+		for (FBindings::value_type* const Entry : Drawn)
 		{
 			if (Entry->second.Image)
 			{
-				Next.push_back({Entry->first.Region, Entry->second.Image, Entry->second.Palette});
+				Next.push_back({Entry->first.Region, Entry->second.Image, Entry->second.Palette, FollowsColors(Entry->second, Vram, Entry->first.Region.View)});
 			}
 		}
 		Drawn.clear();
@@ -188,6 +191,27 @@ namespace Weltall
 		}
 	}
 
+	bool FTextureReplacementBindings::FollowsColors(FBinding& Binding, const FVram& Vram, uint32 View)
+	{
+		if (Binding.Compared != Binding.Palette.get())
+		{
+			Binding.Compared = Binding.Palette.get();
+			Binding.bFollowsColors = false;
+		}
+		else if (Binding.ComparedRevision == Binding.ClutRevision)
+		{
+			return Binding.bFollowsColors;
+		}
+		Binding.ComparedRevision = Binding.ClutRevision;
+		// Colours that have moved once mostly move on and back: then it stays.
+		if (Binding.Palette && !Binding.bFollowsColors)
+		{
+			const auto Color = [](uint16 Unit) { return Unit & 0x7FFF; };
+			Binding.bFollowsColors = !std::ranges::equal(ReadTextureViewClut(Vram, View, Colors), *Binding.Palette, {}, Color, Color);
+		}
+		return Binding.bFollowsColors;
+	}
+
 	void FTextureReplacementBindings::Teach(uint64 Indices, const std::shared_ptr<const FTextureModImage>& Image, const std::shared_ptr<const std::vector<uint16>>& Palette)
 	{
 		FLearned& Taught = Learned[Indices];
@@ -225,7 +249,9 @@ namespace Weltall
 			return;
 		}
 		FBinding& Picture = Pictures[{Vram.Lineage(), Seed.Region}];
-		const uint32 Units = TextureRegionRevision(Vram, Seed.Region);
+		const bool bUntouched = Picture.bRead && Picture.VramRevision == Vram.Revision();
+		const uint32 Units = bUntouched ? Picture.UnitsRevision : TextureRegionRevision(Vram, Seed.Region);
+		Picture.VramRevision = Vram.Revision();
 		const std::span<const uint16> Own = Seed.Palette ? std::span<const uint16>(*Seed.Palette) : std::span<const uint16>();
 		const bool bSteady = Picture.bRead && Picture.UnitsRevision == Units;
 		if (!bSteady)

@@ -22,6 +22,10 @@ namespace
 	constexpr uint8 FadingAttackMode = 100;
 	/** Where the game state keeps Billy's ammunition counts, by kind. */
 	constexpr std::size_t AmmunitionCounts = 0x2286;
+	/** Where the game state keeps Fei's learned Ethers, the first the highest bit. */
+	constexpr std::size_t FeisEthers = 0x16C2;
+	/** The command of a member's first Ether on foot. */
+	constexpr int32 FirstEther = 22;
 
 	/** A party member (slot 0) against one enemy (slot 3) in reach, with the Battle program's own tables. */
 	struct FPartyDuel
@@ -118,6 +122,35 @@ TEST_CASE("A press in the frames Billy's ammunition window takes to close after 
 	CHECK(Context.Party.ApLeft == 2);
 	CHECK(Context.Party.bTargetLocked);
 	CHECK_FALSE(Context.Party.bAmmunitionShown);
+}
+
+TEST_CASE("An Ether that has no command is refused, though it counts as learned", "[Battle]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	const FProgram Program = ReadProgram(*Disc);
+	FPartyDuel Duel(*Program.Tables, *Program.Arctangents, 0);
+	FBattleContext& Context = *Duel.Context;
+	// Learned words are little-endian: every Ether of the list.
+	Duel.State.Block()[FeisEthers] = 0xFF;
+	Duel.State.Block()[FeisEthers + 1] = 0xFF;
+	BeginBattlePartyTurn(Context, 0);
+	// The icon's frame, then Ether confirmed; its windows open one a frame.
+	Duel.Steps({BattleMenuEvents::Nothing, BattleMenuEvents::Up, BattleMenuEvents::Confirm});
+	for (int32 Frame = 0; Frame < 10; ++Frame)
+	{
+		Duel.Step(BattleMenuEvents::Nothing);
+	}
+	const uint8 ListWindow = Context.Party.ListWindow;
+	REQUIRE(ListWindow != 0);
+	Duel.Steps({BattleMenuEvents::Confirm, BattleMenuEvents::Nothing});
+	CHECK(Context.Party.ListWindow == ListWindow);
+	// With a command in its place the same press leaves the list for the choice of a target.
+	FBattleCommand& Command = Context.Commands[FBattleContext::PartyCommandIndex(0, FirstEther)];
+	Command.Targeting = 1;
+	Command.Power = 5;
+	Duel.Steps({BattleMenuEvents::Confirm, BattleMenuEvents::Nothing});
+	CHECK(Context.Party.ListWindow == 0);
+	CHECK(Context.Fault == EBattleFault::None);
 }
 
 TEST_CASE("The party's turns stop where the game would loop forever or place by a register it never set", "[Battle]")

@@ -316,6 +316,7 @@ namespace Weltall
 			Visitor.Flag("display.pause_in_background", Settings.Display.bPauseInBackground);
 			Visitor.Choice("display.window_mouse", Settings.Display.WindowMouse, {"captured", "free"});
 			Visitor.Choice("display.graphics_api", Settings.Display.Graphics, {"directx_12", "directx_11"});
+			Visitor.Level("display.frame_rate", Settings.Display.FrameRate, 0, 1000);
 
 			auto& Field = Settings.Field;
 			Visitor.Choice("field.sorting", Field.Sorting, {"painters_order", "per_pixel", "scenery_too"});

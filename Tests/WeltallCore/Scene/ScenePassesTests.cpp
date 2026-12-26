@@ -4,6 +4,8 @@
 #include <catch_amalgamated.hpp>
 
 #include <map>
+#include <set>
+#include <utility>
 
 using namespace Weltall;
 
@@ -66,6 +68,7 @@ TEST_CASE("In the painter's order each run is one draw that knows no depth, blen
 		CHECK(Draws[Index].ColorScale == Cases[Index].ColorScale);
 		CHECK(Draws[Index].OutputAlpha == Cases[Index].OutputAlpha);
 		CHECK(Draws[Index].Depth == FSceneDepthState());
+		CHECK_FALSE(Draws[Index].Depth.IsWriting());
 	}
 	CHECK(SceneRunDraws(Draw, 2, 5).size() == 3);
 	CHECK(SceneRunDraws(Draw, 2, 2).empty());
@@ -88,6 +91,7 @@ TEST_CASE("A sprite marks its pixels, draws inside the marks and sets its depth 
 	CHECK((Inside[0].Depth.StencilReads & Mask[0].StencilReference) != 0);
 	CHECK((Inside[0].StencilReference & Inside[0].Depth.StencilReads) == 0);
 	CHECK(Inside[0].EntryMargin < Mask[0].EntryMargin);
+	CHECK((Mask[0].Depth.IsWriting() && Inside[0].Depth.IsWriting()));
 	// There its depth is set as far behind it, and the note taken away.
 	CHECK((Back[0].Blend == ESceneBlend::None && Back[0].Depth.bDepthWrite && Back[0].Depth.Drawn == ESceneStencil::Zero));
 	CHECK((Back[0].StencilReference == Inside[0].StencilReference && Back[0].Depth.StencilWrites == Inside[0].Depth.StencilWrites));
@@ -98,6 +102,7 @@ TEST_CASE("A sprite marks its pixels, draws inside the marks and sets its depth 
 	REQUIRE(Model.size() == 1);
 	CHECK((Model[0].StencilReference & Mask[0].StencilReference) == 0);
 	CHECK(SortedDraws(RunOf(EFieldRunDepth::InsideMask, EFieldDepthRule::Model))[0].Depth.StencilWrites == 0);
+	CHECK_FALSE(SortedDraws(RunOf(EFieldRunDepth::InsideMask, EFieldDepthRule::Model))[0].Depth.IsWriting());
 }
 
 TEST_CASE("The scenery keeps its order outside the marks and stands against the depth inside them", "[Scene]")
@@ -196,6 +201,33 @@ TEST_CASE("The screen's wave runs across a wide target and eases to nothing at i
 	CHECK(Wide[6] == FFloat4(-80.0f, 0.0f, -80.0f, 0.0f));
 	CHECK(Wide[7] == FFloat4(-80.0f + Cell + 3.0f, 0.0f, -80.0f + Cell, 0.0f));
 	CHECK(Wide[8] == FFloat4(164.0f, 0.0f, 160.0f, 0.0f));
+}
+
+TEST_CASE("A scene's pixel shader holds what its filters and pictures need and no more", "[Scene]")
+{
+	using enum EFieldTextureFilter;
+	std::set<uint32> Numbers;
+	for (const bool bReplaced : {false, true})
+	{
+		const FScenePixelShader Plain = ScenePixelShader(Nearest, Nearest, bReplaced);
+		CHECK((Plain.bReplaced == bReplaced && !Plain.bFiltered && !Plain.bUpscaled));
+		for (const auto& [Filter, SpriteFilter] : {std::pair{Crisp, Nearest}, std::pair{Nearest, Bilinear}, std::pair{Bilinear, Crisp}})
+		{
+			const FScenePixelShader Filtered = ScenePixelShader(Filter, SpriteFilter, bReplaced);
+			CHECK((Filtered.bReplaced == bReplaced && Filtered.bFiltered && !Filtered.bUpscaled));
+			Numbers.insert(Filtered.Index());
+		}
+		for (const auto& [Filter, SpriteFilter] : {std::pair{Upscaled, Nearest}, std::pair{Crisp, Upscaled}})
+		{
+			const FScenePixelShader Larger = ScenePixelShader(Filter, SpriteFilter, bReplaced);
+			CHECK((Larger.bReplaced == bReplaced && Larger.bFiltered && Larger.bUpscaled));
+			Numbers.insert(Larger.Index());
+		}
+		Numbers.insert(Plain.Index());
+	}
+	// Each has a number of its own.
+	CHECK(Numbers.size() == FScenePixelShader::Count);
+	CHECK(*Numbers.rbegin() == FScenePixelShader::Count - 1);
 }
 
 TEST_CASE("A scene has four samples a pixel under MSAA, but one on the Adreno 6xx adapters of Android", "[Scene]")

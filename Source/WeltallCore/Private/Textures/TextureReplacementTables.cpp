@@ -15,10 +15,15 @@ namespace Weltall
 		constexpr std::size_t MostLookupSlots = 65536;
 		constexpr uint32 NoPalette = 0xFFFFFFFF;
 		constexpr int32 FirstAtlasRows = 8;
+		/** How many frames a picture stays in the atlas undrawn while that has not grown past KeptAtlasRows: an animation's pictures come back. */
+		constexpr uint64 KeptFrames = 1200;
+		constexpr int32 KeptAtlasRows = 64;
 		/** A region's entries: its picture's first tile, size, rectangle in the view and colours; then the whole picture's place in the view, size in texels and flags. */
 		constexpr std::size_t EntriesPerRegion = 2;
-		/** The flag: its alpha is its pixels' kinds. */
+		/** The flags: its alpha is its pixels' kinds; no other region has a texel of its rectangle; its colours follow the CLUT's. */
 		constexpr uint32 KindsFromAlpha = 1;
+		constexpr uint32 AllItsOwn = 2;
+		constexpr uint32 FollowsColors = 4;
 		constexpr int32 PixelsInBlock = 4;
 		constexpr int32 BytesInBlock = 16;
 
@@ -29,13 +34,7 @@ namespace Weltall
 
 		std::size_t AtlasOf(const FTextureModImage& Image)
 		{
-			return Image.Blocks.empty() ? 0 : 1;
-		}
-
-		/** The most rows of tiles an atlas grows to: its largest size, or what the device's largest texture holds. */
-		int32 MostAtlasRows(int32 MostTextureSize)
-		{
-			return std::min(MaxAtlasRows, MostTextureSize / TileSize);
+			return Image.bSurface ? 1 : 0;
 		}
 
 		/** The same mixing as the shaders' ReplacementHash. */
@@ -49,26 +48,14 @@ namespace Weltall
 		}
 	}
 
-	int64 MostTextureBlockPixels(int32 MostTextureSize, bool bReadsBc7)
-	{
-		const int32 Columns = AtlasColumns[1];
-		if (!bReadsBc7 || Columns * TileSize > MostTextureSize)
-		{
-			return 0;
-		}
-		return static_cast<int64>(MostAtlasRows(MostTextureSize)) * Columns * TileSize * TileSize / 4 * 3;
-	}
-
 	int32 ReplacementRowBytes(const FTextureModImage& Image)
 	{
 		return Image.Blocks.empty() ? Image.Width * 4 : RoundedUpBy(Image.Width, PixelsInBlock) * BytesInBlock;
 	}
 
-	std::vector<FReplacementTileCopy> ReplacementTileCopies(const FTextureModImage& Image, uint32 FirstTile)
+	std::vector<FReplacementTileCopy> ReplacementTileCopies(const FTextureModImage& Image, uint32 FirstTile, int32 Columns)
 	{
-		const std::size_t Which = AtlasOf(Image);
-		const bool bBlocks = Which == 1;
-		const int32 Columns = AtlasColumns[Which];
+		const bool bBlocks = !Image.Blocks.empty();
 		// Blocks go in whole, those of an edge with what lies past it.
 		const auto Whole = [bBlocks](int32 Pixels) { return bBlocks ? RoundedUpBy(Pixels, PixelsInBlock) * PixelsInBlock : Pixels; };
 		const int32 ImageWidth = Whole(Image.Width);
@@ -92,7 +79,14 @@ namespace Weltall
 		return Copies;
 	}
 
-	FTextureReplacementTables::FTextureReplacementTables(int32 MostTextureSize, FReportLine InReport) : Report(std::move(InReport)), MostRows(MostAtlasRows(MostTextureSize)) {}
+	FTextureReplacementTables::FTextureReplacementTables(int32 MostTextureSize, const FSurfaceAtlas& Surfaces, FReportLine InReport) : Report(std::move(InReport))
+	{
+		Atlases[0].Columns = AtlasColumns;
+		Atlases[0].MostRows = std::min(MaxAtlasRows, MostTextureSize / TileSize);
+		Atlases[1].Columns = Surfaces.Columns;
+		Atlases[1].MostRows = Surfaces.MostRows;
+		Atlases[1].bBlocks = Surfaces.bBlocks;
+	}
 
 	std::size_t FTextureReplacementTables::FHashRegionKey::operator()(const FRegionKey& Key) const
 	{
@@ -144,7 +138,7 @@ namespace Weltall
 	bool FTextureReplacementTables::Repack(std::size_t Which, uint32 Count, FTextureReplacementUploads& Uploads)
 	{
 		FAtlas& Atlas = Atlases[Which];
-		const uint32 Tiles = static_cast<uint32>(Atlas.Rows * AtlasColumns[Which]);
+		const uint32 Tiles = static_cast<uint32>(Atlas.Rows * Atlas.Columns);
 		uint32 Used = 0;
 		for (const auto& [Key, Picture] : Resident)
 		{
@@ -191,16 +185,17 @@ namespace Weltall
 					OldestFrame = Picture->second.LastFrame;
 				}
 			}
-			if (Oldest != Resident.end())
+			const bool bGrowsFirst = Atlas.Rows < std::min(KeptAtlasRows, Atlas.MostRows) && OldestFrame + KeptFrames >= Frame;
+			if (Oldest != Resident.end() && !bGrowsFirst)
 			{
 				Atlas.Free(Oldest->second.FirstTile, Oldest->second.Tiles);
 				Resident.erase(Oldest);
 				continue;
 			}
-			if (Atlas.Rows < MostRows)
+			if (Atlas.Rows < Atlas.MostRows)
 			{
-				const int32 Rows = Atlas.Rows == 0 ? std::min(FirstAtlasRows, MostRows) : std::min(Atlas.Rows * 2, MostRows);
-				Atlas.Free(static_cast<uint32>(Atlas.Rows * AtlasColumns[Which]), static_cast<uint32>((Rows - Atlas.Rows) * AtlasColumns[Which]));
+				const int32 Rows = Atlas.Rows == 0 ? std::min(FirstAtlasRows, Atlas.MostRows) : std::min(Atlas.Rows * 2, Atlas.MostRows);
+				Atlas.Free(static_cast<uint32>(Atlas.Rows * Atlas.Columns), static_cast<uint32>((Rows - Atlas.Rows) * Atlas.Columns));
 				Atlas.Rows = Rows;
 				Uploads.Atlases[Which].bNew = true;
 				continue;
@@ -211,7 +206,7 @@ namespace Weltall
 			}
 			if (!bWarnedBudget)
 			{
-				const int64 MiB = static_cast<int64>(Atlas.Rows) * AtlasColumns[Which] * TileSize * TileSize * (Which == 0 ? 4 : 1) / (1024 * 1024);
+				const int64 MiB = static_cast<int64>(Atlas.Rows) * Atlas.Columns * TileSize * TileSize * (Atlas.bBlocks ? 1 : 4) / (1024 * 1024);
 				Report(EReport::Warning, "Texture replacements exceed " + std::to_string(MiB) + " MiB for this scene; the rest keep their original textures");
 			}
 			bWarnedBudget = true;
@@ -227,8 +222,11 @@ namespace Weltall
 		if (const auto Found = RegionIds.find(Key); Found != RegionIds.end())
 		{
 			uint32& FirstTile = RegionEntries[Found->second * EntriesPerRegion][0];
-			bChanged = bChanged || FirstTile != Picture.FirstTile;
+			uint32& Flags = RegionEntries[Found->second * EntriesPerRegion + 1][2];
+			const uint32 Followed = (Flags & ~FollowsColors) | (Bound.bFollowsColors ? FollowsColors : 0);
+			bChanged = bChanged || FirstTile != Picture.FirstTile || Flags != Followed;
 			FirstTile = Picture.FirstTile;
+			Flags = Followed;
 			return Found->second;
 		}
 		uint32 Id = static_cast<uint32>(RegionLastFrame.size());
@@ -249,7 +247,8 @@ namespace Weltall
 		const uint32 PictureFirst = static_cast<uint16>(Region.PictureFirstU()) | static_cast<uint32>(static_cast<uint16>(Region.PictureFirstV())) << 16;
 		const uint32 PictureTexels = static_cast<uint32>(Region.PictureTexelsWide()) | static_cast<uint32>(Region.PictureTexelsHigh()) << 16;
 		RegionEntries[Id * EntriesPerRegion] = {Picture.FirstTile, Size, Rect, Bound.Palette ? Id : NoPalette};
-		RegionEntries[Id * EntriesPerRegion + 1] = {PictureFirst, PictureTexels, Bound.Image->bKindsFromAlpha ? KindsFromAlpha : 0, 0};
+		const uint32 Flags = (Bound.Image->bKindsFromAlpha ? KindsFromAlpha : 0) | (Bound.bFollowsColors ? FollowsColors : 0);
+		RegionEntries[Id * EntriesPerRegion + 1] = {PictureFirst, PictureTexels, Flags, 0};
 		if (Bound.Palette)
 		{
 			std::ranges::copy(*Bound.Palette, PaletteRows.begin() + static_cast<std::ptrdiff_t>(Id) * PaletteWidth);
@@ -259,8 +258,9 @@ namespace Weltall
 		return Id;
 	}
 
-	void FTextureReplacementTables::MakeMap(FSlot& Slot) const
+	bool FTextureReplacementTables::MakeMap(FSlot& Slot)
 	{
+		bool bChanged = false;
 		Slot.Map.assign(static_cast<std::size_t>(MapTexels * MapTexels), 0);
 		for (const uint32 Id : Slot.Regions)
 		{
@@ -269,6 +269,7 @@ namespace Weltall
 			const uint32 FirstV = Rect >> 8 & 0xFF;
 			const uint32 Width = (Rect >> 16 & 0xFF) + 1;
 			const uint32 Height = (Rect >> 24) + 1;
+			uint32 Taken = 0;
 			for (uint32 V = FirstV; V < std::min<uint32>(FirstV + Height, MapTexels); ++V)
 			{
 				uint16* const Row = &Slot.Map[static_cast<std::size_t>(V) * MapTexels];
@@ -277,10 +278,16 @@ namespace Weltall
 					if (Row[U] == 0)
 					{
 						Row[U] = static_cast<uint16>(Id + 1);
+						++Taken;
 					}
 				}
 			}
+			uint32& Flags = RegionEntries[Id * EntriesPerRegion + 1][2];
+			const uint32 Told = (Flags & ~AllItsOwn) | (Taken == Width * Height ? AllItsOwn : 0);
+			bChanged |= Flags != Told;
+			Flags = Told;
 		}
+		return bChanged;
 	}
 
 	std::vector<std::array<uint32, 4>> FTextureReplacementTables::MakeLookup() const
@@ -326,6 +333,8 @@ namespace Weltall
 		FTextureReplacementUploads Uploads;
 		for (std::size_t Which = 0; Which < Atlases.size(); ++Which)
 		{
+			Uploads.Atlases[Which].Columns = Atlases[Which].Columns;
+			Uploads.Atlases[Which].bBlocks = Atlases[Which].bBlocks;
 			Uploads.Atlases[Which].OldRows = Atlases[Which].Rows;
 		}
 		// Every picture this frame draws stays: room for a new one is made from the others.
@@ -408,7 +417,7 @@ namespace Weltall
 				continue;
 			}
 			Slot.Regions = std::move(Ids);
-			MakeMap(Slot);
+			bRegionsChanged |= MakeMap(Slot);
 			Uploads.Maps.emplace_back(Slot.Number, Slot.Map);
 		}
 		if (const int32 Needed = RoundedUpBy(SlotCount, MapsAcross); Needed > MapRows)

@@ -274,6 +274,7 @@ namespace Weltall
 		}
 		Frame.Characters.clear();
 		Frame.Quads.clear();
+		Frame.UncutParts.clear();
 		SceneBeforeTick.reset();
 		// The map's first ticks draw nothing but the screen's 2D layer, over black.
 		const bool bSceneDrawn = Runtime.Context().SettleTicks == 0;
@@ -320,11 +321,13 @@ namespace Weltall
 		{
 			HeldCharacters.assign(Frame.Characters.begin(), Frame.Characters.end());
 			HeldQuads.assign(Frame.Quads.begin(), Frame.Quads.end());
+			HeldUncutParts.assign(Frame.UncutParts.begin(), Frame.UncutParts.end());
 		}
 		else
 		{
 			Frame.Characters.assign(HeldCharacters.begin(), HeldCharacters.end());
 			Frame.Quads.assign(HeldQuads.begin(), HeldQuads.end());
+			Frame.UncutParts.assign(HeldUncutParts.begin(), HeldUncutParts.end());
 		}
 		if (bNewMap)
 		{
@@ -332,9 +335,11 @@ namespace Weltall
 			// last map's characters.
 			Frame.Characters.clear();
 			Frame.Quads.clear();
+			Frame.UncutParts.clear();
 			SceneBeforeTick = std::move(MapScene);
 			HeldCharacters.clear();
 			HeldQuads.clear();
+			HeldUncutParts.clear();
 			SpriteModelsShown.clear();
 			if (auto LoadError = EnterMap(Runtime))
 			{
@@ -659,6 +664,15 @@ namespace Weltall
 		View.Origin = ToFloat(Used.Matrix.T);
 		View.World = Whole(Sprite.Position);
 		View.Clip = Pass.Clip;
+		if (Used.Clip != ESpriteClip::None)
+		{
+			// Far below every part, a line cuts nothing.
+			constexpr int32 FarLine = 1024;
+			View.ClipLine = Used.ClipLine << Shown->SizeShift();
+			View.FirstUncut = static_cast<uint32>(Drawn->UncutParts.size());
+			DrawSpritePartsClipped(*Shown, Used.Matrix, Used.OtIndex, ESpriteClip::KeepAbove, FarLine, Drawn->UncutParts);
+			View.UncutCount = static_cast<uint32>(Drawn->UncutParts.size()) - View.FirstUncut;
+		}
 		const uint16 Character = static_cast<uint16>(Drawn->Characters.size() - 1);
 		for (const FSpriteQuad& Part : Parts)
 		{

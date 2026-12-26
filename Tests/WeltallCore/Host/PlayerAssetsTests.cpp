@@ -79,7 +79,7 @@ TEST_CASE("The player's assets are in use as the settings say, whatever the case
 	Player.Folder.Put("assets/Textures/door-" + AssetKeyName(Key) + ".png", std::string(Png.begin(), Png.end()));
 	FGameDiscs Discs(Player.Folder.Path / "Games", Player.Folder.Path, "", Player.Report());
 	FSettingsKeeper Settings(Player.Folder.Path / "Settings.txt", Player.Report());
-	FTextureModLibrary Textures(Player.Report(), 0);
+	FTextureModLibrary Textures(Player.Report(), {});
 	FPlayerAssets Assets(Discs, Settings, Player.Content, Textures, Player.Report());
 	CHECK(Textures.IsReplacing());
 	CHECK(Textures.Find(Key, 4, 4, 1024).bPending);
@@ -111,7 +111,7 @@ TEST_CASE("A texture export saves each picture once, goes on where it stopped, a
 	Player.Folder.Put("Assets/text/mine.txt", "message field/19/0\n{\nHello.\n}\n");
 	FGameDiscs Discs(Player.Folder.Path / "Games", Player.Folder.Path, "", Player.Report());
 	FSettingsKeeper Settings(Player.Folder.Path / "Settings.txt", Player.Report());
-	FTextureModLibrary Textures(Player.Report(), 0);
+	FTextureModLibrary Textures(Player.Report(), {});
 	FPlayerAssets Assets(Discs, Settings, Player.Content, Textures, Player.Report());
 	REQUIRE(Discs.StartDisc() != nullptr);
 	const std::shared_ptr<FDiscAssetStore>& Store = Discs.StartDisc()->Image().GetAssetStore();
@@ -164,7 +164,7 @@ TEST_CASE("The Japanese version has text and a font of its own, and nothing to e
 	Player.Folder.Put("Assets/Japan/text/mine.txt", "message field/19/0\n{\n\u3053\u3093\u306B\u3061\u306F\n}\n");
 	FGameDiscs Discs(Player.Folder.Path / "Games", Player.Folder.Path, "", Player.Report(), EDiscLanguage::Japanese);
 	FSettingsKeeper Settings(Player.Folder.Path / "Settings.txt", Player.Report());
-	FTextureModLibrary Textures(Player.Report(), 0);
+	FTextureModLibrary Textures(Player.Report(), {});
 	FPlayerAssets Assets(Discs, Settings, Player.Content, Textures, Player.Report());
 	CHECK(Discs.Library().Find(EDiscRelease::UsaDisc1)->Image().GetAssetStore()->Messages()->Count() == 2);
 	CHECK(Discs.Library().Find(EDiscRelease::JapanDisc1)->Image().GetAssetStore()->Messages()->Count() == 1);
@@ -190,7 +190,7 @@ TEST_CASE("The text export ends with the font's sheet, and a dump copies the dis
 	Player.Folder.Put("Games/disc.cue", Testing::SheetOfDisc(EDiscRelease::UsaDisc1));
 	FGameDiscs Discs(Player.Folder.Path / "Games", Player.Folder.Path, "", Player.Report());
 	FSettingsKeeper Settings(Player.Folder.Path / "Settings.txt", Player.Report());
-	FTextureModLibrary Textures(Player.Report(), 0);
+	FTextureModLibrary Textures(Player.Report(), {});
 	FPlayerAssets Assets(Discs, Settings, Player.Content, Textures, Player.Report());
 	REQUIRE(Assets.StartExport(EAssetExportKind::Text));
 	REQUIRE(TickUntil(Assets, [&Assets]() { return !Assets.IsExporting(); }));

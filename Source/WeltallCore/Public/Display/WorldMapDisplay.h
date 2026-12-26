@@ -67,7 +67,7 @@ namespace Weltall
 		void Gather(const FWorldMapFrame& Latest, const FWorldMapFrame* Previous, std::initializer_list<FDrawList FWorldMapFrame::*> From, FLayer& Layer);
 		bool CaptureMap(const FWorldMapProgram& Program, const FWorldMapRenderOptions& Options, float Alpha, FDisplayFrame& Frame);
 		void AddLayer(const FLayer& Layer, EDisplayPlace Place, float Alpha, FDisplayFrame& Frame);
-		void BuildDraw(const FWorldMapProgram& Program, const FWorldMapRenderOptions& Options, FTexelKindCache* Kinds);
+		void BuildDraw(const FWorldMapProgram& Program, const FWorldMapRenderOptions& Options);
 		/** Finds the pictures a texture pack has of the scene's ground, where the scene or the packs are others than when last asked. */
 		void FollowGround(const FWorldMapProgram& Program);
 

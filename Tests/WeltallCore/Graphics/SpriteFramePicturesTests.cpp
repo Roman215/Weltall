@@ -91,20 +91,89 @@ TEST_CASE("A sprite's frame is named by what its parts show and where, in any or
 	CHECK(Turned->Shown == Name->Turned);
 	CHECK(Turned->Turned == Name->Shown);
 
+	// Drawn beside where the original has it, a part is named by the original's place.
+	std::vector<FSpriteQuad> Placed{Frame[0], Part(-8, -8, 16, 4, 12, 8)};
+	CHECK(NameOf(Vram, Placed)->Shown != Name->Shown);
+	Placed[1].OriginalAcross = 2 * 8;
+	CHECK(NameOf(Vram, Placed)->Shown == Name->Shown);
+	CHECK(NameOf(Vram, Placed)->Turned == Name->Turned);
+
 	CHECK(NameOf(Vram, {Part(-4, -20, 1, 0, 8, 12), Frame[1]})->Shown != Name->Shown);
 	CHECK(NameOf(Vram, {Part(-3, -20, 0, 0, 8, 12), Frame[1]})->Shown != Name->Shown);
 	CHECK_FALSE(NameOf(Vram, {}));
 	CHECK_FALSE(NameOf(Vram, {Frame[0], Part(-6, -8, 16, 4, 12, 8, false, 9)}));
-	FSpriteQuad Apart = Frame[1];
-	Apart.Matrix.T[0] = 1;
-	CHECK_FALSE(NameOf(Vram, {Frame[0], Apart}));
+	CHECK_FALSE(NameOf(Vram, {Frame[0], Part(-3, -8, 16, 4, 6, 8), Part(-6, -8, 16, 4, 12, 8, false, 9)}));
+
+	// A part without an area shows nothing.
+	FSpriteQuad Flat = Part(3, 3, 8, 8, 4, 4);
+	Flat.Corners[2] = Flat.Corners[0];
+	Flat.Corners[3] = Flat.Corners[1];
+	CHECK(NameOf(Vram, {Frame[0], Frame[1], Flat})->Shown == Name->Shown);
+}
+
+TEST_CASE("A part placed by a matrix of its own counts where that puts it among the others", "[Graphics]")
+{
+	const FVram Vram = Texels();
+	const std::vector<FSpriteQuad> Frame{Part(-4, -20, 0, 0, 8, 12), Part(-6, -8, 16, 4, 12, 8)};
+	const auto Name = NameOf(Vram, Frame);
+	REQUIRE(Name);
+	std::vector<FSpriteQuad> Apart{Frame[0], Part(-3, -9, 16, 4, 12, 8)};
+	Apart[1].Matrix.T = {-24, 8, 0};
+	CHECK(NameOf(Vram, Apart)->Shown == Name->Shown);
+	// The whole sprite at another place, half as large, changes nothing.
+	for (FSpriteQuad& Quad : Apart)
+	{
+		const std::array<int32, 3> From = Quad.Matrix.T;
+		Quad.Matrix.M = {{{FGteMatrix::One / 2, 0, 0}, {0, FGteMatrix::One / 2, 0}, {0, 0, FGteMatrix::One}}};
+		Quad.Matrix.T = {100 + From[0] / 2, 50 + From[1] / 2, 1000};
+	}
+	CHECK(NameOf(Vram, Apart)->Shown == Name->Shown);
+
+	// Turned among the others, it is another frame, named by its corners; facing the other way it has the turned name.
+	std::vector<FSpriteQuad> Turned = Frame;
+	Turned[1].Matrix.M = {{{0, -FGteMatrix::One, 0}, {FGteMatrix::One, 0, 0}, {0, 0, FGteMatrix::One}}};
+	const auto TurnedName = NameOf(Vram, Turned);
+	REQUIRE(TurnedName);
+	CHECK(TurnedName->Shown != Name->Shown);
+	CHECK(TurnedName->Unit == 8.0f);
+	std::vector<FSpriteQuad> Facing = Turned;
+	for (FSpriteQuad& Quad : Facing)
+	{
+		for (FGteVector& Corner : Quad.Corners)
+		{
+			Corner = {static_cast<int16>(-Corner[0]), Corner[1], 0};
+		}
+	}
+	Facing[1].Matrix.M = {{{0, FGteMatrix::One, 0}, {-FGteMatrix::One, 0, 0}, {0, 0, FGteMatrix::One}}};
+	CHECK(NameOf(Vram, Facing)->Shown == TurnedName->Turned);
+	CHECK(NameOf(Vram, Facing)->Turned == TurnedName->Shown);
+	// Nothing upright to measure it by, or its first part seen edge on.
+	FSpriteQuad Leaning = Frame[0];
+	Leaning.Corners[1][1] += 8;
+	Leaning.Corners[3][1] += 8;
+	CHECK_FALSE(NameOf(Vram, {Leaning}));
+	FSpriteQuad EdgeOn = Frame[0];
+	EdgeOn.Matrix.M = {{{0, 0, FGteMatrix::One}, {0, FGteMatrix::One, 0}, {FGteMatrix::One, 0, 0}}};
+	CHECK_FALSE(NameOf(Vram, {EdgeOn, Frame[1]}));
+}
+
+TEST_CASE("A frame blends where most of its texels do", "[Graphics]")
+{
+	FVram Vram;
+	Vram.Upload({{320, 0, 4, 1}, {0x8001, 0x8002, 0x0003, 0}});
+	const FSpriteQuad Most = Part(0, 0, 0, 0, 4, 1);
+	const FSpriteQuad Half = Part(0, 0, 1, 0, 2, 1);
+	const std::array<const FSpriteQuad*, 1> Blending{&Most};
+	const std::array<const FSpriteQuad*, 1> Plain{&Half};
+	CHECK(SpriteFrameBlends(Vram, Blending));
+	CHECK_FALSE(SpriteFrameBlends(Vram, Plain));
 }
 
 TEST_CASE("An index gives a frame its picture, or the picture of the frame facing the other way", "[Graphics]")
 {
 	FSpriteFramePictures Pictures;
-	const auto Taken = Pictures.Add("# a comment\n00000000000000a1 p/one.webp -10 -40 12 3 0 0\r\nb2 p/one.webp -12 -40 10 3 1 7\n\nc3 p/two.webp 0 0 5 5 0 0\n",
-		"7 2 8 16 24 1 -2 3 255 255 255 0 0 -8\n");
+	const auto Taken = Pictures.Add({"# a comment\n00000000000000a1 p/one.webp -10 -40 12 3 0 0\r\nb2 p/one.webp -12 -40 10 3 1 7\n\nc3 p/two.webp 0 0 5 5 0 0\n",
+		"7 2 8 16 24 1 -2 3 255 255 255 0 0 -8\n", {}});
 	REQUIRE(Taken);
 	CHECK(*Taken == 3);
 	CHECK(Pictures.FileCount() == 2);
@@ -126,26 +195,54 @@ TEST_CASE("An index gives a frame its picture, or the picture of the frame facin
 	CHECK_FALSE(Pictures.Find({0xD4, 0xD5, 1.0f}));
 
 	// Another pack's shifts have numbers of their own, and what is known stays.
-	REQUIRE(Pictures.Add("a1 p/other.webp 0 0 1 1 0 0\ne5 p/three.webp 0 0 1 1 0 7\n", "7 1 1 2 3 4 5 6\n"));
+	REQUIRE(Pictures.Add({"a1 p/other.webp 0 0 1 1 0 0\ne5 p/three.webp 0 0 1 1 0 7\n", "7 1 1 2 3 4 5 6\n", {}}));
 	CHECK(Pictures.File(Pictures.Find({0xA1, 0, 1.0f})->File) == "p/one.webp");
 	CHECK(Pictures.Shifts(Pictures.Find({0xE5, 0, 1.0f})->Shifts).size() == 1);
 
-	CHECK_FALSE(Pictures.Add("f6 p/one.webp 0 0 1 1 0 9\n", ""));
-	CHECK_FALSE(Pictures.Add("f6 p/one.webp 0 0 0 1 0 0\n", ""));
-	CHECK_FALSE(Pictures.Add("f6 p/one.webp 0 0 1\n", ""));
-	CHECK_FALSE(Pictures.Add("", "1 2 1 2 3 4 5 6\n"));
+	CHECK_FALSE(Pictures.Add({"f6 p/one.webp 0 0 1 1 0 9\n", {}, {}}));
+	CHECK_FALSE(Pictures.Add({"f6 p/one.webp 0 0 0 1 0 0\n", {}, {}}));
+	CHECK_FALSE(Pictures.Add({"f6 p/one.webp 0 0 1\n", {}, {}}));
+	CHECK_FALSE(Pictures.Add({{}, "1 2 1 2 3 4 5 6\n", {}}));
+}
+
+TEST_CASE("A frame's picture tells which others it is drawn among", "[Graphics]")
+{
+	FSpriteFramePictures Pictures;
+	REQUIRE(Pictures.Add({"a1 p/one.webp 0 0 8 8 0 0 hero\na2 p/one.webp 0 0 8 8 1 0 hero\na3 p/two.webp 0 0 9 9 0 0 hero\na4 p/two.webp 0 0 9 9 0 7 hero\n"
+						  "b1 p/other.webp 0 0 8 8 0 0 foe\nc1 p/alone.webp 0 0 8 8 0 0\n",
+		"7 1 1 2 3 4 5 6\n", "d1 p/turned.webp 0 0 4 4 hero 1 1 0 0 4 4 0\n"}));
+	const auto Files = [&Pictures](uint64 Name)
+	{
+		std::vector<std::string> Listed;
+		for (const FSpriteFramePicture& Picture : Pictures.Group(Pictures.Find({Name, 0, 1.0f})->Group))
+		{
+			Listed.push_back(Pictures.File(Picture.File));
+		}
+		return Listed;
+	};
+	CHECK(Files(0xA2) == std::vector<std::string>{"p/one.webp", "p/two.webp", "p/turned.webp"});
+	CHECK(Files(0xA4) == Files(0xA1));
+	CHECK(Files(0xB1) == std::vector<std::string>{"p/other.webp"});
+	CHECK(Files(0xC1).empty());
+	// Another pack's group of that name is another.
+	REQUIRE(Pictures.Add({"e1 p/one.webp 0 0 8 8 0 0 hero\n", {}, {}}));
+	CHECK(Files(0xE1).size() == 1);
 }
 
 TEST_CASE("A frame's picture lies where its parts put it, whichever part places it", "[Graphics]")
 {
-	const FSpriteFramePicture Picture{0, -10, -40, 14, 3, false, 0};
-	constexpr float Unit = 8.0f;
+	const FSpriteFramePicture Picture{0, -10, -40, 14, 3};
+	const FSpriteCorners Lies = SpriteFrameCorners(Picture, 8.0f);
+	CHECK(Lies == FSpriteCorners{{{-80, -320}, {112, -320}, {-80, 24}, {112, 24}}});
+	FSpriteFramePicture Facing = Picture;
+	Facing.bTurned = true;
+	CHECK(SpriteFrameCorners(Facing, 8.0f) == FSpriteCorners{{{112, -320}, {-80, -320}, {112, 24}, {-80, 24}}});
 	FSpriteQuad Turned = Part(-6, -8, 16, 4, 12, 8, true);
 	std::swap(Turned.Corners[0], Turned.Corners[2]);
 	std::swap(Turned.Corners[1], Turned.Corners[3]);
 	for (const FSpriteQuad& Quad : {Part(-4, -20, 0, 0, 8, 12), Part(-6, -8, 16, 4, 12, 8, true), Turned})
 	{
-		const auto Corners = SpriteFrameCorners(Quad, Picture, Unit);
+		const auto Corners = SharesOfSpritePart(*SpritePartCorners(Quad.Matrix, Quad), Lies);
 		REQUIRE(Corners);
 		for (std::size_t Corner = 0; Corner < 4; ++Corner)
 		{
@@ -154,11 +251,12 @@ TEST_CASE("A frame's picture lies where its parts put it, whichever part places 
 				const float First = Quad.Corners[0][Axis];
 				return First + (Quad.Corners[1][Axis] - First) * Shares[0] + (Quad.Corners[2][Axis] - First) * Shares[1];
 			};
-			CHECK(std::abs(At(0) - ((Corner & 1) != 0 ? 14.0f : -10.0f) * Unit) < 0.01f);
-			CHECK(std::abs(At(1) - ((Corner & 2) != 0 ? 3.0f : -40.0f) * Unit) < 0.01f);
+			CHECK(std::abs(At(0) - Lies[Corner][0]) < 0.01f);
+			CHECK(std::abs(At(1) - Lies[Corner][1]) < 0.01f);
 		}
 	}
-	CHECK_FALSE(SpriteFrameCorners(Part(0, 0, 0, 0, 0, 8), Picture, Unit));
+	const FSpriteQuad Empty = Part(0, 0, 0, 0, 0, 8);
+	CHECK_FALSE(SharesOfSpritePart(*SpritePartCorners(Empty.Matrix, Empty), Lies));
 }
 
 TEST_CASE("A picture's colours move as the frame's own do, by the colours the frame shows near each pixel", "[Graphics]")

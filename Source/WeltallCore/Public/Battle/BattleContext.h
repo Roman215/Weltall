@@ -461,8 +461,9 @@ namespace Weltall
 		std::array<uint8, 2> NewGameWeltallMultipliers{10, 10};
 		/** Id's figures in the story's battle with him, which Fei takes as he becomes Id; the setup keeps them. */
 		FBattleIdsStats IdsStats{};
-		/** Fei's change into Id. */
+		/** Fei's change into Id, and Id's own fighter where the disc has one, whose tables outlive the battle. */
 		FBattleIdsForm IdsForm;
+		const FIdsFighter* IdsFighter = nullptr;
 		/** The player's auto-advancing text, which the events' messages follow; the setup keeps it. */
 		EMesAutoAdvance AutoAdvance = EMesAutoAdvance::Off;
 		/** The player's choice of the events' message boxes; the setup keeps it. */
@@ -582,8 +583,18 @@ namespace Weltall
 		 */
 		WELTALLCORE_API bool IsTrueId(int32 Slot, int32 Special) const;
 
-		/** A slot's occupant as the show draws it: a party member as its player has it drawn (PartyLooks), anyone else as it is. */
+		/** Whether Slot's member is Fei who has become Id on foot and fights as the disc's own Id does (IdsFighter). */
+		WELTALLCORE_API bool IsIdsFighter(int32 Slot) const;
+		/** Whether Slot's member is Fei drawn as Id with what the story's battle has of him, whose one press on foot is a whole combo. */
+		WELTALLCORE_API bool IsStoryId(int32 Slot) const;
+
+		/**
+		 * A slot's occupant as the show draws it: a party member as its player has it drawn (PartyLooks), Id's own fighter by
+		 * his files' number (FBattleSpriteFiles::IdsFighter), anyone else as it is.
+		 */
 		WELTALLCORE_API uint8 DrawnOccupant(int32 Slot) const;
+		/** The character whose effects an effect code of Slot's member counts from. */
+		WELTALLCORE_API uint8 EffectOwner(int32 Slot, uint8 Code) const;
 
 		/** The code the show plays for a performance's Code by Slot's member, as its player has it drawn: Code itself where it is drawn as it is. */
 		uint8 DrawnCode(int32 Slot, uint8 Code) const

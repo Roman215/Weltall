@@ -52,7 +52,7 @@ namespace Weltall
 	/** How the player has the game's window. */
 	struct FDisplayOptions
 	{
-		/** The window's size the player chose; unset, the window is as the platform opens it. */
+		/** The window's size the player chose, or a phone's picture's; unset, it is as the platform opens it. */
 		FDisplaySize WindowSize;
 		EDisplayAspect Aspect = EDisplayAspect::Window;
 		/** The game stops, its play time with it, while its window is not the one in use. */
@@ -69,6 +69,8 @@ namespace Weltall
 		/** In full screen the game always holds the mouse. */
 		EWindowMouse WindowMouse = EWindowMouse::Captured;
 		EGraphicsApi Graphics = EGraphicsApi::DirectX12;
+		/** The most frames drawn a second, where the system leaves that to the game; 0, as many as the screen shows. */
+		int32 FrameRate = 0;
 
 		bool operator==(const FDisplayOptions&) const = default;
 	};
@@ -86,5 +88,9 @@ namespace Weltall
 		FDisplaySize Window;
 		bool bSupportsFullscreen = false;
 		bool bHasGraphicsApis = false;
+		/** The game always fills the screen, as on a phone: the sizes are those its picture can be drawn at, all in the screen's shape. */
+		bool bSizesOfPicture = false;
+		/** The frame rates to choose from, in order, the screen's own the last; none where the game has no say. */
+		std::vector<int32> FrameRates = {};
 	};
 }

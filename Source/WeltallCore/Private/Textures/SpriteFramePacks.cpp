@@ -2,10 +2,12 @@
 
 #include "Foundation/AssetKey.h"
 #include "Foundation/Sha1.h"
+#include "Graphics/SpriteFramePoses.h"
 #include "Textures/TexturePictureReading.h"
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <string>
 
 namespace Weltall
@@ -23,6 +25,20 @@ namespace Weltall
 			return {reinterpret_cast<const char*>(Bytes.data()), Bytes.size()};
 		}
 
+		bool IsSemiTransparent(const FSpriteQuad& Part) { return (Part.ColorCode >> 25 & 1) != 0; }
+
+		/** The key of a picture: its file and size, the frame it takes its other colours from, and whether it blends. */
+		uint64 PictureKey(const FSpriteFramePicture& Picture, const FSpriteFrameName& Name, bool bBlends)
+		{
+			// The same facing either way.
+			const std::array<uint64, 5> Made{Picture.File, static_cast<uint64>(Picture.Right - Picture.Left) << 32 | static_cast<uint32>(Picture.Bottom - Picture.Top),
+				static_cast<uint64>(bBlends) << 32 | Picture.Shifts, Picture.Shifts != 0 ? std::min(Name.Shown, Name.Turned) : 0,
+				Picture.Shifts != 0 ? std::max(Name.Shown, Name.Turned) : 0};
+			FSha1 Digest;
+			Digest.Update({reinterpret_cast<const uint8*>(Made.data()), sizeof(Made)});
+			return AssetKeyOfDigest(Digest.Finish());
+		}
+
 		/** The texels a part shows. */
 		FTextureRegion PartRegion(const FSpriteQuad& Part)
 		{
@@ -32,10 +48,10 @@ namespace Weltall
 				Texel(std::max<int32>(Part.U0, Part.U1) - 1), Texel(std::max<int32>(Part.V0, Part.V1) - 1));
 		}
 
-		/** What of a part its frame's name is made from, but for its texels, mixed into Hash (FNV-1a, 16 bits at a time). */
+		/** What of a part its frame's picture is found by, but for its texels, mixed into Hash (FNV-1a, 16 bits at a time). */
 		uint64 HashPart(const FSpriteQuad& Part, uint64 Hash)
 		{
-			std::array<uint16, 14> Values{};
+			std::array<uint16, 16> Values{};
 			for (std::size_t Corner = 0; Corner < Part.Corners.size(); ++Corner)
 			{
 				Values[Corner * 2] = static_cast<uint16>(Part.Corners[Corner][0]);
@@ -47,6 +63,8 @@ namespace Weltall
 			Values[11] = static_cast<uint16>(Part.V1);
 			Values[12] = Part.TexturePage;
 			Values[13] = Part.Clut;
+			Values[14] = static_cast<uint16>(Part.OriginalAcross);
+			Values[15] = IsSemiTransparent(Part) ? 1 : 0;
 			for (const uint16 Value : Values)
 			{
 				Hash = (Hash ^ Value) * 0x100000001B3ULL;
@@ -72,10 +90,15 @@ namespace Weltall
 		{
 			return;
 		}
-		const std::optional<FTextureFile> TableFile = Index.Beside(TableName);
-		const std::optional<std::vector<uint8>> Table = TableFile && TableFile->Exists() ? TableFile->Read(Root, MostFrameIndexBytes, Report) : std::nullopt;
+		const auto Beside = [this, &Index, &Root](std::string_view Name)
+		{
+			const std::optional<FTextureFile> File = Index.Beside(Name);
+			return (File && File->Exists() ? File->Read(Root, MostFrameIndexBytes, Report) : std::nullopt).value_or(std::vector<uint8>());
+		};
+		const std::vector<uint8> Table = Beside(TableName);
+		const std::vector<uint8> Parts = Beside(PartsName);
 		const uint32 FirstFile = static_cast<uint32>(Pictures->FileCount());
-		const auto Taken = Pictures->Add(FrameListText(*Lines), Table ? FrameListText(*Table) : std::string_view());
+		const auto Taken = Pictures->Add({FrameListText(*Lines), FrameListText(Table), FrameListText(Parts)});
 		// What it had read of a list with a wrong line stays, and needs its pack.
 		Packs.push_back({FirstFile, Index});
 		if (!Taken)
@@ -97,12 +120,21 @@ namespace Weltall
 		uint32 Revision = 0;
 		for (const FSpriteQuad* Part : Parts)
 		{
-			// Placed by more than one matrix, they are no one frame; the matrix, which changes as the sprite moves, is not looked at further.
+			Hash = HashPart(*Part, Hash);
+			// The matrix, which changes as the sprite moves, counts for nothing but where it puts a part among the others.
 			if (Part->Matrix != Parts.front()->Matrix)
 			{
-				return std::nullopt;
+				const std::optional<FSpriteCorners> Corners = SpritePartCorners(Parts.front()->Matrix, *Part);
+				if (!Corners)
+				{
+					return std::nullopt;
+				}
+				for (const std::array<float, 2>& Corner : *Corners)
+				{
+					Hash = (Hash ^ std::bit_cast<uint32>(Corner[0])) * 0x100000001B3ULL;
+					Hash = (Hash ^ std::bit_cast<uint32>(Corner[1])) * 0x100000001B3ULL;
+				}
 			}
-			Hash = HashPart(*Part, Hash);
 			const FTextureRegion Region = PartRegion(*Part);
 			Revision = std::max({Revision, TextureRegionRevision(Vram, Region), TextureViewClutRevision(Vram, Region.View)});
 		}
@@ -116,9 +148,24 @@ namespace Weltall
 		}
 		FNamed& Entry = Named[Hash];
 		Entry = {Vram.Lineage(), Revision, std::nullopt};
-		const auto Name = SpriteFrameNameOf(Vram, Parts);
-		const auto Picture = Name ? Pictures->Find(*Name) : std::nullopt;
-		if (!Picture || Picture->Right - Picture->Left > MostFrameTexels || Picture->Bottom - Picture->Top > MostFrameTexels)
+		FFrame Frame;
+		const FSpriteFrameName Name = SpriteFrameNameOf(Vram, Parts).value_or(FSpriteFrameName{});
+		if (const auto Picture = Name.Unit > 0.0f ? Pictures->Find(Name) : std::nullopt)
+		{
+			Frame.Picture = *Picture;
+			Frame.Corners = SpriteFrameCorners(*Picture, Name.Unit);
+		}
+		else if (auto Pose = Pictures->Poses().Find(Vram, Parts))
+		{
+			Frame.Picture = Pose->Picture;
+			Frame.Corners = Pose->Corners;
+			Frame.Cuts = std::move(Pose->Cuts);
+		}
+		else
+		{
+			return std::nullopt;
+		}
+		if (Frame.Picture.Right - Frame.Picture.Left > MostFrameTexels || Frame.Picture.Bottom - Frame.Picture.Top > MostFrameTexels)
 		{
 			return std::nullopt;
 		}
@@ -129,15 +176,8 @@ namespace Weltall
 				return std::nullopt;
 			}
 		}
-		FFrame Frame;
-		Frame.Picture = *Picture;
-		Frame.Unit = Name->Unit;
-		// In the game's other colours it is made from what the frame shows, the same facing either way.
-		FSha1 Digest;
-		const std::array<uint64, 5> Made{Picture->File, static_cast<uint64>(Picture->Right - Picture->Left) << 32 | static_cast<uint32>(Picture->Bottom - Picture->Top),
-			Picture->Shifts, Picture->Shifts != 0 ? std::min(Name->Shown, Name->Turned) : 0, Picture->Shifts != 0 ? std::max(Name->Shown, Name->Turned) : 0};
-		Digest.Update({reinterpret_cast<const uint8*>(Made.data()), sizeof(Made)});
-		Frame.Key = AssetKeyOfDigest(Digest.Finish());
+		Frame.bBlends = IsSemiTransparent(*Parts.front()) && SpriteFrameBlends(Vram, Parts);
+		Frame.Key = PictureKey(Frame.Picture, Name, Frame.bBlends);
 		uint32& View = Views[Frame.Key];
 		if (View == 0)
 		{
@@ -151,27 +191,47 @@ namespace Weltall
 	std::function<std::shared_ptr<FTextureModImage>()> FSpriteFramePacks::Maker(const std::filesystem::path& Root, const FVram& Vram, std::span<const FSpriteQuad* const> Parts,
 		const FFrame& Frame, int64 MaxPixels) const
 	{
+		FChange Change{Frame.Picture.Shifts, {}, Frame.bBlends};
+		if (Change.Shifts != 0)
+		{
+			Change.Colors = SpriteFrameColorsUnder(Vram, Parts, Frame.Picture);
+		}
+		return Reader(Root, Frame.Picture.File, std::move(Change), MaxPixels);
+	}
+
+	std::vector<FSpriteFramePacks::FMate> FSpriteFramePacks::Mates(const FFrame& Frame) const
+	{
+		std::vector<FMate> Mates;
+		for (const FSpriteFramePicture& Picture : Pictures->Group(Frame.Picture.Group))
+		{
+			Mates.push_back({PictureKey(Picture, {}, false), Picture.File});
+		}
+		return Mates;
+	}
+
+	std::function<std::shared_ptr<FTextureModImage>()> FSpriteFramePacks::MateMaker(const std::filesystem::path& Root, const FMate& Mate, int64 MaxPixels) const
+	{
+		return Reader(Root, Mate.File, {}, MaxPixels);
+	}
+
+	std::function<std::shared_ptr<FTextureModImage>()> FSpriteFramePacks::Reader(const std::filesystem::path& Root, uint32 Number, FChange Change, int64 MaxPixels) const
+	{
 		const FPack* From = nullptr;
 		for (const FPack& Pack : Packs)
 		{
-			if (Pack.FirstFile <= Frame.Picture.File)
+			if (Pack.FirstFile <= Number)
 			{
 				From = &Pack;
 			}
 		}
-		const std::string& Relative = Pictures->File(Frame.Picture.File);
+		const std::string& Relative = Pictures->File(Number);
 		const std::optional<FTextureFile> File = From != nullptr ? From->Index.Beside(Relative) : std::nullopt;
 		if (!File)
 		{
 			Report(EReport::Warning, "Texture pack has no " + Relative + ", which its list of whole frames names");
 			return []() { return std::shared_ptr<FTextureModImage>(); };
 		}
-		FSpriteFrameColors Colors;
-		if (Frame.Picture.Shifts != 0)
-		{
-			Colors = SpriteFrameColorsUnder(Vram, Parts, Frame.Picture);
-		}
-		return [Report = Report, Root, File = *File, Listed = std::shared_ptr<const FSpriteFramePictures>(Pictures), Shifts = Frame.Picture.Shifts, Colors = std::move(Colors),
+		return [Report = Report, Root, File = *File, Listed = std::shared_ptr<const FSpriteFramePictures>(Pictures), Change = std::move(Change),
 			MaxPixels]() -> std::shared_ptr<FTextureModImage>
 		{
 			std::shared_ptr<FTextureModImage> Picture = ReadTexturePicture(Root, File, Report);
@@ -185,11 +245,15 @@ namespace Weltall
 				return nullptr;
 			}
 			Picture->bKindsFromAlpha = true;
-			if (Shifts != 0)
+			if (Change.Shifts != 0)
 			{
 				FImageRgba8 Moved{Picture->Width, Picture->Height, std::move(Picture->Rgba)};
-				ShiftSpriteFrameColors(Moved, Listed->Shifts(Shifts), Colors);
+				ShiftSpriteFrameColors(Moved, Listed->Shifts(Change.Shifts), Change.Colors);
 				Picture->Rgba = std::move(Moved.Pixels);
+			}
+			for (std::size_t Alpha = 3; Change.bBlends && Alpha < Picture->Rgba.size(); Alpha += 4)
+			{
+				Picture->Rgba[Alpha] = std::min(Picture->Rgba[Alpha], TexelKindAlpha::SemiTransparent);
 			}
 			return Picture;
 		};

@@ -1,105 +1,44 @@
 #include "Graphics/SpriteFramePictures.h"
 
 #include "Graphics/PackIndex.h"
+#include "Graphics/SpriteFrameParts.h"
+#include "Graphics/SpriteFramePoses.h"
 
 #include <algorithm>
 #include <cmath>
 #include <tuple>
+#include <unordered_set>
 
 namespace Weltall
 {
 	namespace
 	{
-		/** A part in its frame's own pixels: the rectangle it covers and how its texels lie in it. */
-		struct FPlacedPart
-		{
-			FTexturePage Page;
-			FClutPosition Clut;
-			int32 FirstU = 0;
-			int32 FirstV = 0;
-			int32 Width = 0;
-			int32 Height = 0;
-			bool bAcross = false;
-			bool bDown = false;
-			std::array<int32, 4> Rect{};
-			float Unit = 0.0f;
-		};
-
 		int32 Rounded(float Value)
 		{
 			return static_cast<int32>(std::nearbyint(Value));
 		}
 
-		FPlacedPart PlacePart(const FSpriteQuad& Quad)
+		/** The rectangle a level part covers in its frame's own pixels, and how large one is; none for a part without an area. */
+		struct FPartPlace
 		{
-			FPlacedPart Part;
-			Part.Page = FTexturePage::FromPortAttribute(Quad.TexturePage);
-			Part.Clut = FClutPosition::FromPortAttribute(Quad.Clut);
-			Part.FirstU = std::min<int32>(Quad.U0, Quad.U1);
-			Part.FirstV = std::min<int32>(Quad.V0, Quad.V1);
-			Part.Width = std::max(1, std::abs(Quad.U1 - Quad.U0));
-			Part.Height = std::max(1, std::abs(Quad.V1 - Quad.V0));
-			Part.bAcross = (Quad.Corners[1][0] - Quad.Corners[0][0]) * (Quad.U1 - Quad.U0) < 0;
-			Part.bDown = (Quad.Corners[2][1] - Quad.Corners[0][1]) * (Quad.V1 - Quad.V0) < 0;
-			std::array<float, 2> Least{static_cast<float>(Quad.Corners[0][0]), static_cast<float>(Quad.Corners[0][1])};
-			std::array<float, 2> Most = Least;
-			for (const FGteVector& Corner : Quad.Corners)
+			std::array<int32, 4> Rect{};
+			float Unit = 0.0f;
+		};
+
+		std::optional<FPartPlace> PlaceOf(const FSpriteFramePart& Part)
+		{
+			const auto [Left, Top, Right, Bottom] = Part.Edges();
+			if (Right <= Left || Bottom <= Top)
 			{
-				for (std::size_t Axis = 0; Axis < 2; ++Axis)
-				{
-					Least[Axis] = std::min(Least[Axis], static_cast<float>(Corner[Axis]));
-					Most[Axis] = std::max(Most[Axis], static_cast<float>(Corner[Axis]));
-				}
+				return std::nullopt;
 			}
-			Part.Unit = (Most[0] - Least[0]) / static_cast<float>(Part.Width);
-			if (Part.Unit > 0.0f)
-			{
-				Part.Rect = {Rounded(Least[0] / Part.Unit), Rounded(Least[1] / Part.Unit), Rounded(Most[0] / Part.Unit), Rounded(Most[1] / Part.Unit)};
-			}
-			return Part;
+			const float Unit = (Right - Left) / static_cast<float>(Part.Width);
+			return FPartPlace{{Rounded(Left / Unit), Rounded(Top / Unit), Rounded(Right / Unit), Rounded(Bottom / Unit)}, Unit};
 		}
 
-		/** The part's texels as they face, a 15-bit colour each (0 a hole), row by row. */
-		void ReadPart(const FVram& Vram, const FPlacedPart& Part, std::vector<uint16>& Texels)
-		{
-			Texels.resize(static_cast<std::size_t>(Part.Width) * static_cast<std::size_t>(Part.Height));
-			for (int32 Row = 0; Row < Part.Height; ++Row)
-			{
-				for (int32 Column = 0; Column < Part.Width; ++Column)
-				{
-					const int32 X = Part.bAcross ? Part.Width - 1 - Column : Column;
-					const int32 Y = Part.bDown ? Part.Height - 1 - Row : Row;
-					Texels[static_cast<std::size_t>(Y) * static_cast<std::size_t>(Part.Width) + static_cast<std::size_t>(X)] =
-						FetchTexel(Vram, Part.Page, Part.Clut, static_cast<uint8>(Part.FirstU + Column), static_cast<uint8>(Part.FirstV + Row));
-				}
-			}
-		}
-
-		/** An 8-bit channel as the packs' tools take it from a 5-bit one. */
-		int32 PackChannel(uint32 Colour, uint32 Channel)
-		{
-			return static_cast<int32>(Colour >> (5 * Channel) & 31) * 255 / 31;
-		}
-
-		/** The digest of a part's texels as RGBA after its size, turned across where bTurned. */
-		uint64 HashTexels(std::span<const uint16> Texels, int32 Width, int32 Height, bool bTurned)
-		{
-			uint64 Hash = PackHashNumber(static_cast<uint32>(Height), 4, PackHashNumber(static_cast<uint32>(Width), 4, PackHashStart));
-			for (int32 Row = 0; Row < Height; ++Row)
-			{
-				for (int32 Column = 0; Column < Width; ++Column)
-				{
-					const uint32 Colour = Texels[static_cast<std::size_t>(Row * Width + (bTurned ? Width - 1 - Column : Column))];
-					std::array<uint8, 4> Pixel{};
-					if (Colour != 0)
-					{
-						Pixel = {static_cast<uint8>(PackChannel(Colour, 0)), static_cast<uint8>(PackChannel(Colour, 1)), static_cast<uint8>(PackChannel(Colour, 2)), 255};
-					}
-					Hash = PackHashBytes(Pixel, Hash);
-				}
-			}
-			return Hash;
-		}
+		/** Whether a level part's texels run against its frame's own axes across and down. */
+		bool RunsAcross(const FSpriteFramePart& Part) { return (Part.Corners[1][0] < Part.Corners[0][0]) != Part.bFromSecondColumn; }
+		bool RunsDown(const FSpriteFramePart& Part) { return (Part.Corners[2][1] < Part.Corners[0][1]) != Part.bFromSecondRow; }
 
 		using FNamedPart = std::tuple<int32, int32, int32, int32, uint64>;
 
@@ -119,53 +58,153 @@ namespace Weltall
 		}
 	}
 
-	std::optional<FSpriteFrameName> SpriteFrameNameOf(const FVram& Vram, std::span<const FSpriteQuad* const> Parts)
+	std::optional<FSpriteCorners> SpritePartCorners(const FGteMatrix& First, const FSpriteQuad& Part, int32 Across)
+	{
+		/** The packs' tools keep the corners another matrix places to a hundredth. */
+		constexpr float Kept = 100.0f;
+		FSpriteCorners Corners{};
+		const float A = First.M[0][0];
+		const float B = First.M[0][1];
+		const float C = First.M[1][0];
+		const float D = First.M[1][1];
+		const float Area = A * D - B * C;
+		const bool bOwn = Part.Matrix.M == First.M && Part.Matrix.T == First.T;
+		if (!bOwn && std::abs(Area) <= 1.0f)
+		{
+			return std::nullopt;
+		}
+		for (std::size_t Corner = 0; Corner < Corners.size(); ++Corner)
+		{
+			FGteVector At = Part.Corners[Corner];
+			At[0] = static_cast<int16>(At[0] + Across);
+			if (bOwn)
+			{
+				Corners[Corner] = {static_cast<float>(At[0]), static_cast<float>(At[1])};
+				continue;
+			}
+			const std::array<float, 3> Seen = ViewPoint(Part.Matrix, At);
+			const float X = (Seen[0] - static_cast<float>(First.T[0])) * static_cast<float>(FGteMatrix::One);
+			const float Y = (Seen[1] - static_cast<float>(First.T[1])) * static_cast<float>(FGteMatrix::One);
+			Corners[Corner] = {std::nearbyint((D * X - B * Y) / Area * Kept) / Kept, std::nearbyint((A * Y - C * X) / Area * Kept) / Kept};
+		}
+		return Corners;
+	}
+
+	std::optional<FSpriteFrameName> SpriteFrameNameOf(const FVram& Vram, std::span<const FSpriteQuad* const> Quads)
 	{
 		/** How far two parts' units may differ in a frame of one size. */
 		constexpr float Alike = 0.02f;
-		if (Parts.empty())
+		const std::optional<std::vector<FSpriteFramePart>> Parts = SpriteFramePartsOf(Quads);
+		if (!Parts)
 		{
 			return std::nullopt;
 		}
 		FSpriteFrameName Name;
+		// The pixels are the level parts', which a turned one is measured in.
+		for (const FSpriteFramePart& Part : *Parts)
+		{
+			const auto Place = Part.IsLevel() ? PlaceOf(Part) : std::nullopt;
+			if (Place)
+			{
+				Name.Unit = Place->Unit;
+				break;
+			}
+		}
+		if (Name.Unit <= 0.0f)
+		{
+			return std::nullopt;
+		}
 		std::vector<FNamedPart> Shown;
 		std::vector<FNamedPart> Turned;
 		std::vector<uint16> Texels;
-		for (const FSpriteQuad* Quad : Parts)
+		for (const FSpriteFramePart& Part : *Parts)
 		{
-			const FPlacedPart Part = PlacePart(*Quad);
-			if (Quad->Matrix != Parts.front()->Matrix || Part.Unit <= 0.0f || (Name.Unit > 0.0f && std::abs(Part.Unit - Name.Unit) > Name.Unit * Alike))
+			if (!Part.IsLevel())
+			{
+				// By its corners, and its texels as they lie.
+				ReadSpritePart(Vram, Part, false, false, Texels);
+				const uint64 Lying = HashSpriteTexels(Texels, Part.Width, Part.Height);
+				for (const int32 Facing : {1, -1})
+				{
+					std::array<std::array<int32, 2>, 4> At{};
+					for (std::size_t Corner = 0; Corner < At.size(); ++Corner)
+					{
+						At[Corner] = {Facing * Rounded(Part.Corners[Corner][0] / Name.Unit), Rounded(Part.Corners[Corner][1] / Name.Unit)};
+					}
+					uint64 Hash = Lying;
+					for (const int32 Value : {At[1][0], At[1][1], At[2][0], At[2][1]})
+					{
+						Hash = PackHashNumber(static_cast<uint32>(Value), 4, Hash);
+					}
+					(Facing == 1 ? Shown : Turned).emplace_back(At[0][0], At[0][1], At[3][0], At[3][1], Hash);
+				}
+				continue;
+			}
+			const std::optional<FPartPlace> Place = PlaceOf(Part);
+			if (!Place)
+			{
+				// It shows nothing.
+				continue;
+			}
+			if (std::abs(Place->Unit - Name.Unit) > Name.Unit * Alike)
 			{
 				return std::nullopt;
 			}
-			Name.Unit = Name.Unit > 0.0f ? Name.Unit : Part.Unit;
-			ReadPart(Vram, Part, Texels);
-			const auto& [Left, Top, Right, Bottom] = Part.Rect;
-			Shown.emplace_back(Left, Top, Right, Bottom, HashTexels(Texels, Part.Width, Part.Height, false));
-			Turned.emplace_back(-Right, Top, -Left, Bottom, HashTexels(Texels, Part.Width, Part.Height, true));
+			ReadSpritePart(Vram, Part, RunsAcross(Part), RunsDown(Part), Texels);
+			const auto& [Left, Top, Right, Bottom] = Place->Rect;
+			Shown.emplace_back(Left, Top, Right, Bottom, HashSpriteTexels(Texels, Part.Width, Part.Height));
+			Turned.emplace_back(-Right, Top, -Left, Bottom, HashSpriteTexels(Texels, Part.Width, Part.Height, true));
 		}
 		Name.Shown = HashParts(Shown);
 		Name.Turned = HashParts(Turned);
 		return Name;
 	}
 
-	std::optional<std::array<std::array<float, 2>, 4>> SpriteFrameCorners(const FSpriteQuad& Part, const FSpriteFramePicture& Picture, float Unit)
+	bool SpriteFrameBlends(const FVram& Vram, std::span<const FSpriteQuad* const> Quads)
 	{
-		const auto From = [&Part](std::size_t Corner, std::size_t Axis) { return static_cast<float>(Part.Corners[Corner][Axis] - Part.Corners[0][Axis]); };
-		const float AcrossX = From(1, 0);
-		const float AcrossY = From(1, 1);
-		const float DownX = From(2, 0);
-		const float DownY = From(2, 1);
+		constexpr uint16 Blending = 0x8000;
+		std::size_t Shown = 0;
+		std::size_t Blended = 0;
+		std::vector<uint16> Texels;
+		for (const FSpriteFramePart& Part : SpriteFramePartsOf(Quads).value_or(std::vector<FSpriteFramePart>()))
+		{
+			ReadSpritePart(Vram, Part, false, false, Texels);
+			for (const uint16 Texel : Texels)
+			{
+				Shown += Texel != 0 ? 1 : 0;
+				Blended += (Texel & Blending) != 0 ? 1 : 0;
+			}
+		}
+		return Blended * 2 > Shown;
+	}
+
+	FSpriteCorners SpriteFrameCorners(const FSpriteFramePicture& Picture, float Unit)
+	{
+		FSpriteCorners Corners{};
+		for (std::size_t Corner = 0; Corner < Corners.size(); ++Corner)
+		{
+			const bool bRight = ((Corner & 1) != 0) != Picture.bTurned;
+			Corners[Corner] = {static_cast<float>(bRight ? Picture.Right : Picture.Left) * Unit, static_cast<float>((Corner & 2) != 0 ? Picture.Bottom : Picture.Top) * Unit};
+		}
+		return Corners;
+	}
+
+	std::optional<FSpriteCorners> SharesOfSpritePart(const FSpriteCorners& Part, const FSpriteCorners& Corners)
+	{
+		const float AcrossX = Part[1][0] - Part[0][0];
+		const float AcrossY = Part[1][1] - Part[0][1];
+		const float DownX = Part[2][0] - Part[0][0];
+		const float DownY = Part[2][1] - Part[0][1];
 		const float Area = AcrossX * DownY - AcrossY * DownX;
 		if (Area == 0.0f)
 		{
 			return std::nullopt;
 		}
-		std::array<std::array<float, 2>, 4> Shares{};
+		FSpriteCorners Shares{};
 		for (std::size_t Corner = 0; Corner < Shares.size(); ++Corner)
 		{
-			const float X = static_cast<float>((Corner & 1) != 0 ? Picture.Right : Picture.Left) * Unit - static_cast<float>(Part.Corners[0][0]);
-			const float Y = static_cast<float>((Corner & 2) != 0 ? Picture.Bottom : Picture.Top) * Unit - static_cast<float>(Part.Corners[0][1]);
+			const float X = Corners[Corner][0] - Part[0][0];
+			const float Y = Corners[Corner][1] - Part[0][1];
 			Shares[Corner] = {(X * DownY - Y * DownX) / Area, (Y * AcrossX - X * AcrossY) / Area};
 		}
 		return Shares;
@@ -178,18 +217,22 @@ namespace Weltall
 		Colors.Height = std::max(0, Picture.Bottom - Picture.Top);
 		Colors.Pixels.assign(static_cast<std::size_t>(Colors.Width) * static_cast<std::size_t>(Colors.Height), {});
 		std::vector<uint16> Texels;
-		for (const FSpriteQuad* Quad : Parts)
+		for (const FSpriteFramePart& Part : SpriteFramePartsOf(Parts).value_or(std::vector<FSpriteFramePart>()))
 		{
-			const FPlacedPart Part = PlacePart(*Quad);
-			ReadPart(Vram, Part, Texels);
+			const auto Place = Part.IsLevel() ? PlaceOf(Part) : std::nullopt;
+			if (!Place)
+			{
+				continue;
+			}
+			ReadSpritePart(Vram, Part, RunsAcross(Part), RunsDown(Part), Texels);
 			for (int32 Row = 0; Row < Part.Height; ++Row)
 			{
 				for (int32 Column = 0; Column < Part.Width; ++Column)
 				{
 					const uint16 Colour = Texels[static_cast<std::size_t>(Row * Part.Width + Column)];
-					const int32 Across = Part.Rect[0] + Column - Picture.Left;
+					const int32 Across = Place->Rect[0] + Column - Picture.Left;
 					const int32 X = Picture.bTurned ? Colors.Width - 1 - Across : Across;
-					const int32 Y = Part.Rect[1] + Row - Picture.Top;
+					const int32 Y = Place->Rect[1] + Row - Picture.Top;
 					if (Colour == 0 || X < 0 || Y < 0 || X >= Colors.Width || Y >= Colors.Height)
 					{
 						continue;
@@ -295,76 +338,164 @@ namespace Weltall
 		}
 	}
 
-	TResult<std::size_t> FSpriteFramePictures::Add(std::string_view Index, std::string_view Table)
+	struct FSpriteFramePictures::FReading
 	{
-		// This pack's numbers of its shifts and files, and theirs here.
-		std::unordered_map<uint32, uint32> Numbers;
-		const std::size_t WrongShift = EachPackLine(Table, [this, &Numbers](std::string_view Line)
+		std::unordered_map<uint32, uint32> Shifts;
+		std::unordered_map<std::string_view, uint32> Files;
+		std::unordered_map<std::string_view, uint32> Groups;
+		/** Each group's files, the group in the high half. */
+		std::unordered_set<uint64> Joined;
+		std::size_t Taken = 0;
+	};
+
+	FSpriteFramePictures::FSpriteFramePictures() : ByParts(std::make_unique<FSpriteFramePoses>()) {}
+
+	FSpriteFramePictures::~FSpriteFramePictures() = default;
+
+	bool FSpriteFramePictures::ReadShifts(std::string_view Line, FReading& Reading)
+	{
+		constexpr uint32 MostColors = 256;
+		uint32 Number = 0;
+		uint32 Count = 0;
+		if (!ReadPackNumber(Line, Number) || !ReadPackNumber(Line, Count) || Number == 0 || Count == 0 || Count > MostColors)
 		{
-			constexpr uint32 MostColors = 256;
-			uint32 Number = 0;
-			uint32 Count = 0;
-			if (!ReadPackNumber(Line, Number) || !ReadPackNumber(Line, Count) || Number == 0 || Count == 0 || Count > MostColors)
+			return false;
+		}
+		std::vector<FSpriteColorShift> Read(Count);
+		for (FSpriteColorShift& Shift : Read)
+		{
+			for (std::array<int16, 3>* Half : {&Shift.Color, &Shift.By})
 			{
-				return false;
-			}
-			std::vector<FSpriteColorShift> Read(Count);
-			for (FSpriteColorShift& Shift : Read)
-			{
-				for (std::array<int16, 3>* Half : {&Shift.Color, &Shift.By})
+				for (int16& Channel : *Half)
 				{
-					for (int16& Channel : *Half)
+					if (!ReadPackNumber(Line, Channel))
 					{
-						if (!ReadPackNumber(Line, Channel))
-						{
-							return false;
-						}
+						return false;
 					}
 				}
 			}
-			Numbers[Number] = static_cast<uint32>(Tables.size());
-			Tables.push_back(std::move(Read));
-			return true;
-		});
-		if (WrongShift != 0)
-		{
-			return MakeError("its table's line " + std::to_string(WrongShift) + " cannot be read");
 		}
-		std::unordered_map<std::string_view, uint32> Known;
-		std::size_t Taken = 0;
-		const std::size_t WrongPicture = EachPackLine(Index, [this, &Numbers, &Known, &Taken](std::string_view Line)
+		Reading.Shifts[Number] = static_cast<uint32>(Tables.size());
+		Tables.push_back(std::move(Read));
+		return true;
+	}
+
+	bool FSpriteFramePictures::ReadPlace(std::string_view& Line, FReading& Reading, FSpriteFramePicture& Picture)
+	{
+		const std::string_view File = NextPackWord(Line);
+		if (File.empty() || !ReadPackNumber(Line, Picture.Left) || !ReadPackNumber(Line, Picture.Top) || !ReadPackNumber(Line, Picture.Right) ||
+			!ReadPackNumber(Line, Picture.Bottom) || Picture.Right <= Picture.Left || Picture.Bottom <= Picture.Top)
 		{
-			uint64 Name = 0;
-			if (!ReadPackNumber(Line, Name, 16))
+			return false;
+		}
+		const auto [At, bNew] = Reading.Files.try_emplace(File, static_cast<uint32>(Files.size()));
+		if (bNew)
+		{
+			Files.emplace_back(File);
+		}
+		Picture.File = At->second;
+		return true;
+	}
+
+	void FSpriteFramePictures::Join(std::string_view GroupName, FReading& Reading, FSpriteFramePicture& Picture)
+	{
+		if (GroupName.empty())
+		{
+			return;
+		}
+		const auto [At, bNew] = Reading.Groups.try_emplace(GroupName, static_cast<uint32>(Groups.size()));
+		if (bNew)
+		{
+			Groups.emplace_back();
+		}
+		Picture.Group = At->second;
+		if (Picture.Shifts == 0 && Reading.Joined.insert(static_cast<uint64>(Picture.Group) << 32 | Picture.File).second)
+		{
+			Groups[Picture.Group].push_back(Picture);
+		}
+	}
+
+	bool FSpriteFramePictures::ReadPicture(std::string_view Line, FReading& Reading)
+	{
+		uint64 Name = 0;
+		FSpriteFramePicture Picture;
+		uint32 Turned = 0;
+		uint32 Shifts = 0;
+		if (!ReadPackNumber(Line, Name, 16) || !ReadPlace(Line, Reading, Picture) || !ReadPackNumber(Line, Turned) || !ReadPackNumber(Line, Shifts) ||
+			(Shifts != 0 && !Reading.Shifts.contains(Shifts)))
+		{
+			return false;
+		}
+		Picture.bTurned = Turned != 0;
+		Picture.Shifts = Shifts != 0 ? Reading.Shifts[Shifts] : 0;
+		Join(NextPackWord(Line), Reading, Picture);
+		Reading.Taken += Pictures.try_emplace(Name, Picture).second ? 1 : 0;
+		return true;
+	}
+
+	bool FSpriteFramePictures::ReadPose(std::string_view Line, FReading& Reading)
+	{
+		constexpr uint32 MostParts = 256;
+		uint64 Parts = 0;
+		FSpriteFramePose Pose;
+		if (!ReadPackNumber(Line, Parts, 16) || !ReadPlace(Line, Reading, Pose.Picture))
+		{
+			return false;
+		}
+		Join(NextPackWord(Line), Reading, Pose.Picture);
+		uint32 Count = 0;
+		if (!ReadPackNumber(Line, Count) || Count == 0 || Count > MostParts)
+		{
+			return false;
+		}
+		Pose.Parts.resize(Count);
+		for (FSpriteFramePose::FPart& Part : Pose.Parts)
+		{
+			if (!ReadPackNumber(Line, Part.Shown, 16))
 			{
 				return false;
 			}
-			const std::string_view File = NextPackWord(Line);
-			FSpriteFramePicture Picture;
-			uint32 Turned = 0;
-			uint32 Shifts = 0;
-			if (File.empty() || !ReadPackNumber(Line, Picture.Left) || !ReadPackNumber(Line, Picture.Top) || !ReadPackNumber(Line, Picture.Right) ||
-				!ReadPackNumber(Line, Picture.Bottom) || !ReadPackNumber(Line, Turned) || !ReadPackNumber(Line, Shifts) || Picture.Right <= Picture.Left ||
-				Picture.Bottom <= Picture.Top || (Shifts != 0 && !Numbers.contains(Shifts)))
+			for (int16& Edge : Part.Edges)
+			{
+				if (!ReadPackNumber(Line, Edge))
+				{
+					return false;
+				}
+			}
+			if (!ReadPackNumber(Line, Part.Way) || Part.Way > 3 || Part.Edges[2] <= Part.Edges[0] || Part.Edges[3] <= Part.Edges[1])
 			{
 				return false;
 			}
-			Picture.bTurned = Turned != 0;
-			Picture.Shifts = Shifts != 0 ? Numbers[Shifts] : 0;
-			const auto [At, bNew] = Known.try_emplace(File, static_cast<uint32>(Files.size()));
-			if (bNew)
-			{
-				Files.emplace_back(File);
-			}
-			Picture.File = At->second;
-			Taken += Pictures.try_emplace(Name, Picture).second ? 1 : 0;
-			return true;
-		});
-		if (WrongPicture != 0)
-		{
-			return MakeError("its index's line " + std::to_string(WrongPicture) + " cannot be read");
 		}
-		return Taken;
+		Pose.bDrawnTurned = NextPackWord(Line) == "posed";
+		for (std::size_t Part = 0; Pose.bDrawnTurned && Part < Pose.Parts.size(); ++Part)
+		{
+			if (!ReadPackDecimal(Line, Pose.Parts[Part].Middle[0]) || !ReadPackDecimal(Line, Pose.Parts[Part].Middle[1]))
+			{
+				return false;
+			}
+		}
+		ByParts->Add(Parts, std::move(Pose));
+		return true;
+	}
+
+	TResult<std::size_t> FSpriteFramePictures::Add(const FSpriteFrameLists& Lists)
+	{
+		FReading Reading;
+		const auto Wrong = [](std::string_view List, std::size_t Line) { return MakeError("its " + std::string(List) + "'s line " + std::to_string(Line) + " cannot be read"); };
+		if (const std::size_t Line = EachPackLine(Lists.Table, [&](std::string_view Text) { return ReadShifts(Text, Reading); }); Line != 0)
+		{
+			return Wrong("table", Line);
+		}
+		if (const std::size_t Line = EachPackLine(Lists.Index, [&](std::string_view Text) { return ReadPicture(Text, Reading); }); Line != 0)
+		{
+			return Wrong("index", Line);
+		}
+		if (const std::size_t Line = EachPackLine(Lists.Parts, [&](std::string_view Text) { return ReadPose(Text, Reading); }); Line != 0)
+		{
+			return Wrong("list of parts", Line);
+		}
+		return Reading.Taken;
 	}
 
 	std::optional<FSpriteFramePicture> FSpriteFramePictures::Find(const FSpriteFrameName& Name) const
@@ -388,5 +519,10 @@ namespace Weltall
 	std::span<const FSpriteColorShift> FSpriteFramePictures::Shifts(uint32 Number) const
 	{
 		return Number < Tables.size() ? std::span<const FSpriteColorShift>(Tables[Number]) : std::span<const FSpriteColorShift>();
+	}
+
+	std::span<const FSpriteFramePicture> FSpriteFramePictures::Group(uint32 Number) const
+	{
+		return Number < Groups.size() ? std::span<const FSpriteFramePicture>(Groups[Number]) : std::span<const FSpriteFramePicture>();
 	}
 }

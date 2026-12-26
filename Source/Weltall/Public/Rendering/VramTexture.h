@@ -18,6 +18,7 @@ namespace Weltall
 	struct FDisplayTextureUses;
 	struct FDrawnPicture;
 	class FTextureReplacements;
+	class IReplacedTexels;
 }
 
 class FFineGlyphTexture;
@@ -64,6 +65,8 @@ public:
 		std::span<const Weltall::FDrawnPicture> Pictures = {});
 	/** The same for all a frame draws. */
 	bool FollowPictures(const Weltall::FVram& Vram, const Weltall::FDisplayTextureUses& Uses);
+	/** What stands for its textures by the last of these. */
+	const Weltall::IReplacedTexels& Replaced() const;
 	/** Regions written from rendered pictures rather than CPU VRAM cannot identify a disc texture. Game thread. */
 	void SetReplacementExclusions(std::span<const Weltall::FVramRect> Rectangles);
 

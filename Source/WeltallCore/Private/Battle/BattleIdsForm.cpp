@@ -15,7 +15,7 @@ namespace Weltall::BattleIdsForm
 	{
 		constexpr int32 FirstAbility = 22;
 		constexpr int32 AbilityEntries = 16;
-		constexpr uint8 BigBang = 7;
+		constexpr uint8 BigBang = ModsCommand - FirstAbility;
 		constexpr uint8 AddedEntry = 8;
 		constexpr uint16 TargetsItself = 0x4000;
 		/** The animation the System ID mod gives its change, which no command of Fei's own has. */
@@ -48,9 +48,18 @@ namespace Weltall::BattleIdsForm
 			return Context.ApRecords[static_cast<std::size_t>(Slot)].InGear != 0;
 		}
 
+		std::span<FBattleCommand, FIdsFighter::AttackCount> AttacksOf(FBattleContext& Context, int32 Slot)
+		{
+			return std::span(Context.Commands).subspan(static_cast<std::size_t>(FBattleContext::PartyCommandIndex(Slot, 0))).first<FIdsFighter::AttackCount>();
+		}
+
 		void LeaveFootForm(FBattleContext& Context, int32 Slot)
 		{
 			FBattleIdsForm& Form = Context.IdsForm;
+			if (Context.IsIdsFighter(Slot))
+			{
+				std::copy(Form.OwnAttacks.begin(), Form.OwnAttacks.end(), AttacksOf(Context, Slot).begin());
+			}
 			FBattleCombatant& Fei = Combatant(Context, Slot);
 			for (std::size_t Figure = 0; Figure < Figures.size(); ++Figure)
 			{
@@ -59,6 +68,11 @@ namespace Weltall::BattleIdsForm
 			Form.bOnFoot = false;
 			Form.TurnsLeft = 0;
 		}
+	}
+
+	bool IsModsChange(const FBattleCommand& Command)
+	{
+		return Command.Targeting == TargetsItself && Command.Animation == ModAnimation;
 	}
 
 	FBattleIdsStats StatsOf(const FBattleCombatant& Id)
@@ -77,8 +91,7 @@ namespace Weltall::BattleIdsForm
 		{
 			return;
 		}
-		const FBattleCommand& Last = Own[FirstAbility + BigBang];
-		if (Last.Targeting == TargetsItself && Last.Animation == ModAnimation)
+		if (IsModsChange(Own[ModsCommand]))
 		{
 			Context.IdsForm.Entry = BigBang;
 			return;
@@ -133,6 +146,12 @@ namespace Weltall::BattleIdsForm
 		{
 			Fei.*Figures[Figure] = std::max(Form.Own[Figure], Context.IdsStats[Figure]);
 		}
+		if (Context.IsIdsFighter(Slot))
+		{
+			const std::span<FBattleCommand, FIdsFighter::AttackCount> Attacks = AttacksOf(Context, Slot);
+			std::copy(Attacks.begin(), Attacks.end(), Form.OwnAttacks.begin());
+			std::copy(Context.IdsFighter->Attacks.begin(), Context.IdsFighter->Attacks.end(), Attacks.begin());
+		}
 	}
 
 	bool BeginTurn(FBattleContext& Context, int32 Slot)
@@ -186,7 +205,7 @@ namespace Weltall::BattleIdsForm
 
 	void StartInfinity(FBattleContext& Context, int32 Slot)
 	{
-		if (Context.IdsForm.Entry != FBattleIdsForm::NoEntry && IsFei(Context, Slot) && Combatant(Context, Slot).Gear == FCharacterLooks::Weltall2)
+		if (Context.IdsForm.Entry != FBattleIdsForm::NoEntry && IsFei(Context, Slot))
 		{
 			Context.IdsForm.bGearChanges = true;
 		}

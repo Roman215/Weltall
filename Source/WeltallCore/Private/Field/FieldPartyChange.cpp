@@ -15,6 +15,7 @@ namespace Weltall
 		constexpr int32 GearModeBits = 0xC000;
 		constexpr uint32 SpriteKindShift = 28;
 		constexpr uint32 SpriteKindMask = 3;
+		constexpr uint16 NoAnimationRequest = 0xFF;
 
 		bool ReplaceSprite(FEventContext& Context, uint8 Actor, EFieldSpriteKind Kind, int32 File, uint8 Id)
 		{
@@ -30,7 +31,11 @@ namespace Weltall
 			}
 			State->Height = Height;
 			State->Animation = State->IdleAnimation;
-			State->AnimationRequest = State->IdleAnimation;
+			// A pose from an animation file of the one who left; any other request stays, none leaving the walk to the movement.
+			if (static_cast<int16>(State->AnimationRequest) < 0)
+			{
+				State->AnimationRequest = NoAnimationRequest;
+			}
 			PlayActorAnimation(Context, Actor, static_cast<int16>(State->IdleAnimation));
 			return true;
 		}

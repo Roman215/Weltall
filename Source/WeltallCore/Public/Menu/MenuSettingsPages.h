@@ -36,12 +36,15 @@ namespace Weltall
 	/** How many pages L1 and R1 turn through, from Display. */
 	inline constexpr int32 TurnedSettingsPages = 4;
 
-	/** The fixes' presets: every fix on (the default), every fix off, or the player's own choice of each. */
+	/**
+	 * The fixes' presets: every fix on (the default), the player's own choice of each, or every fix off. The choice lies
+	 * between the others, as it starts from the fixes of the one the player comes from.
+	 */
 	enum class EFixesPreset : uint8
 	{
 		PortEnhancements,
-		Original,
 		Custom,
+		Original,
 	};
 
 	/** What a row does when confirmed. */
@@ -124,8 +127,7 @@ namespace Weltall
 			const FSettingsContext& Context = {});
 
 		/** Confirm on a row. */
-		WELTALLCORE_API static ESettingsAction Activate(ESettingsPage Page, int32 Row, FPlayerSettings& Settings, bool bCustomPicked,
-			const FSettingsContext& Context = {});
+		WELTALLCORE_API static ESettingsAction Activate(ESettingsPage Page, int32 Row, FPlayerSettings& Settings, const FSettingsContext& Context = {});
 
 		/** The preset the fixes match, Custom when they match neither. */
 		WELTALLCORE_API static EFixesPreset Preset(const FGameFixes& Fixes);
