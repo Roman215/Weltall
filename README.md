@@ -438,6 +438,9 @@ Weltall, please report it here and not to them.
 Support for the [Xenogears HD](https://github.com/Vermili0n/xenogears-hd) texture pack follows how its own program, by
 Vermili0n, finds and draws the pack's pictures.
 
+The System ID option is based on [System ID](https://www.youtube.com/watch?v=Ka8zPPBbkW8), a Xenogears mod by HexBreaker,
+who came up with its transformations and made them for the original game.
+
 ## License
 
 Weltall's code is under the MIT License; see `LICENSE`. Third-party code keeps its own licenses, listed in
