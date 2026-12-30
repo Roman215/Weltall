@@ -12,6 +12,7 @@
 #include <deque>
 #include <fstream>
 #include <system_error>
+#include <thread>
 
 namespace Weltall
 {
@@ -24,6 +25,9 @@ namespace Weltall
 		constexpr int32 DeepestPerfectWorks = 3;
 		/** A pack's name as a folder's, at most this many bytes. */
 		constexpr std::size_t LongestName = 120;
+		// Windows moves no folder while another program has a file in it open, as a virus scanner has the new ones.
+		constexpr int32 MoveTries = 20;
+		constexpr std::chrono::milliseconds MoveWait{25};
 
 		std::string Utf8(const fs::path& Path)
 		{
@@ -156,6 +160,19 @@ namespace Weltall
 			return Bytes;
 		}
 
+		/** Moves From to To, waiting a moment for a program that has it open. */
+		std::error_code Move(const fs::path& From, const fs::path& To)
+		{
+			std::error_code Error;
+			fs::rename(From, To, Error);
+			for (int32 Try = 1; Error == std::errc::permission_denied && Try < MoveTries; ++Try)
+			{
+				std::this_thread::sleep_for(MoveWait);
+				fs::rename(From, To, Error);
+			}
+			return Error;
+		}
+
 		/** Path moved out of the game's sight beside the other removed, for DeleteRemovedMods; false where it could not be. */
 		bool SetAside(const fs::path& Root, const fs::path& Path, std::string& Detail)
 		{
@@ -171,9 +188,7 @@ namespace Weltall
 				{
 					continue;
 				}
-				std::error_code Error;
-				fs::rename(Path, Aside, Error);
-				if (Error)
+				if (const std::error_code Error = Move(Path, Aside))
 				{
 					Detail = "cannot move " + Utf8(Path) + " aside: " + Error.message();
 					return false;
@@ -198,7 +213,7 @@ namespace Weltall
 			{
 				return false;
 			}
-			fs::rename(From, Into, Error);
+			Error = Move(From, Into);
 			if (Error)
 			{
 				Detail = "cannot move " + Utf8(From) + " to " + Utf8(Into) + ": " + Error.message();

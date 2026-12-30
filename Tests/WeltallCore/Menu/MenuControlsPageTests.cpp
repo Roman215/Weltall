@@ -43,10 +43,20 @@ namespace
 		return Page.Heard(Key, Bindings);
 	}
 
-	const std::array<OptionsText::FWords, 24> ActionLabels = {Text::Up.Label, Text::Down.Label, Text::Left.Label, Text::Right.Label,
-		Text::Confirm.Label, Text::Cancel.Label, Text::Menu.Label, Text::Jump.Label, Text::CameraLeft.Label, Text::CameraRight.Label,
-		Text::GearLeft.Label, Text::GearRight.Label, Text::Pause.Label, Text::Map.Label, Text::MessageLog.Label, Text::DeathblowList.Label, Text::Rotate.Label, Text::Tilt.Label,
-		Text::Zoom.Label, Text::ResetCamera.Label, Text::SaveState.Label, Text::LoadState.Label, Text::NextSlot.Label, Text::PreviousSlot.Label};
+	const std::array<const OptionsText::FRow*, 26> ActionRows = {&Text::Up, &Text::Down, &Text::Left, &Text::Right, &Text::Confirm,
+		&Text::Cancel, &Text::Menu, &Text::Jump, &Text::CameraLeft, &Text::CameraRight, &Text::GearLeft, &Text::GearRight, &Text::Pause,
+		&Text::Map, &Text::MessageLog, &Text::DeathblowList, &Text::SpeedUp, &Text::SlowDown, &Text::Rotate, &Text::Tilt, &Text::Zoom,
+		&Text::ResetCamera, &Text::SaveState, &Text::LoadState, &Text::NextSlot, &Text::PreviousSlot};
+
+	const std::vector<OptionsText::FWords> ActionLabels = []
+	{
+		std::vector<OptionsText::FWords> Labels;
+		for (const OptionsText::FRow* Row : ActionRows)
+		{
+			Labels.push_back(Row->Label);
+		}
+		return Labels;
+	}();
 
 	bool IsAxis(std::string_view Label)
 	{
@@ -118,7 +128,7 @@ TEST_CASE("The Controls page shows two keys of each button and camera action, of
 	FMenuControlsPage Page(Keys);
 	FControlBindings Bindings = FControlBindings::Defaults();
 	const std::vector<FSettingsRow> Rows = Page.Rows(Bindings);
-	REQUIRE(Rows.size() == 43);
+	REQUIRE(Rows.size() == 45);
 	CHECK(Rows[0].Label == Text::Device);
 	CHECK(Rows[0].Value == Text::Keyboard);
 	CHECK(Rows[0].bReadOnly);
@@ -126,31 +136,33 @@ TEST_CASE("The Controls page shows two keys of each button and camera action, of
 	CHECK(Rows[15].Label == Text::Map.Label);
 	CHECK(Rows[16].Label == Text::MessageLog.Label);
 	CHECK(Rows[17].Label == Text::DeathblowList.Label);
-	CHECK(Rows[18].Label == Text::AlwaysRun.Label);
-	CHECK(Rows[19].Label == Text::AnalogMovement.Label);
-	CHECK(Rows[20].Label == Text::WalkIntoDoors.Label);
-	CHECK(Rows[21].Label == Text::StopAtDoors.Label);
-	CHECK(Rows[22].Label == Text::OriginalButtonIcons.Label);
-	CHECK(Rows[23].Label == Text::ControllerIcons.Label);
-	CHECK(Rows[24].Label == Text::ButtonLayout.Label);
-	CHECK(Rows[25].Label == Text::CameraHeading);
-	CHECK(Rows[30].Label == Text::CameraButtons.Label);
-	CHECK(Rows[31].Label == Text::MouseSensitivity.Label);
-	CHECK(Rows[32].Label == Text::StickSensitivity.Label);
-	CHECK(Rows[33].Label == Text::StatesHeading);
-	CHECK(Rows[33].bHeading);
-	CHECK(Rows[34].Label == Text::SaveState.Label);
-	CHECK(Rows[35].Label == Text::LoadState.Label);
-	CHECK(Rows[36].Label == Text::NextSlot.Label);
-	CHECK(Rows[37].Label == Text::PreviousSlot.Label);
-	CHECK(Rows[38].Label == Text::TouchHeading);
-	CHECK(Rows[38].bHeading);
-	CHECK(Rows[39].Label == Text::TouchMovement.Label);
-	CHECK(Rows[39].Value == "D-pad");
-	CHECK(Rows[40].Label == Text::TouchOpacity.Label);
-	CHECK(Rows[40].Value == "100%");
-	CHECK(Rows[41].Label == Text::TouchVibration.Label);
-	CHECK(Rows[41].Value == OptionsText::On);
+	CHECK(Rows[18].Label == Text::SpeedUp.Label);
+	CHECK(Rows[19].Label == Text::SlowDown.Label);
+	CHECK(Rows[20].Label == Text::AlwaysRun.Label);
+	CHECK(Rows[21].Label == Text::AnalogMovement.Label);
+	CHECK(Rows[22].Label == Text::WalkIntoDoors.Label);
+	CHECK(Rows[23].Label == Text::StopAtDoors.Label);
+	CHECK(Rows[24].Label == Text::OriginalButtonIcons.Label);
+	CHECK(Rows[25].Label == Text::ControllerIcons.Label);
+	CHECK(Rows[26].Label == Text::ButtonLayout.Label);
+	CHECK(Rows[27].Label == Text::CameraHeading);
+	CHECK(Rows[32].Label == Text::CameraButtons.Label);
+	CHECK(Rows[33].Label == Text::MouseSensitivity.Label);
+	CHECK(Rows[34].Label == Text::StickSensitivity.Label);
+	CHECK(Rows[35].Label == Text::StatesHeading);
+	CHECK(Rows[35].bHeading);
+	CHECK(Rows[36].Label == Text::SaveState.Label);
+	CHECK(Rows[37].Label == Text::LoadState.Label);
+	CHECK(Rows[38].Label == Text::NextSlot.Label);
+	CHECK(Rows[39].Label == Text::PreviousSlot.Label);
+	CHECK(Rows[40].Label == Text::TouchHeading);
+	CHECK(Rows[40].bHeading);
+	CHECK(Rows[41].Label == Text::TouchMovement.Label);
+	CHECK(Rows[41].Value == "D-pad");
+	CHECK(Rows[42].Label == Text::TouchOpacity.Label);
+	CHECK(Rows[42].Value == "100%");
+	CHECK(Rows[43].Label == Text::TouchVibration.Label);
+	CHECK(Rows[43].Value == OptionsText::On);
 	CHECK(Rows.back().Label == Text::ResetDevice[0]);
 	for (const std::string_view Label : ActionLabels)
 	{
@@ -169,6 +181,8 @@ TEST_CASE("The Controls page shows two keys of each button and camera action, of
 	CHECK(RowNamed(Page, Bindings, Text::PreviousSlot.Label).Cells[0].Key == "F6");
 	CHECK(RowNamed(Page, Bindings, Text::MessageLog.Label).Cells[0].Key == "L");
 	CHECK(RowNamed(Page, Bindings, Text::DeathblowList.Label).Cells[0].Key == "C");
+	CHECK(RowNamed(Page, Bindings, Text::SpeedUp.Label).Cells[0].Key.empty());
+	CHECK(RowNamed(Page, Bindings, Text::SlowDown.Label).Cells[0].Key.empty());
 	// What the button does, then the buttons that clear and swap, by their rows' names (the US discs' Triangle and Square).
 	CHECK(Cross.Help[0] == OptionsText::Fill(Text::Confirm.Help)[0]);
 	CHECK(Cross.Help[1] == OptionsText::Fill(Text::ClearAndSwap, {Text::Jump.Label, Text::Menu.Label}));
@@ -443,6 +457,21 @@ TEST_CASE("Every Controls row's words are in the game's font and fit beside its 
 					Fits(Page.Rows(Own));
 				}
 			}
+		}
+	});
+}
+
+TEST_CASE("A key row's help is one line in every language, for its second names the buttons that clear and swap", "[Menu][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	Testing::InEachMenuLanguage([](const FMesFont&)
+	{
+		for (const OptionsText::FRow* Row : ActionRows)
+		{
+			const auto Lines = OptionsText::Fill(Row->Help);
+			INFO(std::string_view(Row->Label) << ": " << Lines[0] << " / " << Lines[1]);
+			CHECK_FALSE(Lines[0].empty());
+			CHECK(Lines[1].empty());
 		}
 	});
 }

@@ -40,10 +40,10 @@ count on the characters who are there.
 
 ## Voices
 
-Put both discs of a supported English undub in `Games` to play with English text and Japanese voices. If the USA
-discs are there too, choose English, Japanese or Auto under **Options → Sound & Language → Voices**. Auto uses the
-voices of the version you're playing, which is the USA version when you have both. Changes apply from the next battle
-or movie.
+Put both discs of RyleFury's English undub (version 1.01) in `Games` to play with English text and Japanese voices. If
+the USA discs are there too, choose English, Japanese or Auto under **Options → Sound & Language → Voices**. Auto uses
+the voices of the version you're playing, which is the USA version when you have both. Changes apply from the next
+battle or movie.
 
 Movie subtitles come from the undub's discs or from Perfect Works Build. Under **Options → Sound & Language →
 Subtitles**, Auto shows them when a movie plays with Japanese voices, On always shows them and Off hides them. For

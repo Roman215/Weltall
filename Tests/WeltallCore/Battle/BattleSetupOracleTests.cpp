@@ -274,7 +274,7 @@ TEST_CASE("Battles are set up as Perfect Works Build's rebalanced party's Battle
 	CHECK(SetupDigest(*Disc, true) == RebalanceDigest);
 }
 
-TEST_CASE("In story mode every enemy waits longer than the party, but for those that always act first, and has no Ether", "[Battle][Content][Balance]")
+TEST_CASE("In story mode every enemy the story lets the party beat waits longer than it, but for those that always act first, and has no Ether", "[Battle][Content][Balance]")
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	constexpr uint16 ActsFirst = 0x0200;
@@ -282,10 +282,20 @@ TEST_CASE("In story mode every enemy waits longer than the party, but for those 
 	Balance.bStoryMode = true;
 	int32 First = 0;
 	int32 Later = 0;
+	int32 Kept = 0;
+	const auto MostHp = [](const FBattleContext& Context, std::size_t Slot)
+	{
+		return Context.Slots[Slot].InGear != 0 ? Context.Combatants[Slot].GearPart.MaxHp == 99999 : Context.Combatants[Slot].MaxHp == 9999;
+	};
 	SetUpEveryCase(*Disc, Balance, [&](const FBattleContext& Context, const FGameState&, const FPsxRandom&)
 		{
 			for (std::size_t Enemy = FBattleContext::PartySlotCount; Enemy < FBattleContext::SlotCount; ++Enemy)
 			{
+				if (MostHp(Context, Enemy))
+				{
+					Kept += Context.Combatants[Enemy].Agility != 0 ? 1 : 0;
+					continue;
+				}
 				CHECK(Context.Combatants[Enemy].Agility == 0);
 				CHECK(Context.Combatants[Enemy].Ether == 0);
 			}
@@ -293,7 +303,7 @@ TEST_CASE("In story mode every enemy waits longer than the party, but for those 
 			{
 				for (std::size_t Enemy = FBattleContext::PartySlotCount; Context.InBattle[Member] && Enemy < FBattleContext::SlotCount; ++Enemy)
 				{
-					if (!Context.InBattle[Enemy])
+					if (!Context.InBattle[Enemy] || MostHp(Context, Enemy))
 					{
 						continue;
 					}
@@ -305,4 +315,5 @@ TEST_CASE("In story mode every enemy waits longer than the party, but for those 
 		});
 	CHECK(First > 0);
 	CHECK(Later > 0);
+	CHECK(Kept > 0);
 }

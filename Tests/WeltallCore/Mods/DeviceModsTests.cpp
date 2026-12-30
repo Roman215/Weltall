@@ -8,8 +8,10 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace Weltall;
@@ -333,6 +335,26 @@ TEST_CASE("A folder holding nothing the game reads is refused and nothing of it 
 	CHECK_FALSE(fs::exists(Device.Incoming()));
 	DeleteRemovedMods(Device.Root);
 	CHECK(Device.Hidden().empty());
+}
+
+TEST_CASE("A mod added while a virus scanner still reads its files is moved into place once they are let go", "[Mods]")
+{
+	FDevice Device("weltall-device-mods-scanned");
+	Device.Pick("Assets/textures/HD/deeper/notes.txt");
+	Device.Pick("Assets/textures/HD/49b52d64-1a585016.png");
+	std::ifstream Scanner(Device.Incoming() / "Assets" / "textures" / "HD" / "deeper" / "notes.txt", std::ios::binary);
+	REQUIRE(Scanner.is_open());
+	std::thread Reading([&Scanner]
+	{
+		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		Scanner.close();
+	});
+	const FModAddition Added = AddMod(Device.Incoming(), Device.Root, "Weltall");
+	Reading.join();
+	INFO(Added.Detail);
+	CHECK(Added.Added);
+	CHECK(ListMods(Device.Root).size() == 1);
+	CHECK_FALSE(fs::exists(Device.Incoming()));
 }
 
 TEST_CASE("A pack is removed at once, Perfect Works when the game next starts, and anything not listed never", "[Mods]")

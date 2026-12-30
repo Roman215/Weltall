@@ -90,6 +90,13 @@ namespace Weltall
 			return Context.Balance.bStoryMode && FBattleContext::IsParty(Context.Action.ActorSlot) && !FBattleContext::IsParty(Context.Action.TargetSlot);
 		}
 
+		bool IsNotToBeBeaten(const FBattleCombatant& Enemy, bool bInGear)
+		{
+			constexpr uint16 MostHp = 9999;
+			constexpr uint32 MostGearHp = 99999;
+			return bInGear ? Enemy.GearPart.MaxHp == MostGearHp : Enemy.MaxHp == MostHp;
+		}
+
 		uint8 RollHit(FBattleContext& Context)
 		{
 			const FBattleCommand& Command = BattleRules::Command(Context);

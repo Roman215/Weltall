@@ -412,7 +412,7 @@ bool UKeyListenerSubsystem::TriggerChord(const FKey& Trigger, const TSet<FKey>& 
 			if (Chord && Trigger.GetFName() == FName(static_cast<int32>(Chord->Trigger.size()), Chord->Trigger.data())
 				&& Held.Contains(FKey(FName(static_cast<int32>(Chord->Modifier.size()), Chord->Modifier.data()))))
 			{
-				ChordsPressed |= static_cast<uint8>(1u << Index);
+				ChordsPressed |= 1u << Index;
 				return true;
 			}
 		}

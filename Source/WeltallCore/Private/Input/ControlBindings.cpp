@@ -180,6 +180,9 @@ namespace Weltall
 		Set(EControlAction::MessageLog, {"L", "Gamepad_LeftThumbstick"});
 		// Nor has the right one's in a battle, where the view cannot be moved.
 		Set(EControlAction::DeathblowList, {"C", "Gamepad_RightThumbstick"});
+		// The camera's buttons step the speed until the player gives it keys of its own.
+		Set(EControlAction::SpeedUp, {});
+		Set(EControlAction::SlowDown, {});
 		return Bindings;
 	}
 

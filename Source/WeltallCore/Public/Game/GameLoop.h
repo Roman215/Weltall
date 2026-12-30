@@ -79,6 +79,7 @@ namespace Weltall
 		/** How many programs the kernel has started: a new count is a new program, even one of the same kind. */
 		int32 ProgramRuns() const { return Runs; }
 		EBattleSpeed ExplorationSpeed() const { return ExplorationPace; }
+		void SetExplorationSpeed(EBattleSpeed Speed) { ExplorationPace = Speed; }
 		void ResetExplorationSpeed() { ExplorationPace = EBattleSpeed::Normal; }
 		/** Why the loop stopped, when it has. */
 		const std::optional<FError>& StopReason() const { return Stopped; }

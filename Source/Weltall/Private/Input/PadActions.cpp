@@ -16,7 +16,7 @@ namespace
 	constexpr const TCHAR* ActionNames[Weltall::ControlActionCount] = {TEXT("Up"), TEXT("Down"), TEXT("Left"), TEXT("Right"), TEXT("Cross"),
 		TEXT("Circle"), TEXT("Square"), TEXT("Triangle"), TEXT("L1"), TEXT("R1"), TEXT("L2"), TEXT("R2"), TEXT("Start"), TEXT("Select"),
 		TEXT("ViewTurn"), TEXT("ViewTilt"), TEXT("ViewZoom"), TEXT("ViewReset"), TEXT("SaveState"), TEXT("LoadState"), TEXT("NextStateSlot"),
-		TEXT("PreviousStateSlot"), TEXT("MessageLog"), TEXT("DeathblowList")};
+		TEXT("PreviousStateSlot"), TEXT("MessageLog"), TEXT("DeathblowList"), TEXT("SpeedUp"), TEXT("SlowDown")};
 
 	/** How far a wheel's notch zooms the view (halvings of the distance). */
 	constexpr float ZoomPerWheelNotch = 0.125f;
@@ -117,13 +117,13 @@ Weltall::FFieldViewInput UPadActions::ReadView(const UEnhancedPlayerInput& Input
 TArray<Weltall::EControlAction, TFixedAllocator<Weltall::PortActionCount>> UPadActions::ReadPortKeys(const UEnhancedPlayerInput& Input)
 {
 	TArray<EControlAction, TFixedAllocator<Weltall::PortActionCount>> Pressed;
-	uint8 Held = 0;
+	uint32 Held = 0;
 	for (int32 Key = 0; Key < Weltall::PortActionCount; ++Key)
 	{
 		const int32 Index = static_cast<int32>(EControlAction::SaveState) + Key;
 		if (Input.GetActionValue(Actions[Index]).Get<bool>())
 		{
-			Held |= static_cast<uint8>(1u << Key);
+			Held |= 1u << Key;
 			if ((PortKeysHeld & (1u << Key)) == 0)
 			{
 				Pressed.Add(static_cast<EControlAction>(Index));

@@ -3,8 +3,8 @@
 Weltall is a native port of *Xenogears* (PlayStation, 1998), rebuilt in Unreal Engine 5. It aims to feel like a
 modern PC release while keeping the original gameplay intact.
 
-You need your own copy of the game: the USA version, the original Japanese version or a supported English undub.
-Weltall doesn't include any game data.
+You need your own copy of the game: the USA version, the original Japanese version or RyleFury's English undub
+(version 1.01). Weltall doesn't include any game data.
 
 **Status:** The game is playable from start to finish on both discs, including the Battling arena, the movies and the
 ending. Its behavior has been checked against the original game's code, automated tests cover every map and story
@@ -135,9 +135,9 @@ itself. You can also choose either one under **Options → Display → Graphics 
 
 **USA version.** Plays with its English text and voices.
 
-**English undub.** Plays with English text and Japanese voices, with subtitles in the movies. If you have both the USA
-discs and the undub, choose the voices under **Options → Sound & Language → Voices**. **Subtitles** shows the movies'
-subtitles always, never, or only with Japanese voices.
+**English undub**, by RyleFury (version 1.01). Plays with English text and Japanese voices, with subtitles in the movies.
+If you have both the USA discs and the undub, choose the voices under **Options → Sound & Language → Voices**.
+**Subtitles** shows the movies' subtitles always, never, or only with Japanese voices.
 
 **Japanese version** (SLPS-01160 and SLPS-01161). Plays with its own text, voices and movies. ○ confirms and × cancels,
 as in the original. It has its own saves, in the `Japan` folder inside `Saves`. Disc 2 expansions need the USA version.
@@ -179,6 +179,7 @@ Weltall's own menus follow the game's language. To choose another, use **Options
 | Turn the camera | Mouse | Right stick |
 | Zoom | Mouse wheel | Right stick up and down |
 | Reset the camera | Middle mouse button | Right stick click |
+| Speed up, Slow down | None | None |
 
 With the Japanese version, the keyboard's keys do the same things, but a controller starts with the Japanese layout: ○
 confirms, × cancels, □ jumps and △ opens the menu.
@@ -192,7 +193,8 @@ You can change all of this under **Options → Controls**. A few settings there 
 - **Original PSX icons** always shows the PlayStation buttons.
 - **Button layout** can swap Confirm and Cancel, so that ○ confirms. **Japan** also swaps □ and △. The Japanese version starts
   with **Japan**, and you can choose **USA** there too.
-- To bind something to two buttons at once, hold one and press the other while setting it. This is handy for save states.
+- To bind something to two buttons at once, hold one and press the other while setting it. This is handy for save states and
+  for changing the speed.
 
 #### Steam Controller
 
@@ -208,6 +210,10 @@ at. Story battles always start at normal speed, and timed dialogue stays up long
 
 For the rest of the game, turn on **Options → Modding → Field fast-forward**. R1 and L1 then change the speed on the
 field and the world map too, cutscenes included. The camera stays on the mouse and the right stick.
+
+If you'd rather keep turning the camera with L1 and R1, set your own buttons under **Options → Controls**: **Speed up**,
+**Slow down** or both. L1 and R1 then turn the camera again, and only change the speed in battle. If you set just one of
+the two, it goes through all the speeds in turn.
 
 ### Party order
 
@@ -420,9 +426,9 @@ running, or on the virtual device named in `ANDROID_AVD`, with the disc image in
 `python Scripts/package_sdl.py` builds its Windows and Linux packages. The macOS app is built on GitHub by
 `.github/workflows/apple.yml`.
 
-`python Scripts/release.py 1.1.3` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
+`python Scripts/release.py 1.1.4` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
 macOS app GitHub built from the same commit, and creates a draft release on GitHub with the downloads and the release notes.
-It uses the GitHub CLI. `python Scripts/release.py 1.1.3-test1 --archives-only` builds a version for testers instead and
+It uses the GitHub CLI. `python Scripts/release.py 1.1.4-test1 --archives-only` builds a version for testers instead and
 only writes its files to `out/releases`.
 
 ## Credits

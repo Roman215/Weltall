@@ -14,6 +14,11 @@ namespace Weltall
 	{
 		/** Story mode, and the action is a party member's on an enemy: its damage lands, whatever the enemy dodges or takes in. */
 		bool LandsInStoryMode(const FBattleContext& Context);
+		/**
+		 * Whether an enemy has exactly the most HP the game gives: its own way of keeping one up that the story does not let the
+		 * party beat, or not yet. A mod's may have more. Story mode changes nothing of such an enemy.
+		 */
+		bool IsNotToBeBeaten(const FBattleCombatant& Enemy, bool bInGear);
 		/** The hit roll: 1 hit, 2 halved, 3 miss, 5 sure hit (the element step may make it 4, absorbed). */
 		uint8 RollHit(FBattleContext& Context);
 		/** The attack and defense of an on-foot hit, before the buffs and the element. */

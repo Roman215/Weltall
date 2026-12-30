@@ -60,7 +60,7 @@ private:
 	FDelegateHandle ConnectionChanged;
 	FDelegateHandle ActivationChanged;
 	FDelegateHandle Backgrounded;
-	uint8 ChordsPressed = 0;
+	uint32 ChordsPressed = 0;
 	uint16 PendingTouch = 0;
 	bool bListening = false;
 	bool bCaptureTouchChords = false;

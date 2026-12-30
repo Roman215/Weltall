@@ -253,7 +253,7 @@ namespace Weltall::OptionsText
 		inline constexpr std::array<FWords, 3> ArenaRulesValues{"Original", "Basic", "Expert"};
 		inline constexpr FRow DamageCap{"Damage cap", "Turn this off to let one hit do more than 9999 damage. Enemies can too."};
 		inline constexpr FRow StoryMode{"Story mode", "Beat enemies in one hit, with no random battles. Battles you must lose don't change."};
-		inline constexpr FRow ExplorationFastForward{"Field fast-forward", "Camera left and right change the speed outside battle too, cutscenes included."};
+		inline constexpr FRow ExplorationFastForward{"Field fast-forward", "Camera left and right, or keys set in Controls, change speed outside battle too."};
 		inline constexpr FRow SystemId{"System ID", "Adds the transformations from HexBreaker's System ID mod. Spoils the story."};
 		inline constexpr std::array<FWords, 5> EncounterValues{"None", "1/4", "1/2", "Normal", "2x"};
 		inline constexpr FWords Mods = "Mods";
@@ -541,7 +541,9 @@ namespace Weltall::OptionsText
 		inline constexpr FRow Map{"Map", "Show the map."};
 		/** The port's own keys, beside the buttons. */
 		inline constexpr FRow MessageLog{"Message log", "Read recent dialogue again."};
-		inline constexpr FRow DeathblowList{"Deathblow list", "See Deathblows and progress in battle."};
+		inline constexpr FRow DeathblowList{"Deathblow list", "See Deathblows during battle."};
+		inline constexpr FRow SpeedUp{"Speed up", "Battle and Field fast-forward."};
+		inline constexpr FRow SlowDown{"Slow down", "Step back to normal speed."};
 		/** The free camera's rows. */
 		inline constexpr FRow Rotate{"Rotate", "Turn the camera."};
 		inline constexpr FRow Tilt{{"Tilt", "Tilt the camera"}, "Tilt the camera up or down."};

@@ -5,6 +5,7 @@
 #include "Game/BattleGameProgram.h"
 #include "Game/DeathblowListScreen.h"
 #include "Game/GameLoop.h"
+#include "Game/GamePace.h"
 #include "Game/GameSession.h"
 #include "Game/KernelState.h"
 #include "Game/MessageLogScreen.h"
@@ -27,6 +28,11 @@ namespace Weltall
 		if (Action == EControlAction::DeathblowList)
 		{
 			ToggleDeathblowList();
+			return;
+		}
+		if (Action == EControlAction::SpeedUp || Action == EControlAction::SlowDown)
+		{
+			StepSpeed(Action == EControlAction::SpeedUp);
 			return;
 		}
 		if (StateSlots == nullptr || !Console || !GameLoop || HoldsGame())
@@ -168,6 +174,26 @@ namespace Weltall
 		const FMesResident& Text = Console->Text();
 		LogScreen = std::make_unique<FMessageLogScreen>(*MessageLog, Text.Font, Text.TextClut, Console->Kernel().WindowColour);
 		LogWheel = 0.0f;
+	}
+
+	void FGameRun::StepSpeed(bool bFaster)
+	{
+		if (!Console || !GameLoop || HasStopped() || HoldsGame())
+		{
+			return;
+		}
+		const FPlayerSettings& Settings = Console->Settings();
+		// With a key for one way alone the speeds go round, or it would leave the player at the last.
+		const bool bRound = Settings.Controls.Keys(bFaster ? EControlAction::SlowDown : EControlAction::SpeedUp).empty();
+		const int32 Steps = bFaster ? 1 : -1;
+		if (IsBattleFought(*GameLoop))
+		{
+			Console->BattleSpeed() = StepBattleSpeed(Console->BattleSpeed(), Steps, bRound);
+		}
+		else if (CanFastForwardExploration(*GameLoop, Settings))
+		{
+			GameLoop->SetExplorationSpeed(StepBattleSpeed(GameLoop->ExplorationSpeed(), Steps, bRound));
+		}
 	}
 
 	void FGameRun::ToggleDeathblowList()

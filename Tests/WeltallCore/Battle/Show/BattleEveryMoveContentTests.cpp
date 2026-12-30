@@ -1,3 +1,4 @@
+#include "Battle/BattleEnd.h"
 #include "Battle/BattleRuntime.h"
 #include "Battle/BattleScene.h"
 #include "Battle/Show/BattlePresentation.h"
@@ -581,8 +582,8 @@ namespace
 	constexpr int32 BattleStartLimit = 600;
 	constexpr uint8 InGearFlag = 0x80;
 
-	/** Asks for the battle as its map's script would, the party with plenty of HP and in its gears where an enemy rides one. */
-	void AskForBattle(FGameLoop& Loop, FGameSession& Session, const FStoryBattle& Wanted, bool bEvent)
+	/** Asks for the battle as its map's script would, the party in its gears where an enemy rides one, and with plenty of HP unless it is to lose. */
+	void AskForBattle(FGameLoop& Loop, FGameSession& Session, const FStoryBattle& Wanted, bool bEvent, bool bPlenty = true)
 	{
 		FGameState& State = Session.Game();
 		FEventContext& Context = Loop.Field()->Runtime().Context();
@@ -599,7 +600,7 @@ namespace
 		}
 		for (const uint8 Member : Wanted.Party)
 		{
-			if (Member != NoMember)
+			if (Member != NoMember && bPlenty)
 			{
 				Refill(State, Member);
 			}
@@ -734,9 +735,10 @@ namespace
 
 	/**
 	 * The battle fought in story mode by the same party of a new game, whose player only strikes and goes on: it must be won,
-	 * its event's scenes play through and the story come back to a field or go on to a movie.
+	 * or lost where the story has the party fall, which its event then takes for won; its event's scenes play through and the
+	 * story come back to a field or go on to a movie.
 	 */
-	void CheckStoryMode(const FPlayedGame& Game, const FStoryBattle& Wanted, bool bEvent)
+	void CheckStoryMode(const FPlayedGame& Game, const FStoryBattle& Wanted, bool bEvent, bool bLost = false)
 	{
 		INFO("map " << Wanted.Map << ", formation " << int32(Wanted.Formation));
 		auto Sound = FGameSoundSession::Start(*Game.Discs[0].Iso);
@@ -753,6 +755,7 @@ namespace
 		REQUIRE(Looped);
 		FGameLoop& Loop = **Looped;
 		bool bFought = false;
+		bool bFallen = false;
 		uint8 End = BattleEnd::Running;
 		for (int32 Count = 0;; ++Count)
 		{
@@ -763,6 +766,7 @@ namespace
 				const FBattleRuntime& Battle = Loop.Battle()->Runtime();
 				bFought = bFought || Battle.IsFought();
 				Held = (Count & 1) == 0 ? Striking(Battle) : FPadState{};
+				bFallen = bFallen || IsPartyDown(Battle.Context());
 				if (Battle.Context().End != BattleEnd::Running)
 				{
 					End = Battle.Context().End;
@@ -774,7 +778,7 @@ namespace
 			}
 			else if (!bFought && Loop.Field() != nullptr && Loop.Field()->Runtime().Context().bFieldRunning)
 			{
-				AskForBattle(Loop, Session, Wanted, bEvent);
+				AskForBattle(Loop, Session, Wanted, bEvent, !bLost);
 			}
 			const std::vector<FPadState> PerVblank(static_cast<std::size_t>(Loop.VblanksPerFrame()), Game.PadLike(Held));
 			Unheard.Advance(PsxTiming::FrameSeconds * static_cast<double>(PerVblank.size()));
@@ -784,6 +788,7 @@ namespace
 			}
 		}
 		CHECK(End == BattleEnd::Won);
+		CHECK(bFallen == bLost);
 	}
 
 	void CheckStoryMode(const FIso9660& Disc, std::span<const FStoryBattle> Battles, bool bEvent, std::size_t First, std::size_t Count)
@@ -1598,6 +1603,17 @@ TEST_CASE("Story battles without events are won in story mode, part 4", "[Battle
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	CheckStoryMode(*Disc, StoryBattles, false, 63, 21);
+}
+
+TEST_CASE("The battles the party is meant to lose are lost in story mode too", "[Battle][Content][Balance]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	auto Opened = FPlayedGame::Open(&*Disc, FindDisc(EDiscRelease::UsaDisc2));
+	REQUIRE(Opened);
+	for (const FStoryBattle& Lost : LostBattles)
+	{
+		CheckStoryMode(*Opened, Lost, true, true);
+	}
 }
 
 TEST_CASE("Story battles with events are won in story mode, part 1", "[Battle][Content][Balance]")

@@ -127,7 +127,7 @@ namespace Weltall
 		{
 			ResetExplorationSpeed();
 		}
-		if (!CanFastForwardExploration(*this, Settings)
+		if (!ShouldersStepExploration(*this, Settings)
 			|| std::none_of(HeldPerVblank.begin(), HeldPerVblank.end(), [](FPadState Held) { return (Held.Buttons & SpeedButtons) != 0; }))
 		{
 			HeldBefore = HeldPerVblank.back().Buttons;

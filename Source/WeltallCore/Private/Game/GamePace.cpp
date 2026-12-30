@@ -35,6 +35,11 @@ namespace Weltall
 		return Map != nullptr && Map->TicksMap() && Map->Runtime().LastFrame() != EWorldMapFrame::Paused;
 	}
 
+	bool ShouldersStepExploration(const FGameLoop& Loop, const FPlayerSettings& Settings)
+	{
+		return !Settings.Controls.HasSpeedKeys() && CanFastForwardExploration(Loop, Settings);
+	}
+
 	EBattleSpeed ActiveGameSpeed(const FGameLoop& Loop, const FPlayerSettings& Settings)
 	{
 		if (IsBattleFought(Loop))

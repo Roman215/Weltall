@@ -252,10 +252,11 @@ bool FRenderStaging::Parse(const FString& Params, FRenderStaging& Staging)
 			const TMap<FString, Weltall::EControlAction> Named{{TEXT("Save"), Weltall::EControlAction::SaveState},
 				{TEXT("Load"), Weltall::EControlAction::LoadState}, {TEXT("Next"), Weltall::EControlAction::NextStateSlot},
 				{TEXT("Previous"), Weltall::EControlAction::PreviousStateSlot}, {TEXT("Log"), Weltall::EControlAction::MessageLog},
-				{TEXT("Deathblows"), Weltall::EControlAction::DeathblowList}};
+				{TEXT("Deathblows"), Weltall::EControlAction::DeathblowList}, {TEXT("Faster"), Weltall::EControlAction::SpeedUp},
+				{TEXT("Slower"), Weltall::EControlAction::SlowDown}};
 			if (!Press.Split(TEXT(":"), &At, &Key) || !At.IsNumeric() || !Named.Contains(Key))
 			{
-				UE_LOG(LogRenderStaging, Error, TEXT("-StateKeys takes S:Key, each after a ',', Key Save, Load, Next, Previous, Log or Deathblows: '%s'"), *Press);
+				UE_LOG(LogRenderStaging, Error, TEXT("-StateKeys takes S:Key, each after a ',', Key Save, Load, Next, Previous, Log, Deathblows, Faster or Slower: '%s'"), *Press);
 				return false;
 			}
 			Staging.StateKeys.Add({FCString::Atod(*At), Named[Key]});

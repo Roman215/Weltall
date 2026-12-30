@@ -51,42 +51,30 @@ PROJECT_VERSION = re.compile(r"^ProjectVersion=(.*)$", re.MULTILINE)
 
 NOTES = """\
 Weltall {version} is a native port of *Xenogears* (PlayStation, 1998), rebuilt in Unreal Engine 5. You need your own copy
-of the game: the USA version, the original Japanese version or a supported English undub. No game data is included.
+of the game: the USA version, the original Japanese version or RyleFury's English undub (version 1.01). No game data is
+included.
 
 ## What's new
 
-### Xenogears HD
+### Speed
 
-- On a Mac, the pack's characters, portraits and shadows no longer have stripes across them.
-  [Issue #98](https://github.com/Roman215/Weltall/issues/98)
-- Characters no longer flash back to their old pictures as a battle starts.
-  [Issue #96](https://github.com/Roman215/Weltall/issues/96)
-- Characters you've switched to another look on the party order screen use the pack's pictures too.
+- You can set your own buttons for changing the speed: **Speed up** and **Slow down**, under **Options → Controls**. L1 and
+  R1 then keep turning the camera while Field fast-forward is on.
 
-### Deathblow list
+### Battles
 
-- Press C, or click the right stick, during a battle to see your Deathblows: the buttons for each, and how far along you are
-  with the ones you haven't learned. [Issue #95](https://github.com/Roman215/Weltall/issues/95)
+- Fixed the battle with the Giant Wels stopping Weltall if you hit it with an Ether before its first turn.
+- With Story mode on, the battle against the red Gear that you're meant to lose no longer goes on forever.
+  [Issue #99](https://github.com/Roman215/Weltall/issues/99)
 
-### World map
+### Mods
 
-- Fixed the Yggdrasil not moving once you board it, after changing the party's order, gears or looks on the world map.
-  [Issue #97](https://github.com/Roman215/Weltall/issues/97)
+- Adding a mod or a texture pack no longer fails if your virus scanner is still checking its files.
 
-### System ID
+### Menus
 
-- In his gear, Id can now use all three Infinity attacks, whatever Fei has learned, and stays Id through all three turns of
-  Infinity. [Issue #92](https://github.com/Roman215/Weltall/issues/92)
-- Id keeps his own Deathblows on the mod's discs when you also use Perfect Works Build, with its rebalance too.
-
-### Translations
-
-- The German translation by Helsionium (version 1.03) works now, and Weltall's own menus are in German too.
-- French: Member Change shows the label for EP correctly again.
-
-### Controllers
-
-- If you put a controller down while it's vibrating and pick up another, the first one stops.
+- Some descriptions on the Options screen no longer lose their last words. Most of these were in French, Italian, Spanish and
+  Portuguese.
 
 ## Playing
 

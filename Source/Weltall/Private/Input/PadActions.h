@@ -68,7 +68,7 @@ private:
 
 	bool bResetHeld = false;
 	/** Which of the port's own keys were held at the last read, a bit each in the actions' order. */
-	uint8 PortKeysHeld = 0;
+	uint32 PortKeysHeld = 0;
 	/** The bindings' sensitivities as the view's scales: degrees for a count of the mouse, and the stick's rates' factor. */
 	float MouseDegrees = Weltall::MouseDegreesPerCount(Weltall::DefaultSensitivity);
 	float StickScale = 1.0f;

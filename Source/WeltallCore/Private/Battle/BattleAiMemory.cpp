@@ -3,6 +3,8 @@
 #include "Battle/BattleRules.h"
 #include "Game/GameState.h"
 
+#include <type_traits>
+
 namespace Weltall::BattleAiMemory
 {
 	namespace
@@ -119,6 +121,11 @@ namespace Weltall::BattleAiMemory
 			return Pointer;
 		}
 
+		/** Where each byte field lies in a combatant, by its number. */
+		constexpr uint8 ByteFieldCount = 24;
+		constexpr std::array<uint16, ByteFieldCount> ByteFieldOffsets{0x04, 0x56, 0xE0, 0xE3, 0x58, 0x59, 0x5A, 0x2D, 0x5D, 0x5B, 0x5C, 0x5E,
+			0x5F, 0x60, 0x61, 0x64, 0x65, 0x66, 0x67, 0x13C, 0xB6, 0x140, 0x141, 0x142};
+
 		/** Where each word field lies in a combatant, by its number. */
 		constexpr uint8 WordFieldCount = 24;
 		constexpr std::array<uint16, WordFieldCount> WordFieldOffsets{0x4E, 0x4C, 0x7C, 0x7E, 0x80, 0x82, 0x84, 0x86, 0x88, 0x8A, 0x8C, 0x8E,
@@ -131,6 +138,56 @@ namespace Weltall::BattleAiMemory
 		constexpr bool ResultFillsPastCombatants(uint16 Offset)
 		{
 			return (Offset >= 0x3C && Offset + 1 < 0x58) || (Offset >= 0x70 && Offset + 1 < 0x88);
+		}
+
+		/** Where the party's command tables begin past the combatants, the first member's first. */
+		constexpr std::size_t CommandsPastCombatants = 0x88;
+
+		/** Calls Act with the member of the first member's commands that holds the byte at Offset past the combatants, and the byte's shift in it; false when none does. */
+		template <typename FAct>
+		bool WithCommandByte(FBattleContext& Context, std::size_t Offset, FAct&& Act)
+		{
+			if (Offset < CommandsPastCombatants)
+			{
+				return false;
+			}
+			const std::size_t Within = (Offset - CommandsPastCombatants) % FBattleCommand::RecordSize;
+			const int32 Number = static_cast<int32>((Offset - CommandsPastCombatants) / FBattleCommand::RecordSize);
+			bool bFound = false;
+			VisitBattleCommandLayout(Context.Commands[FBattleContext::PartyCommandIndex(0, Number)],
+				[&](std::size_t At, auto& Member)
+				{
+					if (Within >= At && Within < At + sizeof(Member))
+					{
+						Act(Member, static_cast<int32>(8 * (Within - At)));
+						bFound = true;
+					}
+				});
+			return bFound;
+		}
+
+		/** A byte an empty mask's slot has for its combatant's; faults where the battle keeps nothing there. */
+		uint8 ReadPastCombatants(FBattleContext& Context, std::size_t Offset)
+		{
+			uint8 Value = 0;
+			if (!WithCommandByte(Context, Offset, [&Value](const auto& Member, int32 Shift) { Value = static_cast<uint8>(static_cast<uint32>(Member) >> Shift); }))
+			{
+				Context.Fault = EBattleFault::SlotOutsideBattle;
+			}
+			return Value;
+		}
+
+		void WritePastCombatants(FBattleContext& Context, std::size_t Offset, uint8 Value)
+		{
+			const auto Write = [Value](auto& Member, int32 Shift)
+			{
+				const uint32 Others = static_cast<uint32>(Member) & ~(uint32{0xFF} << Shift);
+				Member = static_cast<std::remove_reference_t<decltype(Member)>>(Others | static_cast<uint32>(Value) << Shift);
+			};
+			if (!WithCommandByte(Context, Offset, Write))
+			{
+				Context.Fault = EBattleFault::SlotOutsideBattle;
+			}
 		}
 
 		uint16* WordFieldPointer(FBattleContext& Context, uint8 Slot, uint8 Field)
@@ -231,12 +288,21 @@ namespace Weltall::BattleAiMemory
 
 	uint8 ByteField(FBattleContext& Context, uint8 Slot, uint8 Field)
 	{
+		if (Slot == NoSlot && Field < ByteFieldCount)
+		{
+			return ReadPastCombatants(Context, ByteFieldOffsets[Field]);
+		}
 		const uint8* Pointer = ByteFieldPointer(Context, Slot, Field);
 		return Pointer != nullptr ? *Pointer : 0;
 	}
 
 	void SetByteField(FBattleContext& Context, uint8 Slot, uint8 Field, uint8 Value)
 	{
+		if (Slot == NoSlot && Field < ByteFieldCount)
+		{
+			WritePastCombatants(Context, ByteFieldOffsets[Field], Value);
+			return;
+		}
 		if (uint8* Pointer = ByteFieldPointer(Context, Slot, Field))
 		{
 			*Pointer = Value;
@@ -245,9 +311,12 @@ namespace Weltall::BattleAiMemory
 
 	uint16 WordField(FBattleContext& Context, uint8 Slot, uint8 Field)
 	{
-		if (Slot == NoSlot && Field < WordFieldCount && ResultFillsPastCombatants(WordFieldOffsets[Field]))
+		if (Slot == NoSlot && Field < WordFieldCount)
 		{
-			return 0;
+			const std::size_t Offset = WordFieldOffsets[Field];
+			return ResultFillsPastCombatants(WordFieldOffsets[Field])
+				? uint16{0}
+				: static_cast<uint16>(ReadPastCombatants(Context, Offset) | ReadPastCombatants(Context, Offset + 1) << 8);
 		}
 		const uint16* Pointer = WordFieldPointer(Context, Slot, Field);
 		return Pointer != nullptr ? *Pointer : 0;
@@ -255,6 +324,12 @@ namespace Weltall::BattleAiMemory
 
 	void SetWordField(FBattleContext& Context, uint8 Slot, uint8 Field, uint16 Value)
 	{
+		if (Slot == NoSlot && Field < WordFieldCount)
+		{
+			WritePastCombatants(Context, WordFieldOffsets[Field], static_cast<uint8>(Value));
+			WritePastCombatants(Context, WordFieldOffsets[Field] + std::size_t{1}, static_cast<uint8>(Value >> 8));
+			return;
+		}
 		if (uint16* Pointer = WordFieldPointer(Context, Slot, Field))
 		{
 			*Pointer = Value;

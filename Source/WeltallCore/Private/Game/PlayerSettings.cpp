@@ -427,7 +427,7 @@ namespace Weltall
 				"controls.cross", "controls.circle", "controls.square", "controls.triangle", "controls.l1", "controls.r1", "controls.l2", "controls.r2",
 				"controls.start", "controls.select", "controls.view_turn", "controls.view_tilt", "controls.view_zoom", "controls.view_reset",
 				"controls.save_state", "controls.load_state", "controls.next_state_slot", "controls.previous_state_slot", "controls.message_log",
-				"controls.deathblow_list"};
+				"controls.deathblow_list", "controls.speed_up", "controls.slow_down"};
 			for (std::size_t Action = 0; Action < ActionKeys.size(); ++Action)
 			{
 				Visitor.Keys(ActionKeys[Action], Bindings[Action]);

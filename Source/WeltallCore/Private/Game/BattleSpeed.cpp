@@ -26,10 +26,20 @@ namespace Weltall
 		return Speeds[static_cast<std::size_t>(Speed)].Name;
 	}
 
+	EBattleSpeed StepBattleSpeed(EBattleSpeed Speed, int32 Steps, bool bRound)
+	{
+		const int32 Stepped = static_cast<int32>(Speed) + Steps;
+		if (bRound)
+		{
+			return static_cast<EBattleSpeed>((Stepped % BattleSpeedCount + BattleSpeedCount) % BattleSpeedCount);
+		}
+		return static_cast<EBattleSpeed>(std::clamp(Stepped, 0, BattleSpeedCount - 1));
+	}
+
 	EBattleSpeed StepBattleSpeed(EBattleSpeed Speed, FPadState Pressed)
 	{
 		const int32 Faster = (Pressed.Buttons & FPadState::Bit(EPadButton::R1)) != 0 ? 1 : 0;
 		const int32 Slower = (Pressed.Buttons & FPadState::Bit(EPadButton::L1)) != 0 ? 1 : 0;
-		return static_cast<EBattleSpeed>(std::clamp(static_cast<int32>(Speed) + Faster - Slower, 0, BattleSpeedCount - 1));
+		return StepBattleSpeed(Speed, Faster - Slower, false);
 	}
 }

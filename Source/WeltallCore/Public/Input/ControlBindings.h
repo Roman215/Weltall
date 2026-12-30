@@ -11,7 +11,7 @@
 
 namespace Weltall
 {
-	/** What the player's keys and buttons do: press one of the PlayStation controller's buttons, move the field's view, or save and load states. */
+	/** What the player's keys and buttons do: press one of the PlayStation controller's buttons, move the field's view, or act on the port's own features. */
 	enum class EControlAction : uint8
 	{
 		Up,
@@ -43,16 +43,22 @@ namespace Weltall
 		MessageLog,
 		/** The party's Deathblows opened over a battle, or closed (DeathblowListScreen.h). */
 		DeathblowList,
+		/** The game a step faster, or back toward its own pace (BattleSpeed.h). */
+		SpeedUp,
+		SlowDown,
 	};
 
-	inline constexpr int32 ControlActionCount = 24;
-	/** The port's own keys, which the game's controller has no button for, from SaveState on: the save states', the message log's and the Deathblow list's. */
-	inline constexpr int32 PortActionCount = 6;
+	inline constexpr int32 ControlActionCount = 26;
+	/**
+	 * The port's own keys, which the game's controller has no button for, from SaveState on: the save states', the message
+	 * log's, the Deathblow list's and the speed's.
+	 */
+	inline constexpr int32 PortActionCount = 8;
 
 	/** Whether an action is one of the port's own keys (PortActionCount), acted on once as it is pressed. */
 	inline constexpr bool IsPortAction(EControlAction Action)
 	{
-		return Action >= EControlAction::SaveState && Action <= EControlAction::DeathblowList;
+		return Action >= EControlAction::SaveState && Action <= EControlAction::SlowDown;
 	}
 
 	/**
@@ -255,6 +261,9 @@ namespace Weltall
 
 		/** The Slot-th key of a family bound to Action, empty when it has fewer. */
 		WELTALLCORE_API std::string_view KeyAt(EControlAction Action, EInputFamily Family, int32 Slot) const;
+
+		/** Whether the speed has a key of its own, which leaves the camera's buttons to the camera outside a battle. */
+		bool HasSpeedKeys() const { return !Keys(EControlAction::SpeedUp).empty() || !Keys(EControlAction::SlowDown).empty(); }
 
 		/** How many keys of a family are bound to Action. */
 		WELTALLCORE_API int32 Count(EControlAction Action, EInputFamily Family) const;

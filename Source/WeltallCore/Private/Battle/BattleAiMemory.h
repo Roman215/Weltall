@@ -25,13 +25,17 @@ namespace Weltall::BattleAiMemory
 	/** The first slot of a mask, 11 when it has none of the eleven. */
 	uint8 FirstSlot(uint16 Mask);
 
-	/** A combatant's byte and word fields by the number the scripts give them; slot 11 or a number past the table faults. */
+	/**
+	 * A combatant's byte and word fields by the number the scripts give them; a number past the table faults. Slot 11, an
+	 * empty mask's, reaches the memory after the combatants as in the game: the result screen's arrays and the first
+	 * member's commands. It faults where the battle keeps nothing there.
+	 */
 	uint8 ByteField(FBattleContext& Context, uint8 Slot, uint8 Field);
 	void SetByteField(FBattleContext& Context, uint8 Slot, uint8 Field, uint8 Value);
 	uint16 WordField(FBattleContext& Context, uint8 Slot, uint8 Field);
 	void SetWordField(FBattleContext& Context, uint8 Slot, uint8 Field, uint16 Value);
 
-	/** The stage group a slot stands in; slot 11 faults. */
+	/** The stage group a slot stands in; slot 11's is the byte the game reads after the slot records. */
 	uint8 Group(FBattleContext& Context, uint8 Slot);
 
 	/** In the battle, shown, not knocked out, out or playing dead, and without the pickers' exemption unless allowed. */

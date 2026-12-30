@@ -65,6 +65,11 @@ TEST_CASE("R1 steps the battle speed up and L1 back toward the game's pace, no f
 	CHECK(StepBattleSpeed(Speed, FPadState{static_cast<uint16>(L1.Buttons | R1.Buttons)}) == EBattleSpeed::Double);
 	Speed = StepBattleSpeed(Speed, L1);
 	CHECK(Speed == EBattleSpeed::Normal);
+	// Round, past either end from the other one.
+	CHECK(StepBattleSpeed(EBattleSpeed::Quadruple, 1, true) == EBattleSpeed::Normal);
+	CHECK(StepBattleSpeed(EBattleSpeed::Normal, 1, true) == EBattleSpeed::Double);
+	CHECK(StepBattleSpeed(EBattleSpeed::Normal, -1, true) == EBattleSpeed::Quadruple);
+	CHECK(StepBattleSpeed(EBattleSpeed::Double, -1, true) == EBattleSpeed::Normal);
 }
 
 TEST_CASE("The battle speed's mark is two arrowheads over the speed in the game's font, ending at its screen's right edge", "[Game][Content]")

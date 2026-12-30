@@ -67,12 +67,15 @@ TEST_CASE("A key's family and direction come from its name", "[Input]")
 TEST_CASE("The default bindings put a key on one action and every button on both families", "[Input]")
 {
 	const FControlBindings Bindings = FControlBindings::Defaults();
-	// The tilt is a setting: nothing tilts the view unless the player binds it.
+	// The tilt is a setting: nothing tilts the view unless the player binds it. Nor has the speed keys of its own.
 	CHECK(Bindings.Keys(EControlAction::ViewTilt).empty());
+	CHECK(Bindings.Keys(EControlAction::SpeedUp).empty());
+	CHECK(Bindings.Keys(EControlAction::SlowDown).empty());
+	CHECK_FALSE(Bindings.HasSpeedKeys());
 	for (int32 Action = 0; Action < ControlActionCount; ++Action)
 	{
 		const EControlAction Each = static_cast<EControlAction>(Action);
-		if (Each == EControlAction::ViewTilt)
+		if (Each == EControlAction::ViewTilt || Each == EControlAction::SpeedUp || Each == EControlAction::SlowDown)
 		{
 			continue;
 		}
@@ -112,6 +115,8 @@ TEST_CASE("The default bindings put a key on one action and every button on both
 	CHECK(IsPortAction(EControlAction::SaveState));
 	CHECK(IsPortAction(EControlAction::MessageLog));
 	CHECK(IsPortAction(EControlAction::DeathblowList));
+	CHECK(IsPortAction(EControlAction::SpeedUp));
+	CHECK(IsPortAction(EControlAction::SlowDown));
 	CHECK_FALSE(IsPortAction(EControlAction::ViewReset));
 	CHECK_FALSE(IsViewAxis(EControlAction::LoadState));
 }

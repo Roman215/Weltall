@@ -209,6 +209,12 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Defaults, "controls.view_zoom") == "MouseWheelAxis -Gamepad_RightY");
 	CHECK(ValueOf(Defaults, "controls.message_log") == "L Gamepad_LeftThumbstick");
 	CHECK(ValueOf(Defaults, "controls.deathblow_list") == "C Gamepad_RightThumbstick");
+	CHECK(ValueOf(Defaults, "controls.speed_up").empty());
+	CHECK(ValueOf(Defaults, "controls.slow_down").empty());
+	const FControlBindings Speeds = ReadPlayerSettings("controls.speed_up = F3 Gamepad_Special_Left+Gamepad_RightShoulder\n").Controls;
+	CHECK(Speeds.Keys(EControlAction::SpeedUp) == std::vector<std::string>{"F3", "Gamepad_Special_Left+Gamepad_RightShoulder"});
+	CHECK(Speeds.HasSpeedKeys());
+	CHECK(Speeds.FirstKey(EControlAction::R1, EInputFamily::Gamepad) == "Gamepad_RightShoulder");
 	CHECK(ReadPlayerSettings("controls.view_reset = MiddleMouseButton Gamepad_RightThumbstick\ncontrols.start = C\n").Controls.Keys(EControlAction::DeathblowList)
 		== std::vector<std::string>{"Gamepad_RightThumbstick"});
 	CHECK(ReadPlayerSettings("controls.message_log = H\n").Controls.Keys(EControlAction::MessageLog) == std::vector<std::string>{"H"});

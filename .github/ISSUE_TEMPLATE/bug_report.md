@@ -11,7 +11,7 @@ Describe the problem and what you expected to happen.
 Where were you in the game? What did you do just before the problem? Include steps to reproduce it if you can.
 
 **Versions**
-Which download of Weltall are you using? The file name is enough, for example `Weltall-1.1.3-Windows-x64.zip`. Which version of the game do you play: USA, Japanese, the undub or a translation? Do you use any mods or texture packs?
+Which download of Weltall are you using? The file name is enough, for example `Weltall-1.1.4-Windows-x64.zip`. Which version of the game do you play: USA, Japanese, the undub or a translation? Do you use any mods or texture packs?
 
 **Log or crash report**
 - **The game stopped with an error message:** attach the log file it names. On Android, tap **Save the log** and attach the zip file.

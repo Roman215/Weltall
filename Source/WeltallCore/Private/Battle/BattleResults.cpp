@@ -55,21 +55,15 @@ namespace Weltall
 			return static_cast<int32>(static_cast<int16>(Value)) - static_cast<int32>(static_cast<int16>(Amount)) < 1;
 		}
 
-		/**
-		 * Story mode: a hit of the party's fells its enemy, whatever it did, but one with exactly the most HP the game gives:
-		 * its own way of keeping an enemy up that the story does not let the party beat, or not yet. A mod's may have more.
-		 */
+		/** Story mode: a hit of the party's fells its enemy, whatever it did, but one the story does not let it beat. */
 		bool FallsToOneHit(const FBattleContext& Context, std::size_t Slot, uint8 Result)
 		{
-			constexpr uint16 MostHp = 9999;
-			constexpr uint32 MostGearHp = 99999;
 			if (!Context.Balance.bStoryMode || Slot < FBattleContext::PartySlotCount || !FBattleContext::IsParty(Context.Action.ActorSlot)
 				|| (Result != BattleResults::HpDamage && Result != BattleResults::HalvedDamage))
 			{
 				return false;
 			}
-			const FBattleCombatant& Enemy = Context.Combatants[Slot];
-			return Context.Slots[Slot].InGear != 0 ? Enemy.GearPart.MaxHp != MostGearHp : Enemy.MaxHp != MostHp;
+			return !BattleSteps::IsNotToBeBeaten(Context.Combatants[Slot], Context.Slots[Slot].InGear != 0);
 		}
 
 		void KnockOut(FBattleContext& Context, std::size_t Slot)

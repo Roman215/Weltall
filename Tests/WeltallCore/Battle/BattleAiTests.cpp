@@ -195,9 +195,30 @@ TEST_CASE("An empty mask's slot reads and writes what lies after the combatants 
 		CHECK((Words[0x10 + 6] | Words[0x10 + 7] << 8) == 0);
 		CHECK((Words[0x10 + 8] | Words[0x10 + 9] << 8) == 0);
 	}
+	SECTION("its gear's fields are bytes of the first member's commands")
+	{
+		// The Giant Wels's growth: B3 = slot(W0).gear +3Ch + 8; W4 = slot(W0).+114h - 100, both written back, with W0 never set.
+		FAiBattle Battle({W(0x80), W(0x2A, 3, 2, 0), W(0x08, 3, 8), W(0x2B, 3, 2, 0), W(0x2C, 4, 13, 0), W(0x11, 4, 100), W(0x2D, 4, 13, 0), End, Stop});
+		FBattleContext& Context = *Battle.Context;
+		FBattleCommand& Third = Context.Commands[FBattleContext::PartyCommandIndex(0, 2)];
+		FBattleCommand& Fourth = Context.Commands[FBattleContext::PartyCommandIndex(0, 3)];
+		Third.DamageKind = 0x1205;
+		Fourth.EtherBonus = 0x10;
+		Fourth.HitBonus = -3;
+		Context.Combatants[3].GearPart.Output = 30;
+		Context.Combatants[3].GearPart.Defense = 500;
+		RunBattleTurnScript(Context, 3);
+		REQUIRE(Context.Fault == EBattleFault::None);
+		CHECK(Third.DamageKind == 0x120D);
+		CHECK(Fourth.EtherBonus == 0xAC);
+		CHECK(Fourth.HitBonus == -4);
+		CHECK(Context.Combatants[3].GearPart.Output == 30);
+		CHECK(Context.Combatants[3].GearPart.Defense == 500);
+		CHECK(Context.AiQueue[0] == 0);
+	}
 	SECTION("a field the scripts do not reach still stops the battle")
 	{
-		FAiBattle Battle({W(0x80), W(0x2C, 3, 12, 0), End, Stop});
+		FAiBattle Battle({W(0x80), W(0x2C, 3, 21, 0), End, Stop});
 		RunBattleTurnScript(*Battle.Context, 3);
 		CHECK(Battle.Context->Fault == EBattleFault::SlotOutsideBattle);
 	}

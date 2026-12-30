@@ -222,6 +222,14 @@ bool FGameLoopExplorationSpeedTest::RunTest(const FString&)
 	Settings.Balance.bExplorationFastForward = true;
 	Game.Screen->Run().ApplySettings(Settings);
 	TestFalse(TEXT("Re-enabling starts at normal speed"), ShowsArrows(Game.MarkPixels()));
+	Settings.Controls.SetKeys(Weltall::EControlAction::SpeedUp, {"F3"});
+	Game.Screen->Run().ApplySettings(Settings);
+	TestFalse(TEXT("A key of the speed's own leaves the camera its buttons"), Game.Screen->UsesShouldersForSpeed());
+	Game.Press(BattleSpeedTestR1);
+	TestFalse(TEXT("The camera's button keeps the pace"), ShowsArrows(Game.MarkPixels()));
+	Game.Screen->PressPortKey(Weltall::EControlAction::SpeedUp);
+	Game.Run(0.1);
+	TestTrue(TEXT("The key shows the speed indicator"), ShowsArrows(Game.MarkPixels()));
 	return true;
 }
 

@@ -365,7 +365,7 @@ namespace Weltall
 
 	bool FGameRun::UsesShouldersForSpeed() const
 	{
-		return GameLoop && Console && CanFastForwardExploration(*GameLoop, Console->Settings());
+		return GameLoop && Console && ShouldersStepExploration(*GameLoop, Console->Settings());
 	}
 
 	float FGameRun::FrameAlpha() const

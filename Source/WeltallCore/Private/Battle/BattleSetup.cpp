@@ -9,6 +9,7 @@
 #include "Battle/BattleProgram.h"
 #include "Battle/BattleRules.h"
 #include "Battle/BattleScene.h"
+#include "Battle/BattleSteps.h"
 #include "Battle/BattleTables.h"
 #include "Battle/BattleWaits.h"
 
@@ -274,9 +275,10 @@ namespace Weltall
 					return;
 				}
 				Context.Combatants[Slot] = Scene.Enemy(Type);
-				if (Context.Balance.bStoryMode)
+				if (Context.Balance.bStoryMode && !BattleSteps::IsNotToBeBeaten(Context.Combatants[Slot], Context.Slots[Slot].InGear != 0))
 				{
-					// Slower than anyone in the party, whom no random battles have raised, and with next to no Ether damage.
+					// Slower than anyone in the party, whom no random battles have raised, and with next to no Ether damage. One the party
+					// is meant to lose to keeps both: its Ether can be all that ends the battle.
 					Context.Combatants[Slot].Agility = 0;
 					Context.Combatants[Slot].Ether = 0;
 				}

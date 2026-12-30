@@ -23,6 +23,9 @@ namespace Weltall
 	/** A speed as the screen and the settings' text name it: "2x", "4x"; nothing for the game's own pace. */
 	WELTALLCORE_API std::string_view BattleSpeedName(EBattleSpeed Speed);
 
+	/** The speed Steps faster, or slower below zero: no further than either end, or with bRound on from the other one. */
+	WELTALLCORE_API EBattleSpeed StepBattleSpeed(EBattleSpeed Speed, int32 Steps, bool bRound);
+
 	/**
 	 * The speed after the buttons newly pressed: R1 a step faster, L1 a
 	 * step back toward the game's own pace, no further than either end.

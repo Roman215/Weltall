@@ -4,6 +4,7 @@
 #include "Game/DeathblowListScreen.h"
 #include "Game/FieldProgram.h"
 #include "Game/GameLoop.h"
+#include "Game/GamePace.h"
 #include "Game/GameRun.h"
 #include "Game/GameSession.h"
 #include "Game/GameStaging.h"
@@ -149,6 +150,99 @@ TEST_CASE("While the message log is open the game stands still, and the buttons 
 	Game.Play(2);
 	Game.Play(30, Down);
 	CHECK(Leader() != Stood);
+}
+
+TEST_CASE("The speed's own keys step the field's speed and a battle's, and leave the field's camera its buttons", "[Game][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	constexpr FPadState L1{FPadState::Bit(EPadButton::L1)};
+	constexpr FPadState R1{FPadState::Bit(EPadButton::R1)};
+	Testing::FPlayedRun Game(*Disc);
+	REQUIRE_FALSE(Game.Run->EnterField(ForestMap));
+	Game.Play(300);
+	REQUIRE(Game.Field().Runtime().Context().bFieldRunning);
+	const auto FieldSpeed = [&] { return Game.Run->Loop()->ExplorationSpeed(); };
+	const auto Yaw = [&] { return Game.Field().Runtime().Context().Camera.GoalViewYaw; };
+	const auto Press = [&](FPadState Buttons)
+	{
+		Game.Play(12, Buttons);
+		Game.Play(30);
+	};
+
+	// Without Field fast-forward the field keeps its pace.
+	FPlayerSettings Settings = Game.Run->Settings();
+	Settings.Controls.SetKeys(EControlAction::SpeedUp, {"F3"});
+	Game.Run->ApplySettings(Settings);
+	Game.Run->PressPortKey(EControlAction::SpeedUp);
+	CHECK(FieldSpeed() == EBattleSpeed::Normal);
+
+	Settings.Controls.SetKeys(EControlAction::SpeedUp, {});
+	Settings.Balance.bExplorationFastForward = true;
+	Game.Run->ApplySettings(Settings);
+	const auto Before = Yaw();
+	CHECK(Game.Run->UsesShouldersForSpeed());
+	Press(R1);
+	CHECK(FieldSpeed() == EBattleSpeed::Double);
+	CHECK(Yaw() == Before);
+	Press(L1);
+	REQUIRE(FieldSpeed() == EBattleSpeed::Normal);
+	Settings.Controls.SetKeys(EControlAction::SpeedUp, {"F3"});
+	Game.Run->ApplySettings(Settings);
+	CHECK_FALSE(Game.Run->UsesShouldersForSpeed());
+
+	// The camera's button turns the view and steps nothing.
+	Press(R1);
+	CHECK(FieldSpeed() == EBattleSpeed::Normal);
+	CHECK(Yaw() != Before);
+
+	// A key for one way alone goes round.
+	Game.Run->PressPortKey(EControlAction::SpeedUp);
+	CHECK(FieldSpeed() == EBattleSpeed::Double);
+	CHECK(GamePace(*Game.Run->Loop(), Game.Run->Settings()) == 2);
+	Game.Run->PressPortKey(EControlAction::SpeedUp);
+	CHECK(FieldSpeed() == EBattleSpeed::Quadruple);
+	Game.Run->PressPortKey(EControlAction::SpeedUp);
+	CHECK(FieldSpeed() == EBattleSpeed::Normal);
+
+	// With both, each stops at its end.
+	Settings.Controls.SetKeys(EControlAction::SlowDown, {"F2"});
+	Game.Run->ApplySettings(Settings);
+	Game.Run->PressPortKey(EControlAction::SlowDown);
+	CHECK(FieldSpeed() == EBattleSpeed::Normal);
+	for (int32 Times = 0; Times < 3; ++Times)
+	{
+		Game.Run->PressPortKey(EControlAction::SpeedUp);
+	}
+	CHECK(FieldSpeed() == EBattleSpeed::Quadruple);
+	Game.Run->PressPortKey(EControlAction::SlowDown);
+	CHECK(FieldSpeed() == EBattleSpeed::Double);
+
+	// The message log takes the keys while it is open.
+	Game.Run->PressPortKey(EControlAction::MessageLog);
+	REQUIRE(Game.Run->HoldsGame());
+	Game.Run->PressPortKey(EControlAction::SpeedUp);
+	CHECK(FieldSpeed() == EBattleSpeed::Double);
+	Game.Run->PressPortKey(EControlAction::MessageLog);
+	CHECK_FALSE(Game.Run->HoldsGame());
+
+	// A battle's speed is its own, which the camera's buttons step beside the keys.
+	REQUIRE(RequestBattle(Game.Run->Loop(), 0, 0));
+	for (int32 Waited = 0; Waited < 2000 && !IsBattleFought(*Game.Run->Loop()); ++Waited)
+	{
+		Game.Play(1);
+	}
+	REQUIRE(IsBattleFought(*Game.Run->Loop()));
+	REQUIRE(Game.Run->Settings().BattleSpeed == EBattleSpeed::Normal);
+	Game.Run->PressPortKey(EControlAction::SpeedUp);
+	Game.Play(2);
+	CHECK(Game.Run->Settings().BattleSpeed == EBattleSpeed::Double);
+	Game.Play(4, R1);
+	CHECK(Game.Run->Settings().BattleSpeed == EBattleSpeed::Quadruple);
+	Game.Play(2);
+	Game.Run->PressPortKey(EControlAction::SlowDown);
+	Game.Play(2);
+	CHECK(Game.Run->Settings().BattleSpeed == EBattleSpeed::Double);
+	CHECK(FieldSpeed() == EBattleSpeed::Double);
 }
 
 TEST_CASE("The Deathblow list opens over a battle being fought alone, which stands still under it", "[Game][Content]")

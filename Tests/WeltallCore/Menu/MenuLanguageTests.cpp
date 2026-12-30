@@ -23,8 +23,15 @@ namespace
 {
 	constexpr int32 HelpLineWidth = 0x3D * 4;
 
-	/** Every text between quotes in the header the port's words stand in, those side by side joined. */
-	std::set<std::string> WrittenTexts()
+	/** Which of the header's texts: all, or the rows' and the helps', which the options screen's three lines hold. */
+	enum class ETexts : uint8
+	{
+		All,
+		Helps,
+	};
+
+	/** The texts between quotes in the header the port's words stand in, those side by side joined. */
+	std::set<std::string> WrittenTexts(ETexts Which = ETexts::All)
 	{
 		std::ifstream File(std::filesystem::path(WELTALL_CORE_SOURCE_DIR) / "Public" / "Menu" / "OptionsText.h", std::ios::binary);
 		REQUIRE(File);
@@ -32,9 +39,10 @@ namespace
 		std::set<std::string> Texts;
 		std::string Text;
 		bool bOpen = false;
+		bool bHelps = false;
 		const auto Close = [&]
 		{
-			if (bOpen)
+			if (bOpen && (Which == ETexts::All || bHelps))
 			{
 				Texts.insert(Text);
 			}
@@ -50,6 +58,12 @@ namespace
 			else if (Source.compare(At, 2, "//") == 0 || Source.compare(At, 8, "#include") == 0)
 			{
 				At = Source.find('\n', At);
+			}
+			else if (Source.compare(At, 17, "inline constexpr ") == 0)
+			{
+				Close();
+				const std::string Declared = Source.substr(At, Source.find_first_of("{=;", At) - At);
+				bHelps = Declared.find("FHelp") != std::string::npos || Declared.find("FRow") != std::string::npos;
 			}
 			else if (Source[At] == '"')
 			{
@@ -154,6 +168,35 @@ TEST_CASE("Every text of each language can be drawn with its game's font", "[Men
 		}
 	});
 	SUCCEED();
+}
+
+TEST_CASE("No help is longer than its three lines in any language", "[Menu][Language]")
+{
+	const std::set<std::string> Helps = WrittenTexts(ETexts::Helps);
+	REQUIRE(Helps.size() > 400);
+	const auto CheckLines = [](std::string_view Text)
+	{
+		for (const std::string_view Form : FormsOf(Text))
+		{
+			INFO(Form);
+			CHECK(OptionsText::BreakLines(OptionsText::Fill(Form, {"8", "8", "8", "8"})).size() <= 3);
+		}
+	};
+	for (const std::string& Text : Helps)
+	{
+		CheckLines(Text);
+	}
+	for (const EMenuLanguage Language : Translated)
+	{
+		INFO(MenuLanguageNames[static_cast<std::size_t>(Language)]);
+		for (const FTranslation& Text : MenuTranslations(Language))
+		{
+			if (Helps.contains(std::string(Text.Key)))
+			{
+				CheckLines(Text.Text);
+			}
+		}
+	}
 }
 
 TEST_CASE("A help the game fills in keeps to its three lines in every language", "[Menu][Language]")

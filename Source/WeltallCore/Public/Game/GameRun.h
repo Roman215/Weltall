@@ -126,8 +126,8 @@ namespace Weltall
 
 		/**
 		 * One of the port's own keys pressed: the game saved to the chosen slot where the moment allows it, loaded from it
-		 * anywhere, or the slot stepped, each told over the game; or the message log opened over the game, or closed. While
-		 * the log is open the states' keys do nothing.
+		 * anywhere, or the slot stepped, each told over the game; the message log or the Deathblow list opened over the
+		 * game, or closed; or the speed stepped where the game can go faster. While either is open the others' keys do nothing.
 		 */
 		WELTALLCORE_API void PressPortKey(EControlAction Action);
 
@@ -187,7 +187,7 @@ namespace Weltall
 		/** Whether the game runs each port's motor now. */
 		WELTALLCORE_API std::array<bool, 2> Motors() const;
 
-		/** Whether L2 and R2 step the exploration's speed now, so the view leaves them alone. */
+		/** Whether L1 and R1 step the exploration's speed now, so the view leaves them alone. */
 		WELTALLCORE_API bool UsesShouldersForSpeed() const;
 
 		/** How far the display lies from the game's last frame but one to its last: 1 is the last. */
@@ -247,6 +247,8 @@ namespace Weltall
 		void ToggleMessageLog();
 		/** The Deathblow list opened over a battle being fought, or closed if it is open. */
 		void ToggleDeathblowList();
+		/** The speed of the battle fought, or of the field or the world map, a step faster or slower. */
+		void StepSpeed(bool bFaster);
 		/** The open screen of the port's own given a display frame, and closed once the player has closed it; false with none open. */
 		bool UpdateHeldScreen(double DeltaSeconds, FPadState Held);
 
