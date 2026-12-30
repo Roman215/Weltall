@@ -398,6 +398,10 @@ namespace Weltall::OptionsText
 		inline constexpr FRow Progress{"Export status", "Exports go in the Assets folder. See Docs/Modding.md to edit them."};
 		inline constexpr FHelp Failed = "The export didn't finish. Check disk space and permissions, or see the log.";
 		inline constexpr std::array<FWords, 6> States{"Ready", "Working", "Done", "Cancelled", "Failed", "Unavailable"};
+		/** The packs' heading, and each pack's help: its name is the row's label. */
+		inline constexpr FWords Packs = "Texture packs";
+		/** The pack's whole name, then what the row does. */
+		inline constexpr FHelp Pack = "{}\nUses this pack's pictures. Off keeps the pack without using it.";
 	}
 
 	namespace Camera

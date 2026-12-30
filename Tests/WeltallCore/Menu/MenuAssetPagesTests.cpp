@@ -157,3 +157,25 @@ TEST_CASE("The volumes and the subtitles' source persist, and a value out of ran
 	CHECK(Invalid.Volumes.Music == FSoundVolumes::Full);
 	CHECK(Invalid.MovieSubtitleSource == EMovieSubtitleSource::Automatic);
 }
+
+TEST_CASE("The Assets page lists the texture packs under a heading, each switched on or off", "[Menu][Assets]")
+{
+	FPlayerSettings Settings;
+	CHECK(AssetSettingsRows(Settings, {}).size() == static_cast<std::size_t>(AssetRow::PacksHeading));
+	const std::vector<std::string> Packs{"Perfect ART Works-texture-replacements", "XenogearsHD_pack"};
+	Settings.PacksOff = "xenogearshd_pack";
+	const auto Rows = AssetSettingsRows(Settings, {}, Packs);
+	REQUIRE(Rows.size() == static_cast<std::size_t>(AssetRow::FirstPack) + Packs.size());
+	CHECK(Rows[AssetRow::PacksHeading].bHeading);
+	CHECK(Rows[AssetRow::PacksHeading].Label == "Texture packs");
+	// Names are shown in the font's characters (no underscore) and cut short where the row has no room.
+	CHECK(Rows[AssetRow::FirstPack].Label.ends_with(".."));
+	CHECK(Rows[AssetRow::FirstPack].Label.size() < Packs[0].size());
+	CHECK(Rows[AssetRow::FirstPack].Value == "On");
+	CHECK(Rows[AssetRow::FirstPack + 1].Label == "XenogearsHD pack");
+	CHECK(Rows[AssetRow::FirstPack + 1].Help[0] == "XenogearsHD pack");
+	CHECK(Rows[AssetRow::FirstPack + 1].Value == "Off");
+	CHECK(AssetRowPack(Packs, AssetRow::FirstPack + 1) == Packs[1]);
+	CHECK_FALSE(AssetRowPack(Packs, AssetRow::PacksHeading));
+	CHECK_FALSE(AssetRowPack(Packs, AssetRow::FirstPack + 2));
+}

@@ -59,6 +59,7 @@ namespace Weltall
 		WELTALLCORE_API bool StartExport(EAssetExportKind Kind) override;
 		WELTALLCORE_API EShareableStart StartShareable(std::string_view Expansion, bool bReplace) override;
 		WELTALLCORE_API void CancelExport() override;
+		WELTALLCORE_API std::vector<std::string> TexturePacks() const override;
 
 	private:
 		/** An export that steps on a thread of its own. */

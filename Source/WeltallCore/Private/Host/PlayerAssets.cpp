@@ -105,6 +105,11 @@ namespace Weltall
 		FollowSettings();
 	}
 
+	std::vector<std::string> FPlayerAssets::TexturePacks() const
+	{
+		return TexturePacksIn(TexturesFolder());
+	}
+
 	void FPlayerAssets::ReloadReplacements()
 	{
 		const FPlayerSettings& Now = Settings.Settings();

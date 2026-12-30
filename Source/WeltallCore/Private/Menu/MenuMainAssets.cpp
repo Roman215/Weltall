@@ -2,6 +2,7 @@
 
 #include "Menu/MenuAssetPages.h"
 #include "Menu/OptionsText.h"
+#include "Textures/TexturePackChoices.h"
 
 namespace Weltall
 {
@@ -15,7 +16,8 @@ namespace Weltall
 		const FMenuAssetProgress Progress = Services.Settings->Assets()->Progress();
 		OptionsState.AssetRevision = Progress.Revision;
 		OptionsState.Title = std::string(OptionsText::Titles::Assets);
-		OptionsState.Rows = AssetSettingsRows(OptionsState.Settings, Progress);
+		OptionsState.AssetPacks = Services.Settings->Assets()->TexturePacks();
+		OptionsState.Rows = AssetSettingsRows(OptionsState.Settings, Progress, OptionsState.AssetPacks);
 	}
 
 	bool FMenuMain::RefreshAssetProgress()
@@ -31,6 +33,10 @@ namespace Weltall
 		if (State.Row == AssetRow::External) { State.Settings.bExternalAssets = !State.Settings.bExternalAssets; }
 		else if (State.Row == AssetRow::Capture) { State.Settings.bCaptureTextures = !State.Settings.bCaptureTextures; }
 		else if (bool* Shown = AssetRowPackKind(State.Settings.PackKinds, State.Row)) { *Shown = !*Shown; }
+		else if (const std::optional<std::string> Pack = AssetRowPack(State.AssetPacks, State.Row))
+		{
+			State.Settings.PacksOff = WritePackNames(SwitchPackName(ReadPackNames(State.Settings.PacksOff), *Pack));
+		}
 		else { return false; }
 		Services.Settings->Change(State.Settings);
 		FillAssetRows();
@@ -40,7 +46,8 @@ namespace Weltall
 	bool FMenuMain::ActivateAssetOption()
 	{
 		const int32 Row = OptionsState.Row;
-		if (Row == AssetRow::External || Row == AssetRow::Capture || AssetRowPackKind(OptionsState.Settings.PackKinds, Row) != nullptr) { return StepAssetOption(); }
+		if (Row == AssetRow::External || Row == AssetRow::Capture || AssetRowPackKind(OptionsState.Settings.PackKinds, Row) != nullptr
+			|| AssetRowPack(OptionsState.AssetPacks, Row)) { return StepAssetOption(); }
 		const std::optional<EAssetExportKind> Kind = AssetRowExport(Row);
 		if (!Kind) { return false; }
 		IMenuAssets& Assets = *Services.Settings->Assets();

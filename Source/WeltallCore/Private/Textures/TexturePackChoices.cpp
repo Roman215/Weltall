@@ -1,5 +1,9 @@
 #include "Textures/TexturePackChoices.h"
 
+#include "Foundation/PathText.h"
+#include "Textures/LinkedTexturePack.h"
+#include "Textures/TextureFiles.h"
+
 #include <algorithm>
 
 namespace Weltall
@@ -78,5 +82,58 @@ namespace Weltall
 	bool HasPackName(std::span<const std::string> Names, std::string_view Name)
 	{
 		return std::ranges::any_of(Names, [Name](const std::string& Listed) { return SameName(Listed, Name); });
+	}
+
+	std::vector<std::string> SwitchPackName(std::vector<std::string> Names, std::string_view Name)
+	{
+		if (HasPackName(Names, Name))
+		{
+			std::erase_if(Names, [Name](const std::string& Listed) { return SameName(Listed, Name); });
+		}
+		else
+		{
+			Names.emplace_back(Name);
+		}
+		return Names;
+	}
+
+	std::vector<std::string> TexturePacksIn(const std::filesystem::path& Folder)
+	{
+		std::vector<std::string> Packs;
+		std::error_code Error;
+		for (std::filesystem::directory_iterator Entry(Folder, Error), End; !Error && Entry != End; Entry.increment(Error))
+		{
+			std::string Name = PathText(Entry->path().filename());
+			if (Name.empty() || Name.front() == '.')
+			{
+				continue;
+			}
+			std::error_code Kind;
+			if (Entry->is_directory(Kind))
+			{
+				if (SameName(Name, TextureOriginalsFolder))
+				{
+					continue;
+				}
+			}
+			else if (Name.size() > LinkedPackExtension.size() && SameName(std::string_view(Name).substr(Name.size() - LinkedPackExtension.size()), LinkedPackExtension))
+			{
+				Name.resize(Name.size() - LinkedPackExtension.size() + ZipEnding.size());
+			}
+			else if (!(Name.size() > ZipEnding.size() && SameName(std::string_view(Name).substr(Name.size() - ZipEnding.size()), ZipEnding)))
+			{
+				continue;
+			}
+			const std::string Pack(TexturePackOf(Name + "/"));
+			if (!HasPackName(Packs, Pack))
+			{
+				Packs.push_back(Pack);
+			}
+		}
+		std::ranges::sort(Packs, [](const std::string& A, const std::string& B)
+		{
+			return std::ranges::lexicographical_compare(A, B, [](char X, char Y) { return Lower(X) < Lower(Y); });
+		});
+		return Packs;
 	}
 }

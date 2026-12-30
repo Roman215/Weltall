@@ -596,6 +596,8 @@ namespace Weltall
 			/** Where the device's rows started as the Modding page's rows were last filled. */
 			int32 ModFilesShownAt = 0;
 			uint64 AssetRevision = 0;
+			/** The texture packs as the Assets page's rows show them, listed again each time it is filled. */
+			std::vector<std::string> AssetPacks;
 			/** The Assets page is open over the Modding page, from the row OpenedFrom. */
 			bool bAssetsOpened = false;
 			/** The page listened for a key: the buttons do nothing until every one is let go. */

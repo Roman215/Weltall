@@ -1,3 +1,4 @@
+#include "Support/TestFolder.h"
 #include "Textures/TexturePackChoices.h"
 
 #include <catch_amalgamated.hpp>
@@ -25,4 +26,27 @@ TEST_CASE("Pack names are kept on one line, separated by bars", "[textures]")
 	CHECK(ReadPackNames("").empty());
 	CHECK(HasPackName(Names, "xenogearshd_PACK"));
 	CHECK_FALSE(HasPackName(Names, "Xenogears"));
+}
+
+TEST_CASE("A pack is switched off and back on by its name", "[textures]")
+{
+	std::vector<std::string> Off = SwitchPackName({"A"}, "B");
+	CHECK(Off == std::vector<std::string>{"A", "B"});
+	Off = SwitchPackName(Off, "a");
+	CHECK(Off == std::vector<std::string>{"B"});
+}
+
+TEST_CASE("The packs of a textures folder are its folders and zips, the originals left out", "[textures]")
+{
+	const Testing::FTestFolder Folder("WeltallTexturePacksIn");
+	Folder.Put("zeta pack/a.png", "x");
+	Folder.Put("Alpha-texture-replacements/b.png", "x");
+	Folder.Put("original/field/c.png", "x");
+	Folder.Put(".hidden/d.png", "x");
+	Folder.Put("XenogearsHD_pack.zip.link", "x");
+	Folder.Put("Small.zip", "x");
+	Folder.Put("Small/e.png", "x");
+	Folder.Put("0123456789abcdef.png", "x");
+	CHECK(TexturePacksIn(Folder.Path) == std::vector<std::string>{"Alpha-texture-replacements", "Small", "XenogearsHD_pack", "zeta pack"});
+	CHECK(TexturePacksIn(Folder.Path / "missing").empty());
 }

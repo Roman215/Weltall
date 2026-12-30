@@ -2,6 +2,7 @@
 
 #include "Foundation/Types.h"
 
+#include <filesystem>
 #include <span>
 #include <string>
 #include <string_view>
@@ -22,4 +23,13 @@ namespace Weltall
 
 	/** Whether Name is among Names, the case of their letters aside, as Windows' folder names are. */
 	WELTALLCORE_API bool HasPackName(std::span<const std::string> Names, std::string_view Name);
+
+	/** Names with Name turned off or back on, the order of the others kept. */
+	WELTALLCORE_API std::vector<std::string> SwitchPackName(std::vector<std::string> Names, std::string_view Name);
+
+	/**
+	 * The packs at the top of a textures folder, as TexturePackOf names them, sorted by name: its folders, but the
+	 * originals and hidden ones, and its zips, linked ones too. A folder and a zip of the same name are one pack.
+	 */
+	WELTALLCORE_API std::vector<std::string> TexturePacksIn(const std::filesystem::path& Folder);
 }
