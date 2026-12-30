@@ -16,7 +16,7 @@ namespace
 	constexpr const TCHAR* ActionNames[Weltall::ControlActionCount] = {TEXT("Up"), TEXT("Down"), TEXT("Left"), TEXT("Right"), TEXT("Cross"),
 		TEXT("Circle"), TEXT("Square"), TEXT("Triangle"), TEXT("L1"), TEXT("R1"), TEXT("L2"), TEXT("R2"), TEXT("Start"), TEXT("Select"),
 		TEXT("ViewTurn"), TEXT("ViewTilt"), TEXT("ViewZoom"), TEXT("ViewReset"), TEXT("SaveState"), TEXT("LoadState"), TEXT("NextStateSlot"),
-		TEXT("PreviousStateSlot"), TEXT("MessageLog")};
+		TEXT("PreviousStateSlot"), TEXT("MessageLog"), TEXT("DeathblowList")};
 
 	/** How far a wheel's notch zooms the view (halvings of the distance). */
 	constexpr float ZoomPerWheelNotch = 0.125f;

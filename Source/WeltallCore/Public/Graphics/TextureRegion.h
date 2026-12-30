@@ -118,5 +118,5 @@ namespace Weltall
 	WELTALLCORE_API FImageRgba8 DecodeTextureRegionKinds(const FVram& Vram, const FTextureRegion& Region);
 
 	/** The colours a view's CLUT holds: 16 for a 4-bit page, 256 for an 8-bit one, none for a direct one. */
-	WELTALLCORE_API std::span<const uint16> ReadTextureViewClut(const FVram& Vram, uint32 View, std::array<uint16, 256>& Colors);
+	WELTALLCORE_API std::span<const uint16> ReadTextureViewClut(const FVram& Vram, uint32 View, std::array<uint16, 256>& Colors, EVramUnits Whose = EVramUnits::Shown);
 }

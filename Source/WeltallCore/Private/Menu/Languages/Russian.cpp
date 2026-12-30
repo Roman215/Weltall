@@ -698,6 +698,8 @@ namespace Weltall::MenuTexts
 			{"Show the map.", "Показать карту."},
 			{"Message log", "Журнал реплик"},
 			{"Read recent dialogue again.", "Перечитать последние реплики."},
+			{"Deathblow list", "Список СмертУдаров"},
+			{"See Deathblows and progress in battle.", "Показать СмертУдары и ход их изучения в бою."},
 			{"Rotate", "Поворот"},
 			{"Turn the camera.", "Повернуть камеру."},
 			{"Tilt the camera", "Наклон"},
@@ -994,6 +996,7 @@ namespace Weltall::MenuTexts
 			{"Slot {} needs other discs or mods.", "Слоту {} нужны другие диски/моды."},
 			{"Chapter {}: {}", "Глава {}: {}"},
 			{"No dialogue yet.", "Реплик пока нет."},
+			{"No Deathblows yet.", "СмертУдаров пока нет."},
 			{"Choose the folder with your Xenogears disc images", "Выберите папку с образами дисков Xenogears"},
 			{"Exit", "Выход"},
 		};

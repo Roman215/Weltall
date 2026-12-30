@@ -96,7 +96,7 @@ namespace Weltall::BattleIdsForm
 			Context.IdsForm.Entry = BigBang;
 			return;
 		}
-		if (!Context.Balance.bIdsForm)
+		if (!Context.Balance.bIdsForm && Context.IdsFighter == nullptr)
 		{
 			return;
 		}
@@ -173,11 +173,9 @@ namespace Weltall::BattleIdsForm
 		}
 		if (Form.bInGear)
 		{
-			const FBattleCombatant& Fei = Combatant(Context, Slot);
-			// The turn's start counts Infinity's turns down and ends it at none.
-			const bool bInfinityEnds = Fei.AttackLevel != BattleParty::InfinityLevel || Fei.Durations[InfinityTurns] <= 1;
-			Form.bInGear = !bInfinityEnds;
-			return bInfinityEnds;
+			// Its last turn's start takes the level, so the turn after is the first without it.
+			Form.bInGear = Combatant(Context, Slot).AttackLevel == BattleParty::InfinityLevel;
+			return !Form.bInGear;
 		}
 		return false;
 	}

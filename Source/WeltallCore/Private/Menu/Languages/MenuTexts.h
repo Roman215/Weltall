@@ -16,4 +16,5 @@ namespace Weltall::MenuTexts
 	std::span<const FTranslation> Portuguese();
 	std::span<const FTranslation> Japanese();
 	std::span<const FTranslation> Russian();
+	std::span<const FTranslation> German();
 }

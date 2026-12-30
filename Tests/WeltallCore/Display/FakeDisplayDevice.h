@@ -8,6 +8,7 @@
 #include "Media/MovieSubtitles.h"
 #include "Scene/FieldSceneDraw.h"
 
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -29,7 +30,8 @@ namespace Weltall::Testing
 
 		struct FVramKept final : IDisplayVram
 		{
-			explicit FVramKept(std::shared_ptr<const uint8> InPictureKinds) : PictureKinds(std::move(InPictureKinds)) {}
+			FVramKept(std::shared_ptr<const uint8> InPictureKinds, std::shared_ptr<const std::function<void()>> InWhileFollowed)
+				: PictureKinds(std::move(InPictureKinds)), WhileFollowed(std::move(InWhileFollowed)) {}
 
 			void SetUpscaled(bool bInUpscaled) override { bUpscaled = bInUpscaled; }
 
@@ -53,6 +55,18 @@ namespace Weltall::Testing
 				PicturesRevision = Vram.Revision();
 				ModelsUsed = Uses.Models.size();
 				SheetsUsed = Uses.Sheets.size();
+				PicturesDrawn.clear();
+				for (const FFieldSceneDraw* const Scene : Uses.Scenes)
+				{
+					for (const FDrawnPicture& Picture : Scene != nullptr ? std::span<const FDrawnPicture>(Scene->Pictures) : std::span<const FDrawnPicture>())
+					{
+						PicturesDrawn.push_back(Picture.Region);
+					}
+				}
+				if (*WhileFollowed)
+				{
+					(*WhileFollowed)();
+				}
 				if (Stands.Kinds != *PictureKinds)
 				{
 					Stands.Kinds = *PictureKinds;
@@ -72,7 +86,9 @@ namespace Weltall::Testing
 			uint32 PicturesRevision = 0;
 			std::size_t ModelsUsed = 0;
 			std::size_t SheetsUsed = 0;
+			std::vector<FTextureRegion> PicturesDrawn;
 			std::shared_ptr<const uint8> PictureKinds;
+			std::shared_ptr<const std::function<void()>> WhileFollowed;
 			FReplacedKept Stands;
 		};
 
@@ -106,7 +122,7 @@ namespace Weltall::Testing
 			std::shared_ptr<IDisplayMovieLine> Line;
 		};
 
-		std::shared_ptr<IDisplayVram> MakeVram() override { return Vrams.emplace_back(std::make_shared<FVramKept>(PictureKinds)); }
+		std::shared_ptr<IDisplayVram> MakeVram() override { return Vrams.emplace_back(std::make_shared<FVramKept>(PictureKinds, WhileFollowed)); }
 
 		std::shared_ptr<IDisplayMovieLine> MakeMovieLine(const FMovieSubtitlePicture&, int32 Width, int32 Height) override
 		{
@@ -158,6 +174,8 @@ namespace Weltall::Testing
 		std::vector<std::shared_ptr<FPictureKept>> Pictures;
 		/** The kinds of texel (TexelKinds) of the pictures the VRAMs' next FollowPictures bind; 0 while they bind none. */
 		std::shared_ptr<uint8> PictureKinds = std::make_shared<uint8>(uint8{0});
+		/** What happens as a VRAM's pictures are followed. */
+		std::shared_ptr<std::function<void()>> WhileFollowed = std::make_shared<std::function<void()>>();
 		/** The texture packs in use, null for none. */
 		IScenePictures* TexturePacks = nullptr;
 	};

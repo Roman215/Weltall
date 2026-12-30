@@ -435,7 +435,6 @@ namespace Weltall
 		FWorldMapContext& Context = *MapContext;
 		Context.SpriteSlots.clear();
 		Context.SpriteSlots.resize(FWorldMapContext::TaskCount);
-		Context.MemberCount = 0;
 		TResult<FWorldMapParticles> Particles = FWorldMapParticles::FromSection(SceneData->ParticleEffects);
 		if (!Particles)
 		{
@@ -466,6 +465,7 @@ namespace Weltall
 		LooksShown = Services.Game->CharacterLooks();
 		bIdShown = false;
 		++PartyLoadCount;
+		Context.MemberCount = 0;
 		for (int32 Slot = 0; Slot < 3; ++Slot)
 		{
 			const uint8 Character = PartyCharacter(Context, Slot);

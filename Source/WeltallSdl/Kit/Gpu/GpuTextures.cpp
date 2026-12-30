@@ -21,7 +21,7 @@ namespace SdlKit
 
 	void CopyToTexture(SDL_GPUCopyPass* Copy, SDL_GPUTransferBuffer* Source, SDL_GPUTexture* Texture, int Width, int Height)
 	{
-		CopyToTexture(Copy, Source, Texture, {0, 0, Width, Height, 0, Width});
+		CopyToTexture(Copy, Source, Texture, {0, 0, Width, Height, 0});
 	}
 
 	void CopyToTexture(SDL_GPUCopyPass* Copy, SDL_GPUTransferBuffer* Source, SDL_GPUTexture* Texture, const FTexturePart& Part)
@@ -29,7 +29,7 @@ namespace SdlKit
 		SDL_GPUTextureTransferInfo From{};
 		From.transfer_buffer = Source;
 		From.offset = Part.Offset;
-		From.pixels_per_row = static_cast<Uint32>(Part.RowTexels);
+		From.pixels_per_row = static_cast<Uint32>(Part.Width);
 		From.rows_per_layer = static_cast<Uint32>(Part.Height);
 		SDL_GPUTextureRegion Region{};
 		Region.texture = Texture;
@@ -43,16 +43,21 @@ namespace SdlKit
 
 	FGpuTransferBuffer MakeFilledTransfer(SDL_GPUDevice* Device, std::span<const std::byte> Bytes)
 	{
+		return MakeFilledTransfer(Device, Bytes.size(), [Bytes](std::span<std::byte> Into) { std::memcpy(Into.data(), Bytes.data(), Bytes.size()); });
+	}
+
+	FGpuTransferBuffer MakeFilledTransfer(SDL_GPUDevice* Device, std::size_t Size, const std::function<void(std::span<std::byte>)>& Fill)
+	{
 		SDL_GPUTransferBufferCreateInfo Info{};
 		Info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
-		Info.size = static_cast<Uint32>(Bytes.size());
+		Info.size = static_cast<Uint32>(Size);
 		FGpuTransferBuffer Transfer(Device, SDL_CreateGPUTransferBuffer(Device, &Info));
 		void* Mapped = Transfer ? SDL_MapGPUTransferBuffer(Device, Transfer.Get(), false) : nullptr;
 		if (Mapped == nullptr)
 		{
 			return {};
 		}
-		std::memcpy(Mapped, Bytes.data(), Bytes.size());
+		Fill({static_cast<std::byte*>(Mapped), Size});
 		SDL_UnmapGPUTransferBuffer(Device, Transfer.Get());
 		return Transfer;
 	}

@@ -113,7 +113,7 @@ namespace Weltall
 			std::size_t Number = 0;
 		};
 
-		std::vector<FShownPart> ShownParts(const FVram& Vram, std::span<const FSpriteFramePart> Parts)
+		std::vector<FShownPart> ShownParts(const FVram& Vram, std::span<const FSpriteFramePart> Parts, EVramUnits Whose)
 		{
 			constexpr float LeastArea = 1.0e-3f;
 			std::vector<FShownPart> Shown;
@@ -126,7 +126,7 @@ namespace Weltall
 				{
 					continue;
 				}
-				ReadSpritePart(Vram, Part, false, false, Texels);
+				ReadSpritePart(Vram, Part, false, false, Texels, Whose);
 				FShownPart& Each = Shown.emplace_back();
 				Each.Number = Number;
 				for (uint8 Way = 0; Way < 4; ++Way)
@@ -284,7 +284,7 @@ namespace Weltall
 		++Count;
 	}
 
-	std::optional<FSpriteFramePoses::FFound> FSpriteFramePoses::Find(const FVram& Vram, std::span<const FSpriteQuad* const> Quads) const
+	std::optional<FSpriteFramePoses::FFound> FSpriteFramePoses::Find(const FVram& Vram, std::span<const FSpriteQuad* const> Quads, EVramUnits Whose) const
 	{
 		/** The share of a sprite that has to lie as its upright picture has it for the picture to stand for all of it. */
 		constexpr float MostOfIt = 0.6f;
@@ -296,7 +296,7 @@ namespace Weltall
 		{
 			return std::nullopt;
 		}
-		const std::vector<FShownPart> Shown = ShownParts(Vram, *Parts);
+		const std::vector<FShownPart> Shown = ShownParts(Vram, *Parts, Whose);
 		const auto Known = Shown.empty() ? Poses.end() : Poses.find(HashOfParts(Shown));
 		if (Known == Poses.end())
 		{

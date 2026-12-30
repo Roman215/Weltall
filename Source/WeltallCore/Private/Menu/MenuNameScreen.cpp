@@ -6,6 +6,7 @@ namespace Weltall
 {
 	namespace
 	{
+		constexpr int32 ScreenWidth = 320;
 		constexpr int32 FullScale = 0x1000;
 		constexpr int32 HalfScale = 0x800;
 		constexpr int32 PiecesEntry = 4;
@@ -98,18 +99,22 @@ namespace Weltall
 			const std::array<FMenuCorner, 4>& At = Portrait.Corners;
 			SetLayerQuad(Portrait.Points, At[0].X + PortraitX, At[0].Y + PortraitY, At[1].X - At[0].X, At[2].Y - At[0].Y);
 		}
+		FMenuLabel& Accept = Labels[0];
+		// A translation's word too long for its place would leave the screen (the German "Bestätigen"): both buttons then stand further left.
+		constexpr int32 AcceptX = 0xF8;
+		constexpr int32 EdgeMargin = 4;
+		const int32 Shift = AcceptX + Accept.Width > ScreenWidth ? AcceptX + Accept.Width + EdgeMargin - ScreenWidth : 0;
 		AcceptIcon.clear();
-		Sheet.Draw(AcceptFrame, 0xE8, 0xB6, FullScale, AcceptIcon);
+		Sheet.Draw(AcceptFrame, 0xE8 - Shift, 0xB6, FullScale, AcceptIcon);
 		BackIcon.clear();
-		Sheet.Draw(BackFrame, 0xE0, 0xC6, FullScale, BackIcon);
+		Sheet.Draw(BackFrame, 0xE0 - Shift, 0xC6, FullScale, BackIcon);
 		EndMark.clear();
 		Sheet.Draw(EndFrame, Places.EndX, Places.EndY, FullScale, EndMark);
 		// The buttons' labels beside their pictures: "Accept" placed in the copy this buffer draws, "Cancel" made drawn from it.
-		FMenuLabel& Accept = Labels[0];
-		SetCorners(Accept.Buffer == Buffer ? Accept.Quad : Accept.Other, 0xF8, 0xB6, Accept.Width, RowHeight);
+		SetCorners(Accept.Buffer == Buffer ? Accept.Quad : Accept.Other, AcceptX - Shift, 0xB6, Accept.Width, RowHeight);
 		FMenuLabel& Back = Labels[3];
 		RecordLabel(Back);
-		SetCorners(Back.Quad, 0xF0, 0xC6, Back.Width, RowHeight);
+		SetCorners(Back.Quad, 0xF0 - Shift, 0xC6, Back.Width, RowHeight);
 		BuildGrid();
 		bPortraitShown = true;
 		bScreenShown = true;

@@ -162,6 +162,8 @@ namespace Weltall
 			return EMenuLanguage::Portuguese;
 		case EDiscLanguage::Russian:
 			return EMenuLanguage::Russian;
+		case EDiscLanguage::German:
+			return EMenuLanguage::German;
 		case EDiscLanguage::Automatic:
 		case EDiscLanguage::English:
 		case EDiscLanguage::Other:
@@ -196,6 +198,8 @@ namespace Weltall
 			return MenuTexts::Japanese();
 		case EMenuLanguage::Russian:
 			return MenuTexts::Russian();
+		case EMenuLanguage::German:
+			return MenuTexts::German();
 		case EMenuLanguage::English:
 			break;
 		}

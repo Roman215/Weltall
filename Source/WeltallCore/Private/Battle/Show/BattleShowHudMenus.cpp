@@ -1,4 +1,5 @@
 #include "Battle/BattleContext.h"
+#include "Battle/BattleDeathblowList.h"
 #include "Battle/BattleGameState.h"
 #include "Battle/BattleProgram.h"
 #include "Battle/Show/BattleHudButtons.h"
@@ -345,13 +346,7 @@ namespace Weltall
 
 	std::span<const uint8> FBattleHud::SlotDeathblowName(uint8 Slot, uint8 Deathblow) const
 	{
-		const bool bFighter = Battle->IsIdsFighter(Slot);
-		if (bFighter && Deathblow < FIdsFighter::DeathblowCount && !Battle->IdsFighter->Names[Deathblow].empty())
-		{
-			return Battle->IdsFighter->Names[Deathblow];
-		}
-		const uint8 Table = bFighter ? FCharacterLooks::GrownEmeralda : Battle->PartyLooks().Drawn(Battle->PartyCharacters[Slot]);
-		return Text.Tables != nullptr ? Text.Tables->String(Table, Deathblow) : std::span<const uint8>{};
+		return Text.Tables != nullptr ? DeathblowName(*Battle, *Text.Tables, Slot, Deathblow) : std::span<const uint8>{};
 	}
 
 	void FBattleHud::DrawDeathblowHints(uint8 Slot)

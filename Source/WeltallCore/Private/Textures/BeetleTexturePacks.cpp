@@ -168,15 +168,44 @@ namespace Weltall
 		{
 			return;
 		}
-		FBeetleTextureName Name;
-		for (const FBeetleTexturePart& Part : BeetleTextureParts(Vram, Region))
+		for (const auto& [File, Part] : PartsOf(Vram, Region).Parts)
 		{
-			if (FileOf(Part, Name) != nullptr)
+			Regions.push_back({Region.View, static_cast<uint8>(Region.PictureFirstU() + Part.U), static_cast<uint8>(Region.PictureFirstV() + Part.V),
+				static_cast<uint16>(Part.Width), static_cast<uint16>(Part.Height)});
+		}
+	}
+
+	FBeetleTexturePacks::FCover FBeetleTexturePacks::PartsOf(const FVram& Vram, const FTextureRegion& Region) const
+	{
+		FCover Found;
+		const auto Look = [&](EVramUnits Whose)
+		{
+			FBeetleTextureName Name;
+			for (const FBeetleTexturePart& Part : BeetleTextureParts(Vram, Region, Whose))
 			{
-				Regions.push_back({Region.View, static_cast<uint8>(Region.PictureFirstU() + Part.U), static_cast<uint8>(Region.PictureFirstV() + Part.V),
-					static_cast<uint16>(Part.Width), static_cast<uint16>(Part.Height)});
+				if (const FTextureFile* const File = FileOf(Part, Name))
+				{
+					Found.Parts.push_back({*File, Part});
+				}
+			}
+			// Some packs name a sprite's pieces by the piece drawn, where the game brings its sheet in otherwise.
+			const auto Drawn = Found.Parts.empty() && Region != WholeTextureView(Region.View) ? BeetleDrawnPart(Vram, Region, Whose) : std::nullopt;
+			if (const FTextureFile* const File = Drawn ? FileOf(*Drawn, Name) : nullptr)
+			{
+				Found.Parts.push_back({*File, *Drawn});
+			}
+		};
+		Look(EVramUnits::Shown);
+		if (Found.Parts.empty())
+		{
+			const FClutPosition Clut = TextureViewClut(Region.View);
+			Found.Recolouring = Vram.RecolouringAt(Clut.X, Clut.Y);
+			if (Found.Recolouring != nullptr)
+			{
+				Look(EVramUnits::Own);
 			}
 		}
+		return Found;
 	}
 
 	std::optional<FBeetleTexturePacks::FCover> FBeetleTexturePacks::Cover(const FVram& Vram, const FTextureRegion& Region, uint64 RegionKey) const
@@ -185,41 +214,23 @@ namespace Weltall
 		{
 			return std::nullopt;
 		}
-		FCover Found;
-		FSha1 Hash;
-		Hash.Update(BytesOf(RegionKey));
-		const auto Take = [&](const FBeetleTexturePart& Part)
-		{
-			FBeetleTextureName Name;
-			const FTextureFile* const File = FileOf(Part, Name);
-			if (File == nullptr)
-			{
-				return;
-			}
-			const std::array<int32, 8> Placed{Part.UploadUnitsWide, Part.UploadUnitsHigh, Part.FromU, Part.FromV, Part.U, Part.V, Part.Width, Part.Height};
-			Hash.Update(BytesOf(Name));
-			Hash.Update(BytesOf(Placed));
-			Found.Parts.push_back({*File, Part});
-			if (Used.insert(BeetleFileKey(Name)).second)
-			{
-				Report(EReport::Detail, "Texture pack picture in use: " + File->Name());
-			}
-		};
-		for (const FBeetleTexturePart& Part : BeetleTextureParts(Vram, Region))
-		{
-			Take(Part);
-		}
-		// Some packs name a sprite's pieces by the piece drawn, where the game brings its sheet in otherwise.
-		if (Found.Parts.empty() && Region != WholeTextureView(Region.View))
-		{
-			if (const auto Drawn = BeetleDrawnPart(Vram, Region))
-			{
-				Take(*Drawn);
-			}
-		}
+		FCover Found = PartsOf(Vram, Region);
 		if (Found.Parts.empty())
 		{
 			return std::nullopt;
+		}
+		FSha1 Hash;
+		Hash.Update(BytesOf(RegionKey));
+		for (const auto& [File, Part] : Found.Parts)
+		{
+			const FBeetleTextureName Name = NameOf(Part).value_or(FBeetleTextureName{});
+			const std::array<int32, 8> Placed{Part.UploadUnitsWide, Part.UploadUnitsHigh, Part.FromU, Part.FromV, Part.U, Part.V, Part.Width, Part.Height};
+			Hash.Update(BytesOf(Name));
+			Hash.Update(BytesOf(Placed));
+			if (Used.insert(BeetleFileKey(Name)).second)
+			{
+				Report(EReport::Detail, "Texture pack picture in use: " + File.Name());
+			}
 		}
 		Found.Key = AssetKeyOfDigest(Hash.Finish());
 		return Found;
@@ -286,14 +297,16 @@ namespace Weltall
 			{
 				const FBeetleTexturePart& Part = Read.Part->Part;
 				const FTextureModImage& Picture = *Read.Picture;
-				for (int32 Y = Part.V * Scale; Y < (Part.V + Part.Height) * Scale; ++Y)
+				FImageRgba8 Piece{Part.Width * Scale, Part.Height * Scale, {}};
+				Piece.Pixels.resize(static_cast<std::size_t>(Piece.Width) * static_cast<std::size_t>(Piece.Height) * 4);
+				uint8* Out = Piece.Pixels.data();
+				for (int32 Y = 0; Y < Piece.Height; ++Y)
 				{
-					const double V = Part.FromV + (Y - Part.V * Scale + 0.5) / Scale;
+					const double V = Part.FromV + (Y + 0.5) / Scale;
 					const int32 Row = std::min(static_cast<int32>(V * Read.ScaleV), Picture.Height - 1);
-					uint8* Out = &Made->Rgba[(static_cast<std::size_t>(Y) * static_cast<std::size_t>(Made->Width) + static_cast<std::size_t>(Part.U * Scale)) * 4];
-					for (int32 X = Part.U * Scale; X < (Part.U + Part.Width) * Scale; ++X, Out += 4)
+					for (int32 X = 0; X < Piece.Width; ++X, Out += 4)
 					{
-						const double U = Part.FromU + (X - Part.U * Scale + 0.5) / Scale;
+						const double U = Part.FromU + (X + 0.5) / Scale;
 						const int32 Column = std::min(static_cast<int32>(U * Read.ScaleU), Picture.Width - 1);
 						const uint8* const In = &Picture.Rgba[(static_cast<std::size_t>(Row) * static_cast<std::size_t>(Picture.Width) + static_cast<std::size_t>(Column)) * 4];
 						const bool bDrawn = In[3] != 0;
@@ -302,6 +315,16 @@ namespace Weltall
 						Out[2] = bDrawn ? In[2] : uint8{0};
 						Out[3] = !bDrawn ? TexelKindAlpha::Transparent : In[3] == 255 ? TexelKindAlpha::Plain : TexelKindAlpha::SemiTransparent;
 					}
+				}
+				if (Cover.Recolouring != nullptr)
+				{
+					Cover.Recolouring(Piece);
+				}
+				for (int32 Y = 0; Y < Piece.Height; ++Y)
+				{
+					const std::size_t Wide = static_cast<std::size_t>(Piece.Width) * 4;
+					std::memcpy(&Made->Rgba[(static_cast<std::size_t>(Part.V * Scale + Y) * static_cast<std::size_t>(Made->Width) + static_cast<std::size_t>(Part.U * Scale)) * 4],
+						&Piece.Pixels[static_cast<std::size_t>(Y) * Wide], Wide);
 				}
 			}
 			return Made;

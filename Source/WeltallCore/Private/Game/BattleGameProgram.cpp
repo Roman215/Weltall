@@ -1,5 +1,6 @@
 #include "Game/BattleGameProgram.h"
 
+#include "Battle/BattleDeathblowList.h"
 #include "Battle/BattleEndingState.h"
 #include "Battle/BattleRuntime.h"
 #include "Battle/Show/BattleGameHud.h"
@@ -7,12 +8,14 @@
 #include "Battle/Show/BattlePresentation.h"
 #include "Game/BattleGameFiles.h"
 #include "Game/BattleSpeed.h"
+#include "Game/DeathblowListScreen.h"
 #include "Game/GameSession.h"
 #include "Game/GameState.h"
 #include "Game/KernelState.h"
 #include "Sound/GameSoundSession.h"
 
 #include <string>
+#include <utility>
 
 namespace Weltall
 {
@@ -229,6 +232,23 @@ namespace Weltall
 	std::span<const FTextureRegion> FBattleGameProgram::HudTextureRegions() const
 	{
 		return Hud ? Hud->TextureRegions() : std::span<const FTextureRegion>();
+	}
+
+	std::unique_ptr<FDeathblowListScreen> FBattleGameProgram::OpenDeathblowList() const
+	{
+		if (!BattleRuntime->IsFought() || BattleRuntime->IsInTransition() || !Show->HasBegun())
+		{
+			return nullptr;
+		}
+		const FBattleContext& Battle = BattleRuntime->Context();
+		std::vector<FMemberDeathblows> Members = ListDeathblows(Battle, *Text.Tables);
+		if (Members.empty())
+		{
+			return nullptr;
+		}
+		const uint8 Acting = Battle.Party.Depth > 0 ? Battle.Party.Actor : Members.front().Slot;
+		return std::make_unique<FDeathblowListScreen>(std::move(Members), Acting, Text, Session.Text().TextClut, Session.Kernel().WindowColour,
+			Session.Pad().HasJapaneseCommands(), HudSheet());
 	}
 
 	FError FBattleGameProgram::StopError() const

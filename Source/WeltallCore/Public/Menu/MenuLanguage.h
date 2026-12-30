@@ -23,12 +23,13 @@ namespace Weltall
 		Portuguese,
 		Japanese,
 		Russian,
+		German,
 	};
 
-	inline constexpr int32 MenuLanguageCount = 7;
+	inline constexpr int32 MenuLanguageCount = 8;
 
 	/** Each language's name in itself, in EMenuLanguage's order. */
-	inline constexpr std::array<std::string_view, MenuLanguageCount> MenuLanguageNames{"English", "Français", "Italiano", "Español", "Português", "日本語", "Русский"};
+	inline constexpr std::array<std::string_view, MenuLanguageCount> MenuLanguageNames{"English", "Français", "Italiano", "Español", "Português", "日本語", "Русский", "Deutsch"};
 
 	/** The player's choice of the menus' language: the game's own, or one of EMenuLanguage's, in its order. */
 	enum class EMenuLanguageChoice : uint8
@@ -41,6 +42,7 @@ namespace Weltall
 		Portuguese,
 		Japanese,
 		Russian,
+		German,
 	};
 
 	/** Whether the menus can show Language in a game of Game's: Japanese and Russian with the discs in it alone, whose font has its characters. */

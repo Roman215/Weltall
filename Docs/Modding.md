@@ -71,8 +71,8 @@ language** and restart. Weltall's own menus switch to the translation's language
 stay in English otherwise. You can choose another language with **Menu language**.
 
 Translations that only change the game's text, pictures and movies work without anything special, such as the
-Spanish one by Romhack Hispano and the Brazilian Portuguese one by TransXeno. Translations that also change the
-game's program only work if Weltall supports them, as it does these three:
+Spanish one by Romhack Hispano, the Brazilian Portuguese one by TransXeno and the German one by Helsionium. Translations
+that also change the game's program only work if Weltall supports them, as it does these three:
 
 **French**, by Atelier Traduction (version 1.1). Use its patcher to make the disc images, including its undub step if you
 want Japanese voices. The version with Japanese command names hasn't been tested.

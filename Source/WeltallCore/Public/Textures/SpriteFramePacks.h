@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Foundation/Report.h"
+#include "Graphics/Vram.h"
 #include "Graphics/SpriteFramePictures.h"
 #include "Graphics/TextureRegion.h"
 #include "Scene/ScenePictures.h"
@@ -47,6 +48,8 @@ namespace Weltall
 			/** Where it lies (FSpriteFrameLookup). */
 			FSpriteCorners Corners{};
 			std::vector<FSpriteCorners> Cuts;
+			/** Found by the game's colours, the port showing the sprite in others: what gives the picture those. */
+			FPictureRecolouring Recolouring = nullptr;
 		};
 
 		/** Another picture of a frame's group, by its key: one that is likely to be drawn soon. */
@@ -54,6 +57,7 @@ namespace Weltall
 		{
 			uint64 Key = 0;
 			uint32 File = 0;
+			FPictureRecolouring Recolouring = nullptr;
 		};
 
 		/**
@@ -85,12 +89,13 @@ namespace Weltall
 			std::optional<FFrame> Frame;
 		};
 
-		/** How a picture is changed as it is read: its shifts and the colours they go by, and whether it is made to blend. */
+		/** How a picture is changed as it is read: its shifts and the colours they go by, then the port's recolouring, and whether it is made to blend. */
 		struct FChange
 		{
 			uint32 Shifts = 0;
-			FSpriteFrameColors Colors;
+			FSpriteFrameColors Colors{};
 			bool bBlends = false;
+			FPictureRecolouring Recolouring = nullptr;
 		};
 		std::function<std::shared_ptr<FTextureModImage>()> Reader(const std::filesystem::path& Root, uint32 File, FChange Change, int64 MaxPixels) const;
 

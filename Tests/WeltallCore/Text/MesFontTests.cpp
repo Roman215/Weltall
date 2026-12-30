@@ -152,7 +152,7 @@ TEST_CASE("The font's narrow glyphs keep within their 8 pixels: a glyph typed ov
 			}
 		}
 		// The font's own eighty, and the port's accented letters.
-		CHECK(Narrow == 80 + 54);
+		CHECK(Narrow == 80 + 55);
 	}
 }
 
@@ -210,8 +210,8 @@ TEST_CASE("The French translation's font draws the star at D2h", "[Text][Content
 
 TEST_CASE("The port's accented letters are the font's own with a mark, as wide as those", "[Text][Content]")
 {
-	constexpr std::string_view Letters = "áéíóúýàèìòùâêîôûäëïöüÿãõñçÁÉÍÓÚÝÀÈÌÒÙÂÊÎÔÛÄËÏÖÜÃÕÑÇ¿¡Ÿ";
-	constexpr std::string_view Plain = "aeiouyaeiouaeiouaeiouyaoncAEIOUYAEIOUAEIOUAEIOUAONC?!Y";
+	constexpr std::string_view Letters = "áéíóúýàèìòùâêîôûäëïöüÿãõñçÁÉÍÓÚÝÀÈÌÒÙÂÊÎÔÛÄËÏÖÜÃÕÑÇ¿¡Ÿß";
+	constexpr std::string_view Plain = "aeiouyaeiouaeiouaeiouyaoncAEIOUYAEIOUAEIOUAEIOUAONC?!Ys";
 	for (const EDiscRelease Release : {EDiscRelease::UsaDisc1, EDiscRelease::JapanDisc1})
 	{
 		REQUIRE_DISC(Disc, Release);

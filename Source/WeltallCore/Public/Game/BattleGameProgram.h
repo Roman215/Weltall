@@ -15,6 +15,7 @@ namespace Weltall
 	class FBattleGameSound;
 	class FBattlePresentation;
 	class FBattleRuntime;
+	class FDeathblowListScreen;
 	class FGameSession;
 	class FGameState;
 	class FMenuSpriteSheet;
@@ -57,6 +58,9 @@ namespace Weltall
 		WELTALLCORE_API const FMenuSpriteSheet& HudSheet() const;
 		/** The pictures the HUD draws from its sheet (FBattleHud::TextureRegions), for texture replacements. */
 		WELTALLCORE_API std::span<const FTextureRegion> HudTextureRegions() const;
+
+		/** The party's Deathblows as they stand, opened at the member whose turn it is; null unless the battle is being fought. */
+		WELTALLCORE_API std::unique_ptr<FDeathblowListScreen> OpenDeathblowList() const;
 
 	private:
 		explicit FBattleGameProgram(FGameSession& InSession);

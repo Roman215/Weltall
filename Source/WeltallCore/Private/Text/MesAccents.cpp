@@ -43,6 +43,9 @@ namespace Weltall::MesAccents
 			}
 		}
 
+		/** The ß, as high as a capital. */
+		constexpr FMesFont::FGlyphRows SharpS{0, Row(".##.."), Row("#..#."), Row("#..#."), Row("#.#.."), Row("#..#."), Row("#...#"), Row("#...#"), Row("#.#.#"), Row("#..#."), 0};
+
 		void RemoveRow(FMesFont::FGlyphRows& Glyph, int32 Removed)
 		{
 			for (int32 At = Removed; At > 0; --At)
@@ -122,6 +125,10 @@ namespace Weltall::MesAccents
 		if (Letter.Mark == EMark::Turned)
 		{
 			return Turn(Plain);
+		}
+		if (Letter.Mark == EMark::Drawn)
+		{
+			return SharpS;
 		}
 		if (Letter.Mark == EMark::Cedilla)
 		{

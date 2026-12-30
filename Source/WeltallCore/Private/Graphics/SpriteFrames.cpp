@@ -483,6 +483,7 @@ namespace Weltall
 		const auto Make = [this, &Into](const FSpriteUpload& Upload) {
 			UploadScratch.Rect = Upload.Rect;
 			UploadScratch.bSeparateTexture = Upload.bCell;
+			UploadScratch.Own = Upload.File != nullptr ? Upload.File->OwnUnits(Upload.Offset, static_cast<std::size_t>(std::max(0, Upload.Rect.Width * Upload.Rect.Height))) : nullptr;
 			UploadScratch.Units.assign(static_cast<std::size_t>(std::max(0, Upload.Rect.Width * Upload.Rect.Height)), 0);
 			if (Upload.File != nullptr)
 			{

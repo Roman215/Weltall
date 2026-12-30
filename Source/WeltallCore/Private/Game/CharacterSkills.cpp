@@ -5,12 +5,12 @@
 #include "Game/GameStateLayout.h"
 
 #include <algorithm>
+#include <array>
 
 namespace Weltall
 {
 	namespace
 	{
-		constexpr int32 Counters = 7;
 		constexpr uint16 UpperTierOpen = 0x4000;
 		constexpr uint16 CountedAsNothing = 0xFFFF;
 		constexpr uint32 Whole = 100;
@@ -35,22 +35,37 @@ namespace Weltall
 		return (Learned & (0x8000u >> Deathblow)) != 0;
 	}
 
+	bool IsUpperDeathblowTierOpen(const FGameState& State)
+	{
+		return (LittleEndian::ReadU16(State.Block(), GameStateLayout::StoryFlagsOffset) & UpperTierOpen) != 0;
+	}
+
 	uint32 DeathblowPercent(const FGameState& State, int32 Character, int32 Deathblow, std::span<const uint8> GrowthTable)
 	{
 		using namespace GameStateLayout;
-		const std::span<const uint8> Block = State.Block();
-		if (Deathblow >= CharacterSkills::FirstUpperTier && (LittleEndian::ReadU16(Block, StoryFlagsOffset) & UpperTierOpen) == 0)
+		std::array<uint16, CharacterSkills::AttackCounters> Counters{};
+		for (std::size_t Counter = 0; Counter < Counters.size(); ++Counter)
+		{
+			Counters[Counter] = LittleEndian::ReadU16(State.Block(), CharacterOffset(static_cast<std::size_t>(Character)) + Character::DeathblowCounters + Counter * 2);
+		}
+		return DeathblowPercent(Counters, IsUpperDeathblowTierOpen(State), Character, Deathblow, GrowthTable);
+	}
+
+	uint32 DeathblowPercent(std::span<const uint16, CharacterSkills::AttackCounters> Counters, bool bUpperTierOpen, int32 Character, int32 Deathblow,
+		std::span<const uint8> GrowthTable)
+	{
+		if (Deathblow >= CharacterSkills::FirstUpperTier && !bUpperTierOpen)
 		{
 			return 0;
 		}
-		const std::size_t Thresholds = static_cast<std::size_t>(Character) * CharacterSkills::GrowthRecordSize + static_cast<std::size_t>(Deathblow) * Counters * 2;
+		const std::size_t Thresholds = static_cast<std::size_t>(Character) * CharacterSkills::GrowthRecordSize + static_cast<std::size_t>(Deathblow) * Counters.size() * 2;
 		uint32 Sum = 0;
 		uint32 Counted = 0;
-		for (int32 Counter = 0; Counter < Counters; ++Counter)
+		for (std::size_t Counter = 0; Counter < Counters.size(); ++Counter)
 		{
-			const std::size_t At = Thresholds + static_cast<std::size_t>(Counter) * 2;
+			const std::size_t At = Thresholds + Counter * 2;
 			const uint32 Threshold = At + 2 <= GrowthTable.size() ? LittleEndian::ReadU16(GrowthTable, At) : 0;
-			const uint32 Value = LittleEndian::ReadU16(Block, CharacterOffset(static_cast<std::size_t>(Character)) + Character::DeathblowCounters + static_cast<std::size_t>(Counter) * 2);
+			const uint32 Value = Counters[Counter];
 			if (Threshold == 0)
 			{
 				continue;

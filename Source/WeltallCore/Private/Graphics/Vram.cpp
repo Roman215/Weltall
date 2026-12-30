@@ -23,6 +23,20 @@ namespace Weltall
 			const int32 Offset = ((StartB - StartA) % Limit + Limit) % Limit;
 			return Offset < LengthA || Offset + LengthB > Limit;
 		}
+
+		bool IsInPortRows(int32 Y) { return Y >= FVram::Height; }
+
+		/** Where in a recoloured image's units the unit lies; none where it lies beside it. */
+		std::optional<std::size_t> PlaceIn(const FVramRect& Rect, int32 X, int32 Y)
+		{
+			const int32 Column = (X - Rect.X) & (FVram::Width - 1);
+			const int32 Row = IsInPortRows(Rect.Y) ? Y - Rect.Y : (Y - Rect.Y) & (FVram::Height - 1);
+			if (IsInPortRows(Rect.Y) != IsInPortRows(Y) || Column >= Rect.Width || Row < 0 || Row >= Rect.Height)
+			{
+				return std::nullopt;
+			}
+			return static_cast<std::size_t>(Row * Rect.Width + Column);
+		}
 	}
 
 	FVram::FVram()
@@ -34,7 +48,7 @@ namespace Weltall
 	void FVram::Upload(const FVramImage& Image)
 	{
 		WriteUnits(Image, Image.Glyphs);
-		Tracker.Upload(Image.Rect, Image.Units, Image.Kind != EVramUploadKind::Other ? Image.Kind : UploadKind);
+		Tracker.Upload(Image.Rect, Image.Own ? Image.Own->Units : Image.Units, Image.Kind != EVramUploadKind::Other ? Image.Kind : UploadKind);
 	}
 
 	void FVram::UploadCopy(const FVramImage& Image, const FVramRect& From)
@@ -79,6 +93,7 @@ namespace Weltall
 		{
 			PictureList.push_back({Image.Rect, *Image.Picture});
 		}
+		FollowRecoloured(Image);
 		const int32 RectWidth = Image.Rect.Width;
 		const int32 RectHeight = Image.Rect.Height;
 		for (int32 Row = 0; Row < RectHeight; ++Row)
@@ -134,9 +149,35 @@ namespace Weltall
 		}
 	}
 
+	void FVram::FollowRecoloured(const FVramImage& Image)
+	{
+		std::erase_if(Recoloured, [&Image](const FVramRecoloured& Earlier)
+		{
+			return IsInPortRows(Earlier.Rect.Y) == IsInPortRows(Image.Rect.Y) && SpansMeet(Earlier.Rect.X, Earlier.Rect.Width, Image.Rect.X, Image.Rect.Width, Width) &&
+				SpansMeet(Earlier.Rect.Y, Earlier.Rect.Height, Image.Rect.Y, Image.Rect.Height, Height);
+		});
+		if (Image.Own)
+		{
+			Recoloured.push_back({Image.Rect, Image.Own});
+		}
+	}
+
+	const FVramRecoloured* FVram::RecolouredAt(int32 X, int32 Y) const
+	{
+		const auto Found = std::ranges::find_if(Recoloured, [X, Y](const FVramRecoloured& Each) { return PlaceIn(Each.Rect, X, Y).has_value(); });
+		return Found != Recoloured.end() ? &*Found : nullptr;
+	}
+
+	uint16 FVram::OwnTexelAt(int32 X, int32 Y) const
+	{
+		const FVramRecoloured* const Found = RecolouredAt(X, Y);
+		return Found != nullptr ? Found->Own->Units[*PlaceIn(Found->Rect, X, Y)] : TexelAt(X, Y);
+	}
+
 	void FVram::UploadToPortRows(const FVramImage& Image)
 	{
 		++Uploads;
+		FollowRecoloured(Image);
 		const int32 RectWidth = Image.Rect.Width;
 		const int32 RectHeight = Image.Rect.Height;
 		for (int32 Row = 0; Row < RectHeight; ++Row)

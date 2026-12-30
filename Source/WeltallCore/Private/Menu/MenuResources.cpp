@@ -173,9 +173,10 @@ namespace Weltall
 			return ReadFileSectors(Image, *Record);
 		}
 
-		/** The French and the Italian translations' Menu programs (directory 16, file 5), by their SHA-1s. */
+		/** The French, the Italian and the German translations' Menu programs (directory 16, file 5), by their SHA-1s. */
 		constexpr std::string_view FrenchMainModule = "78f877c0e250269d98d302b3e3e9e22dc616d8f3";
 		constexpr std::string_view ItalianMainModule = "3b0bd1278512839b04c7a72cd61859581e3097f5";
+		constexpr std::string_view GermanMainModule = "89bd53726b8c3703b3bc51bb44aa02d4a0763507";
 
 		bool IsMainModule(const FGameFileIndex& Index, std::span<const uint8> Module, std::string_view Sha1)
 		{
@@ -562,7 +563,8 @@ namespace Weltall
 		}
 		Resources->bFrench = IsMainModule(Index, *Module, FrenchMainModule);
 		Resources->bJapanese = Index.IsJapanese();
-		Resources->bKilograms = Resources->bJapanese || Resources->bFrench || IsMainModule(Index, *Module, ItalianMainModule);
+		Resources->bKilograms = Resources->bJapanese || Resources->bFrench || IsMainModule(Index, *Module, ItalianMainModule)
+			|| IsMainModule(Index, *Module, GermanMainModule);
 		if (Resources->bFrench)
 		{
 			Resources->FrenchChapters = ReadFrenchChapters(*Module);
@@ -652,6 +654,20 @@ namespace Weltall
 			Resources->IdFaceBytes = std::move(*IdFace);
 		}
 		return Resources;
+	}
+
+	std::array<int32, 9> FMenuResources::MemberPanelLabels(bool bAsElsewhere) const
+	{
+		// "HP/" and "MP/" follow the level's in both modules, a place later in the Normal Menu's.
+		constexpr std::size_t FirstHp = 3;
+		constexpr std::size_t MpInitial = 6;
+		constexpr int32 LetterM = 0x16;
+		std::array<int32, 9> Labels = MemberTables.PanelLabels;
+		if (bAsElsewhere && Labels[MpInitial] == LetterM)
+		{
+			std::copy_n(MainTables.PanelLabels.begin() + FirstHp + 1, Labels.size() - FirstHp, Labels.begin() + FirstHp);
+		}
+		return Labels;
 	}
 
 	std::span<const uint8> FMenuResources::FrenchChapterTitle(uint16 Progress) const

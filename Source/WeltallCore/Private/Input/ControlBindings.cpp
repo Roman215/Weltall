@@ -178,6 +178,8 @@ namespace Weltall
 		Set(EControlAction::PreviousStateSlot, {"F6"});
 		// The left stick's press has no part in the game.
 		Set(EControlAction::MessageLog, {"L", "Gamepad_LeftThumbstick"});
+		// Nor has the right one's in a battle, where the view cannot be moved.
+		Set(EControlAction::DeathblowList, {"C", "Gamepad_RightThumbstick"});
 		return Bindings;
 	}
 
@@ -196,7 +198,14 @@ namespace Weltall
 		{
 			return;
 		}
-		Unbind(BoundKeyName(Binding));
+		const std::string_view Name = BoundKeyName(Binding);
+		for (int32 Other = 0; Other < ControlActionCount; ++Other)
+		{
+			if (!CanShareKey(Action, static_cast<EControlAction>(Other)))
+			{
+				std::erase_if(Bound[static_cast<std::size_t>(Other)], [Name](const std::string& Kept) { return BoundKeyName(Kept) == Name; });
+			}
+		}
 		std::vector<std::string>& Keys = Bound[static_cast<std::size_t>(Action)];
 		const EInputFamily Family = FamilyOfKey(Binding);
 		int32 Seen = 0;
@@ -219,23 +228,28 @@ namespace Weltall
 		}
 		const EInputFamily Family = FamilyOfKey(Binding);
 		const std::string Replaced(KeyAt(Action, Family, Slot));
-		if (const std::optional<FBoundPlace> Was = Find(Binding))
+		if (std::string* const Own = BindingOf(Action, Binding); Own != nullptr && Replaced.empty())
 		{
-			std::string& Held = *KeyIn(Was->Action, Family, Was->Slot);
-			if (Was->Action == Action && Replaced.empty())
+			// Already Action's, in an earlier slot than the free one asked for: it stays there.
+			*Own = Binding;
+			return;
+		}
+		for (int32 Other = 0; Other < ControlActionCount; ++Other)
+		{
+			const EControlAction Was = static_cast<EControlAction>(Other);
+			std::string* const Held = CanShareKey(Action, Was) ? nullptr : BindingOf(Was, Binding);
+			if (Held == nullptr)
 			{
-				// Already Action's, in an earlier slot than the free one asked for: it stays there.
-				Held = Binding;
-				return;
+				continue;
 			}
-			if (!CanBindControl(Was->Action, Replaced))
+			if (!CanBindControl(Was, Replaced))
 			{
-				std::vector<std::string>& Keys = Bound[static_cast<std::size_t>(Was->Action)];
-				Keys.erase(Keys.begin() + (&Held - Keys.data()));
+				std::vector<std::string>& Keys = Bound[static_cast<std::size_t>(Was)];
+				Keys.erase(Keys.begin() + (Held - Keys.data()));
 			}
 			else
 			{
-				Held = Replaced;
+				*Held = Replaced;
 			}
 		}
 		if (std::string* Key = KeyIn(Action, Family, Slot))
@@ -392,6 +406,13 @@ namespace Weltall
 			}
 		}
 		return nullptr;
+	}
+
+	std::string* FControlBindings::BindingOf(EControlAction Action, std::string_view Key)
+	{
+		std::vector<std::string>& Keys = Bound[static_cast<std::size_t>(Action)];
+		const auto At = std::find_if(Keys.begin(), Keys.end(), [Name = BoundKeyName(Key)](const std::string& Kept) { return BoundKeyName(Kept) == Name; });
+		return At != Keys.end() ? &*At : nullptr;
 	}
 
 	void FControlBindings::Unbind(std::string_view Key)

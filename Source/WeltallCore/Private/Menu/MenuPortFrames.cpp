@@ -146,7 +146,8 @@ namespace Weltall
 
 		/**
 		 * The colours a typed word takes to look the labels' lettering (FMenuSheetPicture's values 1 to 3): its body the
-		 * brightest of the labels' CLUT, its outline the darkest drawn one; white on black where the CLUT is not there.
+		 * brightest of the labels' CLUT, its outline the darkest drawn one, or none where they are as bright (the German
+		 * translation's letters have none); white on black where the CLUT is not there.
 		 */
 		std::array<uint16, 4> LetteringColours(const FMenuSpriteSheet& Sheet, std::span<const FVramImage> Archive)
 		{
@@ -176,7 +177,7 @@ namespace Weltall
 					}
 				}
 			}
-			return {0, Body, Outline, Body};
+			return {0, Body, Brightness(Outline) < Brightness(Body) ? Outline : uint16{0}, Body};
 		}
 
 		std::vector<FMenuSpritePart> Moved(std::span<const FMenuSpritePart> Parts, int32 X, int32 Y)

@@ -183,7 +183,7 @@ namespace Weltall
 				FindPictureKinds(*Image);
 			}
 			return Decoded;
-		}, Need == ENeed::Now), {Key}, Sheet, Need == ENeed::Perhaps});
+		}, Need == ENeed::Now ? EWorkTurn::First : Need == ENeed::Late ? EWorkTurn::Last : EWorkTurn::InOrder), {Key}, Sheet, Need});
 		Started += Need != ENeed::Perhaps ? 1 : 0;
 	}
 
@@ -196,15 +196,14 @@ namespace Weltall
 		}, Need);
 	}
 
-	bool FTextureModLibrary::HasReadAll() const
-	{
-		return std::ranges::all_of(DecodeJobs, &FDecodeJob::bAhead);
-	}
-
 	void FTextureModLibrary::ReadAhead()
 	{
-		constexpr std::size_t MostAtOnce = 2;
-		while (!Ahead.empty() && HasReadAll() && DecodeJobs.size() < MostAtOnce)
+		constexpr std::ptrdiff_t MostAtOnce = 2;
+		if (std::ranges::any_of(DecodeJobs, [](const FDecodeJob& Job) { return Job.Need <= ENeed::Soon; }))
+		{
+			return;
+		}
+		while (!Ahead.empty() && std::ranges::count(DecodeJobs, ENeed::Perhaps, &FDecodeJob::Need) < MostAtOnce)
 		{
 			FGroupAhead& Group = Ahead.front();
 			if (Group.Next == Group.Mates.size())
@@ -232,7 +231,7 @@ namespace Weltall
 		Ahead.clear();
 		for (FDecodeJob& Job : DecodeJobs)
 		{
-			Job.bAhead = false;
+			Job.Need = ENeed::Soon;
 		}
 		FinishDecodes();
 	}
@@ -341,10 +340,10 @@ namespace Weltall
 		{
 			Found.Image = std::move(Lookup.Image);
 			Found.bPending = Lookup.bPending;
-			const auto Early = std::ranges::find_if(DecodeJobs, [&](const FDecodeJob& Job) { return Lookup.bPending && Job.bAhead && Job.Waiting.front() == Frame->Key; });
+			const auto Early = std::ranges::find_if(DecodeJobs, [&](const FDecodeJob& Job) { return Lookup.bPending && Job.Need == ENeed::Perhaps && Job.Waiting.front() == Frame->Key; });
 			if (Early != DecodeJobs.end())
 			{
-				Early->bAhead = false;
+				Early->Need = ENeed::Now;
 				++Started;
 			}
 			return Found;
@@ -386,7 +385,7 @@ namespace Weltall
 		{
 			return Lookup;
 		}
-		StartMaking(Key, [File = *File, Root = Root, Atlas = SurfaceAtlas, Report = Reports]() { return ReadSurfacePicture(Root, File, Atlas, Report); });
+		StartMaking(Key, [File = *File, Root = Root, Atlas = SurfaceAtlas, Report = Reports]() { return ReadSurfacePicture(Root, File, Atlas, Report); }, ENeed::Late);
 		Lookup.bPending = true;
 		return Lookup;
 	}
@@ -407,26 +406,29 @@ namespace Weltall
 		ReadAhead();
 	}
 
-	bool FTextureModLibrary::FinishDecodes(double Seconds)
+	void FTextureModLibrary::WaitFor(ENeed Last, double Seconds)
 	{
-		const auto Until = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(std::max(Seconds, 0.0)));
+		const auto Until = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(Seconds));
 		for (const FDecodeJob& Job : DecodeJobs)
 		{
-			if (Job.bAhead)
-			{
-				continue;
-			}
-			if (Seconds < 0.0)
-			{
-				Job.Result.wait();
-			}
-			else if (Job.Result.wait_until(Until) != std::future_status::ready)
+			if (Job.Need <= Last && Job.Result.wait_until(Until) != std::future_status::ready)
 			{
 				break;
 			}
 		}
 		CollectDecodes();
-		return HasReadAll();
+	}
+
+	void FTextureModLibrary::FinishDecodes()
+	{
+		for (const FDecodeJob& Job : DecodeJobs)
+		{
+			if (Job.Need != ENeed::Perhaps)
+			{
+				Job.Result.wait();
+			}
+		}
+		CollectDecodes();
 	}
 
 	bool FTextureModLibrary::HasCaptureRoom()

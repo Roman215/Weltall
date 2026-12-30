@@ -86,6 +86,13 @@ TEST_CASE("The update check compares versions by their numbers", "[Host][Updates
 	CHECK(After("1.0.5", Release("v1.0.5.1")) == FUpdateNews{EUpdateState::Newer, "1.0.5.1"});
 }
 
+TEST_CASE("A test build is told of the release it was made for, and of no older one", "[Host][Updates]")
+{
+	CHECK(After("1.1.3-test1", Release("v1.1.2")) == FUpdateNews{EUpdateState::Current});
+	CHECK(After("1.1.3-test1", Release("v1.1.3")) == FUpdateNews{EUpdateState::Newer, "1.1.3"});
+	CHECK(After("1.1.3-test12", Release("v1.1.4")) == FUpdateNews{EUpdateState::Newer, "1.1.4"});
+}
+
 TEST_CASE("An answer that names no version leaves the update check without one, and it can ask again", "[Host][Updates]")
 {
 	for (const std::string& Body : {std::string(), std::string("{}"), std::string("\"tag_name\""), std::string("\"tag_name\": 7"), std::string("\"tag_name\": \"v1.0.6"),

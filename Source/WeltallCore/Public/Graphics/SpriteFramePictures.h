@@ -45,7 +45,7 @@ namespace Weltall
 	 * The name of the frame Parts draw, their texels read from Vram, in the space of the first of them. None for parts that
 	 * are no one frame: their pixels of more than one size, or every one of them turned.
 	 */
-	WELTALLCORE_API std::optional<FSpriteFrameName> SpriteFrameNameOf(const FVram& Vram, std::span<const FSpriteQuad* const> Parts);
+	WELTALLCORE_API std::optional<FSpriteFrameName> SpriteFrameNameOf(const FVram& Vram, std::span<const FSpriteQuad* const> Parts, EVramUnits Whose = EVramUnits::Shown);
 
 	/** Whether most of what Parts show has the console's bit 15, which makes it blend where they are semi-transparent. */
 	WELTALLCORE_API bool SpriteFrameBlends(const FVram& Vram, std::span<const FSpriteQuad* const> Parts);
@@ -95,11 +95,12 @@ namespace Weltall
 	};
 
 	/** What a frame's parts show on the pixels Picture covers, as the picture is kept: turned back where it is drawn turned. */
-	WELTALLCORE_API FSpriteFrameColors SpriteFrameColorsUnder(const FVram& Vram, std::span<const FSpriteQuad* const> Parts, const FSpriteFramePicture& Picture);
+	WELTALLCORE_API FSpriteFrameColors SpriteFrameColorsUnder(const FVram& Vram, std::span<const FSpriteQuad* const> Parts, const FSpriteFramePicture& Picture,
+		EVramUnits Whose = EVramUnits::Shown);
 
 	/**
 	 * Moves the picture's colours as the game's other palette moves the frame's own: each pixel as the shifts of the colours
-	 * nearest it move them, near both in colour and in place, by where the frame shows each.
+	 * nearest it move them, near both in colour and in place, by where the frame shows each; by colour alone for a frame of no pixels.
 	 */
 	WELTALLCORE_API void ShiftSpriteFrameColors(FImageRgba8& Image, std::span<const FSpriteColorShift> Shifts, const FSpriteFrameColors& Frame);
 

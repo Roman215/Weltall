@@ -1,6 +1,7 @@
 #include "Textures/TextureReplacementTables.h"
 
 #include <algorithm>
+#include <cstring>
 #include <functional>
 #include <map>
 #include <string>
@@ -77,6 +78,25 @@ namespace Weltall
 			}
 		}
 		return Copies;
+	}
+
+	void PackReplacementTiles(const FTextureModImage& Image, std::span<FReplacementTileCopy> Copies, std::span<std::byte> Into)
+	{
+		const bool bBlocks = !Image.Blocks.empty();
+		const std::vector<uint8>& Data = bBlocks ? Image.Blocks : Image.Rgba;
+		const std::size_t Pitch = static_cast<std::size_t>(ReplacementRowBytes(Image));
+		std::size_t Written = 0;
+		for (FReplacementTileCopy& Copy : Copies)
+		{
+			const std::size_t RowBytes = static_cast<std::size_t>(bBlocks ? Copy.Width / PixelsInBlock * BytesInBlock : Copy.Width * 4);
+			const std::size_t Rows = static_cast<std::size_t>(bBlocks ? Copy.Height / PixelsInBlock : Copy.Height);
+			const std::size_t From = std::exchange(Copy.Offset, Written);
+			for (std::size_t Row = 0; Row < Rows; ++Row)
+			{
+				std::memcpy(Into.data() + Written, Data.data() + From + Row * Pitch, RowBytes);
+				Written += RowBytes;
+			}
+		}
 	}
 
 	FTextureReplacementTables::FTextureReplacementTables(int32 MostTextureSize, const FSurfaceAtlas& Surfaces, FReportLine InReport) : Report(std::move(InReport))

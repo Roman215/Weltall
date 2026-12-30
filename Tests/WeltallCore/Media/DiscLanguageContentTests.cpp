@@ -57,6 +57,14 @@ TEST_CASE("The Russian translation's text is Russian", "[Media][Content][Languag
 	CHECK(LanguageOfText(*Disc2) == EDiscLanguage::Russian);
 }
 
+TEST_CASE("The German translation's text is German", "[Media][Content][Language]")
+{
+	REQUIRE_GERMAN_DISC(Disc1, EDiscRelease::UsaDisc1);
+	REQUIRE_GERMAN_DISC(Disc2, EDiscRelease::UsaDisc2);
+	CHECK(LanguageOfText(*Disc1) == EDiscLanguage::German);
+	CHECK(LanguageOfText(*Disc2) == EDiscLanguage::German);
+}
+
 TEST_CASE("A mod's patched disc is still English", "[Media][Content][Language]")
 {
 	REQUIRE_MODDED_DISC(Disc, EDiscRelease::UsaDisc1);

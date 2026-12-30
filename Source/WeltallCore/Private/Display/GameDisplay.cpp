@@ -105,6 +105,10 @@ namespace Weltall
 		Overlays.AddStateNotice(Game.Notice(), Font, Frame);
 		Overlays.AddAchievementBanner(Game.UnlockBanner(), Font, Frame);
 		Overlays.AddMessageLog(Game.OpenMessageLog(), Game.ButtonGlyphs(), Frame);
+		if (const FDeathblowListScreen* List = Game.OpenDeathblowList())
+		{
+			Battle.AddDeathblowList(*List, *Game.Loop()->Battle(), Game.ButtonGlyphs(), Frame);
+		}
 	}
 
 	void FGameDisplay::CaptureProgram(const FGameRun& Game, FDisplayFrame& Frame)

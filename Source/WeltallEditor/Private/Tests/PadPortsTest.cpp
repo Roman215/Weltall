@@ -27,7 +27,7 @@ namespace
 		bool bOthersQuiet = true;
 	};
 
-	/** Two gamepads plugged in for a test, the first player's as the game's policy makes every device; unplugged again as it ends. */
+	/** Two gamepads plugged in for a test, both the primary user's; unplugged again as it ends. */
 	struct FPadPortsTestGamepads
 	{
 		FPadPortsTestGamepads()
@@ -162,6 +162,23 @@ bool FPadPortsSecondGamepadTest::RunTest(const FString&)
 	Ports.SetSecondRead(false, One);
 	TestFalse(TEXT("The controller returns to play on the first port"), Ports.IsSecond(Two));
 	TestTrue(TEXT("The platform assignment is retained"), Mapper.GetUserForInputDevice(Two) == OtherUser);
+
+	// Another gamepad taken up while one runs: the one put down is sent off, once.
+	Ports.SetMotors(true, false);
+	Ports.SendMotors(Motors, One);
+	Motors.Sent.Reset();
+	Ports.SendMotors(Motors, Two);
+	TestEqual(TEXT("Motors sent as the first player changes gamepads"), Motors.Sent.Num(), 2);
+	if (Motors.Sent.Num() == 2)
+	{
+		TestTrue(TEXT("The gamepad put down is sent off"), Motors.Sent[0] == TPair<int32, bool>(Plugged.MotorAddress(One), false));
+		TestTrue(TEXT("The gamepad taken up runs"), Motors.Sent[1] == TPair<int32, bool>(Plugged.MotorAddress(Two), true));
+	}
+	Motors.Sent.Reset();
+	Ports.SendMotors(Motors, Two);
+	TestEqual(TEXT("Motors sent once the change is over"), Motors.Sent.Num(), 1);
+	Ports.SetMotors(false, false);
+	Ports.SendMotors(Motors, Two);
 	return true;
 }
 

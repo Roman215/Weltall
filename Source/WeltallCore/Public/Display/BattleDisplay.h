@@ -16,6 +16,7 @@
 namespace Weltall
 {
 	class FBattleGameProgram;
+	class FDeathblowListScreen;
 	class IButtonGlyphs;
 	class IDisplayDevice;
 
@@ -63,6 +64,9 @@ namespace Weltall
 		WELTALLCORE_API bool Capture(const FBattleGameProgram& Program, const FFieldRenderOptions& Options, const IButtonGlyphs* Glyphs, float Alpha,
 			FDisplayFrame& Frame);
 
+		/** Adds the Deathblow list open over the battle to Frame, the buttons as Glyphs shows them (none: the game's pictures). */
+		WELTALLCORE_API void AddDeathblowList(const FDeathblowListScreen& List, const FBattleGameProgram& Program, const IButtonGlyphs* Glyphs, FDisplayFrame& Frame);
+
 	private:
 		/** The show's frame. */
 		void CaptureShow(const FBattleGameProgram& Program, const FFieldRenderOptions& Options, const IButtonGlyphs* Glyphs, float Alpha, FDisplayFrame& Frame);
@@ -84,6 +88,11 @@ namespace Weltall
 		bool bJapaneseCommands = false;
 		FMenuButtonIcons Icons;
 		std::shared_ptr<IDisplayVram> IconVram;
+		/** The Deathblow list's text, and the buttons it shows as the menus' builder takes them. */
+		std::shared_ptr<IDisplayVram> ListVram;
+		std::vector<FTextButtonCell> ListCells;
+		FMenuFrame ListButtons;
+		FMenuDrawBuilder ListBuilder;
 		/** What the frames' drawing knows of the texels VRAM holds. */
 		FTexelKindCache TexelKinds;
 		/** The picture of the screen before the battle, kept while its transition runs, and the transition's drawing. */

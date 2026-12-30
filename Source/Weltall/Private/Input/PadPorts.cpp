@@ -158,15 +158,24 @@ void FPadPorts::SetMotors(bool bFirst, bool bSecond)
 
 void FPadPorts::SendMotors(IInputInterface& Input, FInputDeviceId FirstGamepad)
 {
-	// A gamepad that left the second port with its motor running is sent off before anything else: it may be the first player's again.
+	// A gamepad that left its port with its motor running is sent off before anything else: it may be the other port's now.
 	if (SecondMotorSent.IsValid() && SecondMotorSent != Second)
 	{
 		SendMotor(Input, SecondMotorSent, false);
 	}
 	SecondMotorSent = FInputDeviceId();
+	if (FirstMotorSent.IsValid() && FirstMotorSent != FirstGamepad)
+	{
+		SendMotor(Input, FirstMotorSent, false);
+	}
+	FirstMotorSent = FInputDeviceId();
 	if (FirstGamepad.IsValid() && FirstGamepad != Second)
 	{
 		SendMotor(Input, FirstGamepad, bFirstMotor);
+		if (bFirstMotor)
+		{
+			FirstMotorSent = FirstGamepad;
+		}
 	}
 	if (Second.IsValid())
 	{

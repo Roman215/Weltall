@@ -68,10 +68,11 @@ TEST_CASE("A disc whose program differs only where a patch of the game's data re
 		CHECK(Patched->Release == Release);
 		CHECK(Patched->DiscNumber == Original->DiscNumber);
 		CHECK(Patched->bPatched);
-		// So does code of the original's that Weltall does not run: the text's speed.
+		// So does code of the original's that Weltall does not run: the text's speed, and where a number's characters start.
 		std::vector<uint8> Faster = Translated;
 		Faster[At(0x80034964)] ^= 0xFF;
 		Faster[At(0x80034967)] ^= 0xFF;
+		Faster[At(0x80033B10)] ^= 0xFF;
 		CHECK(IdentifyExecutable(Name, Faster));
 		// Its other code changed, or the directory table after the index, it is a release Weltall does not know.
 		std::vector<uint8> Coded = Translated;

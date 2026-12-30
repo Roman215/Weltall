@@ -11,6 +11,7 @@
 #include "Graphics/TexelKinds.h"
 #include "Menu/MenuGameMenus.h"
 #include "Menu/MenuUpdates.h"
+#include "../Scene/FakeScenePictures.h"
 #include "Support/GameDiscs.h"
 #include "Support/PlayedRun.h"
 
@@ -97,6 +98,31 @@ namespace
 		Game.Show(1);
 		CHECK(HasWholeRuns());
 	}
+
+	/** A sprite's picture that arrives while the scene's are followed is drawn in that frame, and followed for it: without, nothing would be drawn there. */
+	void CheckLatePicturesAreFollowed(FShownRun& Game)
+	{
+		Testing::FFakeScenePictures Packs;
+		Packs.SpriteFrame = FSpriteFrameLookup{};
+		Packs.SpriteFrame->Image = std::make_shared<FTextureModImage>();
+		Packs.SpriteFrame->Width = 8;
+		Packs.SpriteFrame->Height = 8;
+		Packs.SpriteFrame->Corners = {{{0, 0}, {64, 0}, {0, 64}, {64, 64}}};
+		Packs.SpriteFrame->View = FDrawnPicture::FirstView;
+		Packs.bReadsInTime = false;
+		Game.Device.TexturePacks = &Packs;
+		*Game.Device.WhileFollowed = [&Packs]() { Packs.bRead = true; };
+		*Game.Device.PictureKinds = TexelKinds::Any;
+		Game.Show(1);
+		const FDisplayScene& Scene = *Game.Layer<FDisplayScene>(0);
+		const auto& Followed = static_cast<const Testing::FFakeDisplayDevice::FVramKept&>(*Scene.Vram).PicturesDrawn;
+		CHECK_FALSE(Scene.Draw->Pictures.empty());
+		CHECK(std::ranges::all_of(Scene.Draw->Pictures, [&Followed](const FDrawnPicture& Picture) { return std::ranges::find(Followed, Picture.Region) != Followed.end(); }));
+		*Game.Device.WhileFollowed = nullptr;
+		*Game.Device.PictureKinds = 0;
+		Game.Device.TexturePacks = nullptr;
+		Game.Show(1);
+	}
 }
 
 TEST_CASE("The field is shown as its scene under its 2D layer, and stands still under a menu", "[Display][Content]")
@@ -127,6 +153,7 @@ TEST_CASE("The field is shown as its scene under its 2D layer, and stands still 
 	CHECK(std::get<FDisplayScene>(Kept.Layers[0]).Draw.get() != Game.Layer<FDisplayScene>(0)->Draw.get());
 	CHECK(Game.Device.MeshesMade == Meshes);
 	CheckPicturesHolesAreKnown(Game);
+	CheckLatePicturesAreFollowed(Game);
 
 	// The menu lies over the field's last picture, made once.
 	REQUIRE(RequestMenu(Game.Run->Loop(), 0, 0));
@@ -211,6 +238,7 @@ TEST_CASE("A battle breaks the picture of the field into its transition, then sh
 	});
 	CHECK(bHud);
 	CheckPicturesHolesAreKnown(Game);
+	CheckLatePicturesAreFollowed(Game);
 }
 
 TEST_CASE("The world map fades in from black under its own layers, everything in range drawn for a wide display", "[Display][Content]")
@@ -233,6 +261,7 @@ TEST_CASE("The world map fades in from black under its own layers, everything in
 	const std::vector<FWorldMapPolygon>& Polygons = Game.Run->Loop()->WorldMap()->LatestFrame()->Polygons;
 	CHECK(std::any_of(Polygons.begin(), Polygons.end(), [](const FWorldMapPolygon& Polygon) { return Polygon.bOneSided; }));
 	CheckPicturesHolesAreKnown(Game);
+	CheckLatePicturesAreFollowed(Game);
 }
 
 TEST_CASE("The arena shows its scene under a 2D layer that lies where the frame's screen does", "[Display][Content]")

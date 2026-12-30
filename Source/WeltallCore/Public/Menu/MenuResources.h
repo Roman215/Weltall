@@ -224,6 +224,11 @@ namespace Weltall
 		const FMenuMainTables& Main() const { return MainTables; }
 		/** The other modules' tables. */
 		const FMenuMemberTables& Member() const { return MemberTables; }
+		/**
+		 * The frames of a Member Change panel's nine labels: its module's own, or with bAsElsewhere its "HP" and "MP" as the
+		 * Normal Menu's panels write them ("EP", or a translation's words). The French translation's module has its own.
+		 */
+		WELTALLCORE_API std::array<int32, 9> MemberPanelLabels(bool bAsElsewhere) const;
 		const FMenuNameTables& Name() const { return NameTables; }
 		const FMenuShopTables& Shop() const { return ShopTables; }
 		const FMenuGearShopTables& GearShop() const { return GearShopTables; }
@@ -252,8 +257,8 @@ namespace Weltall
 		/** The disc is the Japanese release's: its Menu names and titles saves otherwise and shows no file's number. */
 		bool IsJapanese() const { return bJapanese; }
 		/**
-		 * The Menu's main program shows a character's weight in kilograms, as the Japanese release's, and the French and the
-		 * Italian translations' (the same change in both): the American one shows pounds.
+		 * The Menu's main program shows a character's weight in kilograms, as the Japanese release's, and the French, the
+		 * Italian and the German translations' (the same change in all three): the American one shows pounds.
 		 */
 		bool WeighsInKilograms() const { return bKilograms; }
 		/**

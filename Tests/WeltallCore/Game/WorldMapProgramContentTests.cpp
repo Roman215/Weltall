@@ -9,8 +9,10 @@
 #include "Sound/WorldMapMusic.h"
 #include "Support/GameDiscs.h"
 #include "Support/GameLoopSession.h"
+#include "Support/WorldMapScenario.h"
 #include "WorldMap/WorldMapContext.h"
 #include "WorldMap/WorldMapFrameBlend.h"
+#include "WorldMap/WorldMapMovement.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -372,6 +374,7 @@ TEST_CASE("After its menu the world map draws the party in the order its player 
 	REQUIRE_FALSE(Program.Runtime().ResumeAfterMenu());
 	CHECK(Context.MemberFiles[0]->Size() == CitansFile);
 	CHECK(Context.MemberFiles[1]->Size() == FeisFile);
+	CHECK(Context.MemberCount == 2);
 	REQUIRE(Context.SpriteSlots[Leader]);
 	REQUIRE(Context.SpriteSlots[Follower]);
 	CHECK(Context.SpriteSlots[Leader]->PrimaryFile == &*Context.MemberFiles[0]);
@@ -379,6 +382,37 @@ TEST_CASE("After its menu the world map draws the party in the order its player 
 	CHECK(Context.Tasks[Leader].Position.X == LeaderAt.X);
 	CHECK(Context.Tasks[Follower].Position.Z == FollowerAt.Z);
 	CHECK(Session.Game().Party()[0] == 0);
+}
+
+TEST_CASE("The Yggdrasil starts once the party is aboard, its members placed in another order before that too", "[Game][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	Testing::FWorldMapOracleFiles Files;
+	REQUIRE_FALSE(Files.Read(*Disc));
+	const auto [Scenario, Number] = Testing::FindWorldMapScenario("era2-board");
+	REQUIRE(Scenario != nullptr);
+	const auto TravelsAfterBoarding = [&](bool bArranged)
+	{
+		Testing::FWorldMapOracleSession Session(*Scenario);
+		Testing::FWorldMapOracleHooks Hooks;
+		int32 Travels = 0;
+		Hooks.Ticked = [&](FWorldMapRuntime& Runtime, int32 Tick)
+		{
+			if (bArranged && Tick == 20)
+			{
+				FPartyOrder Order;
+				const std::array<uint8, 3> BartFirst{3, 0, 2};
+				Order.Arrange(Session.Game.Party(), BartFirst);
+				Session.Game.SetPartyOrder(Order);
+			}
+			CHECK(Runtime.Context().MemberCount == 3);
+			Travels = Runtime.Context().TravelMode;
+		};
+		CHECK(Testing::RunWorldMapScenario(Files, Number, Scenario->Ticks, Session, Hooks) == "");
+		return Travels;
+	};
+	CHECK(TravelsAfterBoarding(false) == WorldMapTravel::SandShip);
+	CHECK(TravelsAfterBoarding(true) == WorldMapTravel::SandShip);
 }
 
 TEST_CASE("Back from a battle one member boarded in, the world map shows that member in the gear and the others on foot", "[Game][Content]")

@@ -7,6 +7,7 @@
 namespace Weltall
 {
 	class FSpriteFile;
+	struct FImageRgba8;
 	struct FTim;
 
 	/**
@@ -23,7 +24,7 @@ namespace Weltall
 		 */
 		WELTALLCORE_API uint16 Purple(uint16 Colour);
 
-		/** A sprite file's palettes (every set, in the file's bytes) recoloured. */
+		/** A sprite file's palettes (every set, in the file's bytes) recoloured; an FSpriteFile keeps its own (FSpriteFile::OwnUnits). */
 		WELTALLCORE_API void RecolourSpriteFile(std::span<uint8> File);
 		WELTALLCORE_API void RecolourSpriteFile(FSpriteFile& File);
 
@@ -37,7 +38,14 @@ namespace Weltall
 		 */
 		WELTALLCORE_API void RecolourPicture(std::span<uint8> Pixels, int32 Width, int32 Height, int32 Depth, std::span<uint16> Clut);
 
-		/** A portrait's TIM (4- or 8-bit, with its CLUT) recoloured so; any other as it is. */
+		/**
+		 * A picture painted after hers, as texture packs have them (RGBA), recoloured pixel by pixel: her hair with its shine
+		 * and its shades, and her trousers. Her skin with its shading and the reds of her shoulders keep their colours. A painter
+		 * has more shades than her palettes, and some are both hers and the hair's: what lies beside them tells which.
+		 */
+		WELTALLCORE_API void RecolourPainted(FImageRgba8& Image);
+
+		/** A portrait's TIM (4- or 8-bit, with its CLUT) recoloured so, its own units kept (FVramImage::Own); any other as it is. */
 		WELTALLCORE_API void RecolourTim(FTim& Tim);
 	}
 }

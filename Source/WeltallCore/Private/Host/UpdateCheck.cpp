@@ -11,6 +11,8 @@ namespace Weltall
 {
 	namespace
 	{
+		constexpr std::string_view TestMark = "-test";
+
 		/** A version's numbers, "1.0.6" or a release's tag "v1.0.6", the parts it leaves out 0. */
 		using FVersionParts = std::array<uint16, 4>;
 
@@ -40,6 +42,12 @@ namespace Weltall
 				Text.remove_prefix(1);
 			}
 			return std::nullopt;
+		}
+
+		/** Whether Version is a build for testers, "1.1.3-test1", made before the release it names. */
+		bool IsTestBuild(std::string_view Version)
+		{
+			return Version.find(TestMark) != std::string_view::npos;
 		}
 
 		/** The numbers as the port writes a version: three, and the fourth where there is one. */
@@ -102,12 +110,12 @@ namespace Weltall
 	void FUpdateCheck::Read(const std::string& Body)
 	{
 		const std::optional<FVersionParts> Newest = ReadVersion(TagIn(Body));
-		const std::optional<FVersionParts> Running = ReadVersion(Version);
+		const std::optional<FVersionParts> Running = ReadVersion(std::string_view(Version).substr(0, Version.find(TestMark)));
 		if (!Newest || !Running)
 		{
 			return;
 		}
-		if (*Newest > *Running)
+		if (*Newest > *Running || (*Newest == *Running && IsTestBuild(Version)))
 		{
 			Known = {EUpdateState::Newer, VersionText(*Newest)};
 			Log("Weltall " + Known.Version + " is out; this is " + Version);

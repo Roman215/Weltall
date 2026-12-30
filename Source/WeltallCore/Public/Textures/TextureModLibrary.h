@@ -93,13 +93,12 @@ namespace Weltall
 		WELTALLCORE_API virtual const FWorldMapGroundPictures* FindWorldGround(uint64 Name, int32 BlocksX, int32 BlocksZ) override;
 		virtual int64 MostSurfacePixels() const override { return SurfaceAtlas.MostPixels; }
 		virtual uint64 DecodesStarted() const override { return Started; }
-		virtual void WaitForDecodes() override { FinishDecodes(FrameWait); }
+		virtual void WaitForSpriteFrames() override { WaitFor(ENeed::Now, SpriteFrameWait); }
+		/** Waits a part of a frame for the pictures being read, but surfaces' whole ones: small ones arrive at once, large ones later. */
+		void WaitForDecodes() { WaitFor(ENeed::Soon, FrameWait); }
 		WELTALLCORE_API virtual void CollectDecodes() override;
-		/**
-		 * Waits for the pictures asked for to arrive, at most Seconds when that is not negative; true when every one has.
-		 * The arrived ones are there for the next Find. Those read ahead are not waited for.
-		 */
-		WELTALLCORE_API bool FinishDecodes(double Seconds = -1.0);
+		/** Waits for the pictures asked for to arrive: they are there for the next Find. Those read ahead are not waited for. */
+		WELTALLCORE_API void FinishDecodes();
 
 		/** Whether Key's original is still to be saved: capturing, and no original of it is saved or queued. */
 		bool NeedsCapture(uint64 Key) const { return Settings.bCapture && !Saved.contains(Key); }
@@ -113,8 +112,22 @@ namespace Weltall
 		WELTALLCORE_API void Finish();
 
 	private:
-		/** How long, in seconds, a frame that asked for new pictures waits for them: small ones arrive at once, large ones later. */
+		/** How long, in seconds, a frame that asked for new pictures waits for them. */
 		static constexpr double FrameWait = 0.008;
+		/** The same of sprites' frames: a late frame is seen less than a sprite that turns into the game's own for one. */
+		static constexpr double SpriteFrameWait = 0.1;
+
+		/** When a picture is needed. */
+		enum class ENeed : uint8
+		{
+			/** A sprite's frame, which shows the game's own pieces until its picture is there. */
+			Now,
+			Soon,
+			/** A whole surface's: large, and seen again and again. */
+			Late,
+			/** Read ahead: nothing has asked for it. */
+			Perhaps,
+		};
 
 		struct FLoadedPicture
 		{
@@ -139,16 +152,7 @@ namespace Weltall
 			std::future<FTextureModFiles::FDecoded> Result;
 			std::vector<uint64> Waiting;
 			std::optional<std::size_t> Sheet;
-			/** Read ahead: nothing has asked for it. */
-			bool bAhead = false;
-		};
-
-		/** When a picture is needed: a sprite's frame shows the game's own pieces until its picture is there, so it goes first. */
-		enum class ENeed : uint8
-		{
-			Now,
-			Soon,
-			Perhaps,
+			ENeed Need = ENeed::Soon;
 		};
 
 		/** A group of sprites' frames to be read ahead, from Next on. */
@@ -172,9 +176,9 @@ namespace Weltall
 		void StartDecode(uint64 Key, std::optional<std::size_t> Sheet, std::function<FTextureModFiles::FDecoded()> Reader, ENeed Need = ENeed::Soon);
 		/** As StartDecode, of a picture Make makes. */
 		void StartMaking(uint64 Key, std::function<std::shared_ptr<FTextureModImage>()> Make, ENeed Need = ENeed::Soon);
-		/** Whether every picture asked for has been read; those read ahead do not count. */
-		bool HasReadAll() const;
-		/** Reads the next pictures ahead while none that was asked for is being read, and there is room. */
+		/** Waits for the pictures needed no later than Last, at most Seconds, and takes in what has arrived. */
+		WELTALLCORE_API void WaitFor(ENeed Last, double Seconds);
+		/** Reads the next pictures ahead while none that is waited for is being read, and there is room. */
 		void ReadAhead();
 		/** Reads nothing more ahead, and waits for what is being read. */
 		void StopAhead();

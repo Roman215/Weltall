@@ -2,6 +2,7 @@
 
 #include "Foundation/Report.h"
 #include "Graphics/BeetleTextureNames.h"
+#include "Graphics/Vram.h"
 #include "Scene/ScenePictures.h"
 #include "Textures/TextureFiles.h"
 
@@ -44,6 +45,8 @@ namespace Weltall
 		{
 			uint64 Key = 0;
 			std::vector<FPart> Parts;
+			/** They are of the game's colours, and the port shows the region in others: what gives them those. */
+			FPictureRecolouring Recolouring = nullptr;
 		};
 
 		WELTALLCORE_API void Empty();
@@ -82,6 +85,8 @@ namespace Weltall
 			int32 Depth = 0;
 		};
 
+		/** The region's parts that have pictures, by the colours shown, or where none has one by the game's. */
+		FCover PartsOf(const FVram& Vram, const FTextureRegion& Region) const;
 		/** The file of a part's picture and the name it has, none where no pack has one. */
 		const FTextureFile* FileOf(const FBeetleTexturePart& Part, FBeetleTextureName& Name) const;
 

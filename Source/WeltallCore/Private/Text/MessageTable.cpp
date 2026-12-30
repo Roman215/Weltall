@@ -172,4 +172,10 @@ namespace Weltall
 		const std::size_t Offset = Offsets[static_cast<std::size_t>(GlyphMapTable)] + static_cast<std::size_t>(Index) * 2;
 		return Offset + 2 <= Data.size() ? std::span<const uint8>(Data).subspan(Offset, 2) : std::span<const uint8>();
 	}
+
+	std::span<const uint8> FMesNameTables::NumberGlyphEntry(int32 Index) const
+	{
+		const std::span<const uint8> Entry = GlyphMapEntry(Index);
+		return Entry.size() == 2 && Entry[0] == 0 ? GlyphMapEntry(Index + NumberGlyphsStart) : Entry;
+	}
 }

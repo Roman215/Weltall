@@ -4,6 +4,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <memory>
 #include <vector>
 
 using namespace Weltall;
@@ -180,4 +181,48 @@ TEST_CASE("An upload keeps the kind its image names, else the kind the VRAM uplo
 	Vram.Upload(Read);
 	CHECK(PartAt(Vram, {16, 0, 4, 1})->Upload->Kind == EVramUploadKind::Text);
 	CHECK(PartAt(Vram, {32, 0, 4, 1})->Upload->Kind == EVramUploadKind::Portraits);
+}
+
+TEST_CASE("VRAM keeps the game's units of an image the port recoloured, until something is uploaded over it", "[Graphics]")
+{
+	FVram Vram;
+	const std::vector<uint16> Own{1, 2, 3, 4};
+	const auto Recoloured = [&Own](int16 X, int16 Y)
+	{
+		FVramImage Made = Image(X, Y, 4, 1, 100);
+		Made.Own = std::make_shared<const FVramOwn>(FVramOwn{Own, [](FImageRgba8&) {}});
+		return Made;
+	};
+	const auto Row = [&Vram](int32 X, int32 Y, EVramUnits Whose)
+	{
+		std::vector<uint16> Read;
+		for (int32 Unit = 0; Unit < 4; ++Unit)
+		{
+			Read.push_back(Vram.TexelAt(X + Unit, Y, Whose));
+		}
+		return Read;
+	};
+	const std::vector<uint16> Shown{100, 101, 102, 103};
+	Vram.Upload(Recoloured(16, 480));
+	CHECK(Row(16, 480, EVramUnits::Shown) == Shown);
+	CHECK(Row(16, 480, EVramUnits::Own) == Own);
+	REQUIRE(Vram.RecolouredAt(19, 480) != nullptr);
+	CHECK(Vram.RecolouredAt(19, 480)->Own->Units.front() == 1);
+	CHECK(Vram.RecolouringAt(19, 480) == Vram.RecolouredAt(19, 480)->Own->Repaint);
+	CHECK(Vram.RecolouringAt(20, 480) == nullptr);
+	CHECK(Vram.RecolouredAt(20, 480) == nullptr);
+	CHECK(Vram.RecolouredAt(16, 481) == nullptr);
+	CHECK(Vram.RecolouredAt(16, 480 + FVram::Height) == nullptr);
+	// Texture packs know the upload by the game's units.
+	CHECK(PartAt(Vram, {16, 480, 4, 1})->Upload->Crc == Crc32OfUnits(Own));
+
+	// The port's rows keep theirs apart from the console's.
+	Vram.UploadToPortRows(Recoloured(16, 480 + FVram::Height));
+	CHECK(Row(16, 480 + FVram::Height, EVramUnits::Own) == Own);
+	Vram.Upload(Image(18, 480, 4, 1, 200));
+	CHECK(Vram.RecolouredAt(16, 480) == nullptr);
+	CHECK(Row(16, 480, EVramUnits::Own) == std::vector<uint16>{100, 101, 200, 201});
+	CHECK(Row(16, 480 + FVram::Height, EVramUnits::Own) == Own);
+	Vram.UploadToPortRows(Image(16, 480 + FVram::Height, 1, 1, 300));
+	CHECK(Row(16, 480 + FVram::Height, EVramUnits::Own) == std::vector<uint16>{300, 101, 102, 103});
 }

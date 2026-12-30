@@ -223,8 +223,8 @@ namespace Weltall
 		void VisitSettings(TSettings& Settings, TVisitor& Visitor, FBoundKeys& Bindings)
 		{
 			Visitor.Name("discs.folder", Settings.DiscFolder);
-			Visitor.Choice("discs.language", Settings.GameLanguage, {"auto", "english", "japanese", "french", "italian", "spanish", "portuguese", "russian", "other"});
-			Visitor.Choice("menu.language", Settings.MenuLanguage, {"auto", "english", "french", "italian", "spanish", "portuguese", "japanese", "russian"});
+			Visitor.Choice("discs.language", Settings.GameLanguage, {"auto", "english", "japanese", "french", "italian", "spanish", "portuguese", "russian", "german", "other"});
+			Visitor.Choice("menu.language", Settings.MenuLanguage, {"auto", "english", "french", "italian", "spanish", "portuguese", "japanese", "russian", "german"});
 			auto& Fixes = Settings.Fixes;
 			Visitor.Flag("fix.recover_party_hp_heals_hp", Fixes.Field.bRecoverPartyHpGivesHp);
 			Visitor.Flag("fix.zero_frame_fades_snap", Fixes.Field.bZeroFrameFadeSnaps);
@@ -426,7 +426,8 @@ namespace Weltall
 			constexpr std::array<std::string_view, ControlActionCount> ActionKeys{"controls.up", "controls.down", "controls.left", "controls.right",
 				"controls.cross", "controls.circle", "controls.square", "controls.triangle", "controls.l1", "controls.r1", "controls.l2", "controls.r2",
 				"controls.start", "controls.select", "controls.view_turn", "controls.view_tilt", "controls.view_zoom", "controls.view_reset",
-				"controls.save_state", "controls.load_state", "controls.next_state_slot", "controls.previous_state_slot", "controls.message_log"};
+				"controls.save_state", "controls.load_state", "controls.next_state_slot", "controls.previous_state_slot", "controls.message_log",
+				"controls.deathblow_list"};
 			for (std::size_t Action = 0; Action < ActionKeys.size(); ++Action)
 			{
 				Visitor.Keys(ActionKeys[Action], Bindings[Action]);

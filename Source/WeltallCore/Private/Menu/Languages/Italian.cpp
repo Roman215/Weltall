@@ -717,6 +717,8 @@ namespace Weltall::MenuTexts
 			{"Show the map.", "Mostra la mappa."},
 			{"Message log", "Dialoghi recenti"},
 			{"Read recent dialogue again.", "Rileggi gli ultimi dialoghi."},
+			{"Deathblow list", "Lista Tecniche"},
+			{"See Deathblows and progress in battle.", "Vedi le Tecniche Mortali e i progressi in battaglia."},
 			{"Rotate", "Ruota"},
 			{"Turn the camera.", "Ruota la telecamera."},
 			{"Tilt the camera", "Inclina"},
@@ -1022,6 +1024,7 @@ namespace Weltall::MenuTexts
 			{"Slot {} needs other discs or mods.", "Slot {}: servono altri dischi o mod."},
 			{"Chapter {}: {}", "Capitolo {}: {}"},
 			{"No dialogue yet.", "Ancora nessun dialogo."},
+			{"No Deathblows yet.", "Ancora nessuna Tecnica Mortale."},
 			{"Choose the folder with your Xenogears disc images", "Scegli la cartella con le immagini disco di Xenogears"},
 			{"Exit", "Esci"},
 		};

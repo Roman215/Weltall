@@ -27,13 +27,13 @@ namespace Weltall
 
 		bool IsSemiTransparent(const FSpriteQuad& Part) { return (Part.ColorCode >> 25 & 1) != 0; }
 
-		/** The key of a picture: its file and size, the frame it takes its other colours from, and whether it blends. */
-		uint64 PictureKey(const FSpriteFramePicture& Picture, const FSpriteFrameName& Name, bool bBlends)
+		/** The key of a picture: its file and size, the frame it takes its other colours from, whether it blends, and the port's recolouring. */
+		uint64 PictureKey(const FSpriteFramePicture& Picture, const FSpriteFrameName& Name, bool bBlends, FPictureRecolouring Recolouring)
 		{
 			// The same facing either way.
-			const std::array<uint64, 5> Made{Picture.File, static_cast<uint64>(Picture.Right - Picture.Left) << 32 | static_cast<uint32>(Picture.Bottom - Picture.Top),
+			const std::array<uint64, 6> Made{Picture.File, static_cast<uint64>(Picture.Right - Picture.Left) << 32 | static_cast<uint32>(Picture.Bottom - Picture.Top),
 				static_cast<uint64>(bBlends) << 32 | Picture.Shifts, Picture.Shifts != 0 ? std::min(Name.Shown, Name.Turned) : 0,
-				Picture.Shifts != 0 ? std::max(Name.Shown, Name.Turned) : 0};
+				Picture.Shifts != 0 ? std::max(Name.Shown, Name.Turned) : 0, reinterpret_cast<std::uintptr_t>(Recolouring)};
 			FSha1 Digest;
 			Digest.Update({reinterpret_cast<const uint8*>(Made.data()), sizeof(Made)});
 			return AssetKeyOfDigest(Digest.Finish());
@@ -149,21 +149,36 @@ namespace Weltall
 		FNamed& Entry = Named[Hash];
 		Entry = {Vram.Lineage(), Revision, std::nullopt};
 		FFrame Frame;
-		const FSpriteFrameName Name = SpriteFrameNameOf(Vram, Parts).value_or(FSpriteFrameName{});
-		if (const auto Picture = Name.Unit > 0.0f ? Pictures->Find(Name) : std::nullopt)
+		FSpriteFrameName Name;
+		const auto IsListed = [&](EVramUnits Whose)
 		{
-			Frame.Picture = *Picture;
-			Frame.Corners = SpriteFrameCorners(*Picture, Name.Unit);
-		}
-		else if (auto Pose = Pictures->Poses().Find(Vram, Parts))
+			Name = SpriteFrameNameOf(Vram, Parts, Whose).value_or(FSpriteFrameName{});
+			if (const auto Picture = Name.Unit > 0.0f ? Pictures->Find(Name) : std::nullopt)
+			{
+				Frame.Picture = *Picture;
+				Frame.Corners = SpriteFrameCorners(*Picture, Name.Unit);
+				return true;
+			}
+			auto Pose = Pictures->Poses().Find(Vram, Parts, Whose);
+			if (Pose)
+			{
+				Frame.Picture = Pose->Picture;
+				Frame.Corners = Pose->Corners;
+				Frame.Cuts = std::move(Pose->Cuts);
+			}
+			return Pose.has_value();
+		};
+		if (!IsListed(EVramUnits::Shown))
 		{
-			Frame.Picture = Pose->Picture;
-			Frame.Corners = Pose->Corners;
-			Frame.Cuts = std::move(Pose->Cuts);
-		}
-		else
-		{
-			return std::nullopt;
+			for (const FSpriteQuad* Part : Parts)
+			{
+				const FClutPosition Clut = FClutPosition::FromPortAttribute(Part->Clut);
+				Frame.Recolouring = Frame.Recolouring != nullptr ? Frame.Recolouring : Vram.RecolouringAt(Clut.X, Clut.Y);
+			}
+			if (Frame.Recolouring == nullptr || !IsListed(EVramUnits::Own))
+			{
+				return std::nullopt;
+			}
 		}
 		if (Frame.Picture.Right - Frame.Picture.Left > MostFrameTexels || Frame.Picture.Bottom - Frame.Picture.Top > MostFrameTexels)
 		{
@@ -177,7 +192,7 @@ namespace Weltall
 			}
 		}
 		Frame.bBlends = IsSemiTransparent(*Parts.front()) && SpriteFrameBlends(Vram, Parts);
-		Frame.Key = PictureKey(Frame.Picture, Name, Frame.bBlends);
+		Frame.Key = PictureKey(Frame.Picture, Name, Frame.bBlends, Frame.Recolouring);
 		uint32& View = Views[Frame.Key];
 		if (View == 0)
 		{
@@ -191,10 +206,10 @@ namespace Weltall
 	std::function<std::shared_ptr<FTextureModImage>()> FSpriteFramePacks::Maker(const std::filesystem::path& Root, const FVram& Vram, std::span<const FSpriteQuad* const> Parts,
 		const FFrame& Frame, int64 MaxPixels) const
 	{
-		FChange Change{Frame.Picture.Shifts, {}, Frame.bBlends};
+		FChange Change{Frame.Picture.Shifts, {}, Frame.bBlends, Frame.Recolouring};
 		if (Change.Shifts != 0)
 		{
-			Change.Colors = SpriteFrameColorsUnder(Vram, Parts, Frame.Picture);
+			Change.Colors = SpriteFrameColorsUnder(Vram, Parts, Frame.Picture, Frame.Recolouring != nullptr ? EVramUnits::Own : EVramUnits::Shown);
 		}
 		return Reader(Root, Frame.Picture.File, std::move(Change), MaxPixels);
 	}
@@ -204,14 +219,14 @@ namespace Weltall
 		std::vector<FMate> Mates;
 		for (const FSpriteFramePicture& Picture : Pictures->Group(Frame.Picture.Group))
 		{
-			Mates.push_back({PictureKey(Picture, {}, false), Picture.File});
+			Mates.push_back({PictureKey(Picture, {}, false, Frame.Recolouring), Picture.File, Frame.Recolouring});
 		}
 		return Mates;
 	}
 
 	std::function<std::shared_ptr<FTextureModImage>()> FSpriteFramePacks::MateMaker(const std::filesystem::path& Root, const FMate& Mate, int64 MaxPixels) const
 	{
-		return Reader(Root, Mate.File, {}, MaxPixels);
+		return Reader(Root, Mate.File, {.Recolouring = Mate.Recolouring}, MaxPixels);
 	}
 
 	std::function<std::shared_ptr<FTextureModImage>()> FSpriteFramePacks::Reader(const std::filesystem::path& Root, uint32 Number, FChange Change, int64 MaxPixels) const
@@ -245,10 +260,17 @@ namespace Weltall
 				return nullptr;
 			}
 			Picture->bKindsFromAlpha = true;
-			if (Change.Shifts != 0)
+			if (Change.Shifts != 0 || Change.Recolouring != nullptr)
 			{
 				FImageRgba8 Moved{Picture->Width, Picture->Height, std::move(Picture->Rgba)};
-				ShiftSpriteFrameColors(Moved, Listed->Shifts(Change.Shifts), Change.Colors);
+				if (Change.Shifts != 0)
+				{
+					ShiftSpriteFrameColors(Moved, Listed->Shifts(Change.Shifts), Change.Colors);
+				}
+				if (Change.Recolouring != nullptr)
+				{
+					Change.Recolouring(Moved);
+				}
 				Picture->Rgba = std::move(Moved.Pixels);
 			}
 			for (std::size_t Alpha = 3; Change.bBlends && Alpha < Picture->Rgba.size(); Alpha += 4)

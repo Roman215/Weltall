@@ -68,6 +68,7 @@ private:
 	TMap<FName, float> SecondAxes;
 	bool bFirstMotor = false;
 	bool bSecondMotor = false;
-	/** The gamepad the second port's motor was last sent on to, which is sent off once the port has lost it. */
+	/** The gamepads the ports' motors were last sent on to, which are sent off once the port has lost them or the first player uses another. */
+	FInputDeviceId FirstMotorSent;
 	FInputDeviceId SecondMotorSent;
 };

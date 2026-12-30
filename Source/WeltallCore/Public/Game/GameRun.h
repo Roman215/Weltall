@@ -22,6 +22,7 @@ namespace Weltall
 {
 	class FAchievementBanner;
 	class FAchievements;
+	class FDeathblowListScreen;
 	class FExpansionTrials;
 	class FGameFileIndex;
 	class FGameLoop;
@@ -177,8 +178,8 @@ namespace Weltall
 		/** Whether the game has stopped at something the port does not run yet. */
 		WELTALLCORE_API bool HasStopped() const;
 
-		/** While the message log is open, nothing of the game runs: it takes the buttons, and the game makes no sound. */
-		bool HoldsGame() const { return LogScreen != nullptr; }
+		/** While the message log or the Deathblow list is open, nothing of the game runs: it takes the buttons, and the game makes no sound. */
+		bool HoldsGame() const { return LogScreen != nullptr || DeathblowScreen != nullptr; }
 
 		/** Whether the game reads its second controller now: only then does a second player's gamepad fill the second port. */
 		WELTALLCORE_API bool ReadsSecondPad() const;
@@ -216,6 +217,9 @@ namespace Weltall
 		/** The message log's screen while it is open over the game, null otherwise. */
 		FMessageLogScreen* OpenMessageLog() const { return LogScreen.get(); }
 
+		/** The Deathblow list's screen while it is open over a battle, null otherwise. */
+		const FDeathblowListScreen* OpenDeathblowList() const { return DeathblowScreen.get(); }
+
 	private:
 		friend class FGameRunDrive;
 
@@ -241,6 +245,10 @@ namespace Weltall
 		void Tell(const FSaveStateTold& Told);
 		/** The message log opened over a running game at its newest message, or closed if it is open. */
 		void ToggleMessageLog();
+		/** The Deathblow list opened over a battle being fought, or closed if it is open. */
+		void ToggleDeathblowList();
+		/** The open screen of the port's own given a display frame, and closed once the player has closed it; false with none open. */
+		bool UpdateHeldScreen(double DeltaSeconds, FPadState Held);
 
 		/** The achievements follow a frame just run, the first controller as HeldPerVblank has it. */
 		void FollowAchievements();
@@ -308,9 +316,11 @@ namespace Weltall
 		int32 AchievementsDisc = -1;
 		std::unique_ptr<FAchievementBanner> AchievementBanner;
 		std::unique_ptr<FMessageLogScreen> LogScreen;
-		/** The buttons last held, and those held as the log closed: the game is not given them until they are let go. */
+		/** It reads the running battle's sheet and text: closed before the program or the console goes. */
+		std::unique_ptr<FDeathblowListScreen> DeathblowScreen;
+		/** The buttons last held, and those held as the log or the list closed: the game is not given them until they are let go. */
 		uint16 LastHeld = 0;
-		uint16 HeldThroughLog = 0;
+		uint16 HeldThroughScreen = 0;
 		/** The wheel's notches not yet scrolled. */
 		float LogWheel = 0.0f;
 	};

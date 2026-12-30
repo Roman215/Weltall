@@ -53,6 +53,9 @@ namespace Weltall::Testing
 	/** The Russian translation's disc of a release from the folder WELTALL_RUSSIAN_GAMES names; or null. */
 	const FIso9660* FindRussianDisc(EDiscRelease Release);
 
+	/** The German translation's disc of a release from the folder WELTALL_GERMAN_GAMES names; or null. */
+	const FIso9660* FindGermanDisc(EDiscRelease Release);
+
 	/**
 	 * A disc of a release that a mod's own patcher made from the player's (new files, the undub's movies and subtitles, the
 	 * Japanese commands, the text's speed), from the folder WELTALL_MODDED_GAMES names; or null.
@@ -61,6 +64,8 @@ namespace Weltall::Testing
 
 	/** The disc of a release patched by the System ID mod from the folder WELTALL_SYSTEM_ID_GAMES names; or null. */
 	const FIso9660* FindSystemIdDisc(EDiscRelease Release);
+	/** That folder's discs; null when the variable is not there. */
+	const FGameLibrary* SystemIdLibrary();
 
 	/** The folder WELTALL_ITALIAN_PATCH names, a Mods folder holding the Italian translation's patch and movie patches, if it names one. */
 	std::optional<std::filesystem::path> ItalianPatchMods();
@@ -152,5 +157,14 @@ namespace Weltall::Testing
 	if (Variable == nullptr)                                                                    \
 	{                                                                                           \
 		WARN("Russian disc not found (WELTALL_RUSSIAN_GAMES): " #Release);                      \
+		return;                                                                                 \
+	}
+
+/** As REQUIRE_PATCHED_DISC, for the German translation's discs in WELTALL_GERMAN_GAMES's folder. */
+#define REQUIRE_GERMAN_DISC(Variable, Release)                                                 \
+	const ::Weltall::FIso9660* Variable = ::Weltall::Testing::FindGermanDisc(Release);    \
+	if (Variable == nullptr)                                                                    \
+	{                                                                                           \
+		WARN("German disc not found (WELTALL_GERMAN_GAMES): " #Release);                      \
 		return;                                                                                 \
 	}

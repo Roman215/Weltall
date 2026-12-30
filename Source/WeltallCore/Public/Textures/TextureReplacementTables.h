@@ -7,6 +7,7 @@
 #include "Textures/TextureReplacementBindings.h"
 
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <span>
 #include <unordered_map>
@@ -48,6 +49,11 @@ namespace Weltall
 	WELTALLCORE_API int32 ReplacementRowBytes(const FTextureModImage& Image);
 	/** The copies that lay the picture in an atlas of Columns tiles a row from FirstTile on, a row of its tiles at a time as far as the atlas's rows let one copy take them. */
 	WELTALLCORE_API std::vector<FReplacementTileCopy> ReplacementTileCopies(const FTextureModImage& Image, uint32 FirstTile, int32 Columns);
+	/**
+	 * Writes the picture's data into Into, which has its size, as its Copies want it: each one's rows end to end, one copy
+	 * after the other, their offsets from then on into that. For the drivers that read a copy's rows no other way.
+	 */
+	WELTALLCORE_API void PackReplacementTiles(const FTextureModImage& Image, std::span<FReplacementTileCopy> Copies, std::span<std::byte> Into);
 
 	/** What has changed in the textures the shaders find replacements in, for the GPU: all else in them stays. */
 	struct FTextureReplacementUploads

@@ -57,8 +57,8 @@ namespace Weltall
 		bool operator==(const FBeetleTexturePart&) const = default;
 	};
 
-	/** The parts of uploads under the picture a region shows (FTextureRegion::PictureFirstU and on), as VRAM keeps them. */
-	WELTALLCORE_API std::vector<FBeetleTexturePart> BeetleTextureParts(const FVram& Vram, const FTextureRegion& Region);
+	/** The parts of uploads under the picture a region shows (FTextureRegion::PictureFirstU and on), as VRAM keeps them, their palette the one shown or the game's. */
+	WELTALLCORE_API std::vector<FBeetleTexturePart> BeetleTextureParts(const FVram& Vram, const FTextureRegion& Region, EVramUnits Whose = EVramUnits::Shown);
 
 	/**
 	 * The region as packs name a piece of a sprite that they drew from a sheet uploaded otherwise (in strips, or whole): as
@@ -66,5 +66,5 @@ namespace Weltall
 	 * the second texel past its last lies in, and a row fewer than it has. What it has beyond them is in no such picture.
 	 * None for a region of another depth or of part of a larger picture, and in the port's rows.
 	 */
-	WELTALLCORE_API std::optional<FBeetleTexturePart> BeetleDrawnPart(const FVram& Vram, const FTextureRegion& Region);
+	WELTALLCORE_API std::optional<FBeetleTexturePart> BeetleDrawnPart(const FVram& Vram, const FTextureRegion& Region, EVramUnits Whose = EVramUnits::Shown);
 }

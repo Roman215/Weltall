@@ -121,8 +121,8 @@ namespace Weltall
 
 		/** How many readings have been started: a change means that waiting may bring something new. */
 		virtual uint64 DecodesStarted() const = 0;
-		/** Waits a part of a frame for the pictures being read: small ones arrive at once, large ones later. */
-		virtual void WaitForDecodes() = 0;
+		/** Waits for the pictures of sprites' frames being read, for a few frames at most: they stand for all a sprite shows. */
+		virtual void WaitForSpriteFrames() = 0;
 		/** Takes in the pictures that have arrived. */
 		virtual void CollectDecodes() = 0;
 	};

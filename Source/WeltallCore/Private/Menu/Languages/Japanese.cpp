@@ -597,6 +597,8 @@ namespace Weltall::MenuTexts
 			{"Show the map.", "マップを表示します。"},
 			{"Message log", "会話の記録"},
 			{"Read recent dialogue again.", "最近の会話を読み返します。"},
+			{"Deathblow list", "必殺技の一覧"},
+			{"See Deathblows and progress in battle.", "バトル中に必殺技と進み具合を見ます。"},
 			{"Rotate", "回転"},
 			{"Turn the camera.", "カメラを回します。"},
 			{"Tilt the camera", "上下の角度"},
@@ -873,6 +875,7 @@ namespace Weltall::MenuTexts
 			{"Slot {} needs other discs or mods.", "スロット{}：違うディスクかＭＯＤのデータです。"},
 			{"Chapter {}: {}", "第{}章 {}"},
 			{"No dialogue yet.", "まだ会話がありません。"},
+			{"No Deathblows yet.", "まだ必殺技がありません。"},
 			{"Choose the folder with your Xenogears disc images", "ゼノギアスのディスクイメージが入っているフォルダを選んでください"},
 			{"Exit", "終了"},
 		};

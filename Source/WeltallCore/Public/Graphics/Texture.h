@@ -80,7 +80,7 @@ namespace Weltall
 	 * semi-transparency flag in bit 15. 0 is fully transparent. A page or CLUT of the port's rows is read
 	 * from them (FVram::TexelAt).
 	 */
-	WELTALLCORE_API uint16 FetchTexel(const FVram& Vram, const FTexturePage& Page, const FClutPosition& Clut, uint8 U, uint8 V);
+	WELTALLCORE_API uint16 FetchTexel(const FVram& Vram, const FTexturePage& Page, const FClutPosition& Clut, uint8 U, uint8 V, EVramUnits Whose = EVramUnits::Shown);
 
 	/** 8-bit RGBA pixels, row by row. */
 	struct FImageRgba8

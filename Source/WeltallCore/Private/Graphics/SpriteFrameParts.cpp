@@ -42,7 +42,7 @@ namespace Weltall
 		return Parts;
 	}
 
-	void ReadSpritePart(const FVram& Vram, const FSpriteFramePart& Part, bool bAcross, bool bDown, std::vector<uint16>& Texels)
+	void ReadSpritePart(const FVram& Vram, const FSpriteFramePart& Part, bool bAcross, bool bDown, std::vector<uint16>& Texels, EVramUnits Whose)
 	{
 		Texels.resize(static_cast<std::size_t>(Part.Width) * static_cast<std::size_t>(Part.Height));
 		for (int32 Row = 0; Row < Part.Height; ++Row)
@@ -52,7 +52,7 @@ namespace Weltall
 				const int32 X = bAcross ? Part.Width - 1 - Column : Column;
 				const int32 Y = bDown ? Part.Height - 1 - Row : Row;
 				Texels[static_cast<std::size_t>(Y) * static_cast<std::size_t>(Part.Width) + static_cast<std::size_t>(X)] =
-					FetchTexel(Vram, Part.Page, Part.Clut, static_cast<uint8>(Part.FirstU + Column), static_cast<uint8>(Part.FirstV + Row));
+					FetchTexel(Vram, Part.Page, Part.Clut, static_cast<uint8>(Part.FirstU + Column), static_cast<uint8>(Part.FirstV + Row), Whose);
 			}
 		}
 	}

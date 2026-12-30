@@ -409,7 +409,7 @@ namespace Weltall
 		Context.NumberString.clear();
 		for (const int32 Index : Indices)
 		{
-			const std::span<const uint8> Entry = Context.Tables != nullptr ? Context.Tables->GlyphMapEntry(Index) : std::span<const uint8>();
+			const std::span<const uint8> Entry = Context.Tables != nullptr ? Context.Tables->NumberGlyphEntry(Index) : std::span<const uint8>();
 			if (Entry.size() == 2)
 			{
 				if (Entry[0] != 0)

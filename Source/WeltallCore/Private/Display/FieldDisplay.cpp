@@ -166,9 +166,16 @@ namespace Weltall
 			return BuildFieldFrameDraw(Source.Scene, Source.Now, Source.Before, Source.Alpha, Mesh->Mesh(), Options, Draw, bKinds ? &TexelKinds : nullptr, Device.Packs(),
 				&Source.SceneVram);
 		};
-		const bool bBlended = Build();
-		Source.Vram->FollowPictures(Source.SceneVram, {&Mesh->Mesh(), {&Draw}, {&List}, Source.Now.Gears.TextureSeeds, {}});
-		return bKinds && TexelKinds.IsOutdated() ? Build() : bBlended;
+		const auto Follow = [&]() { Source.Vram->FollowPictures(Source.SceneVram, {&Mesh->Mesh(), {&Draw}, {&List}, Source.Now.Gears.TextureSeeds, {}}); };
+		bool bBlended = Build();
+		Follow();
+		if (bKinds && TexelKinds.IsOutdated())
+		{
+			bBlended = Build();
+			// It draws pictures that have arrived since, too.
+			Follow();
+		}
+		return bBlended;
 	}
 
 	std::shared_ptr<FDisplayList> FFieldDisplay::TakeList(const std::shared_ptr<IDisplayVram>& From, const FFieldRenderOptions& Options)

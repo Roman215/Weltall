@@ -45,7 +45,7 @@ namespace Weltall::Testing
 		int64 MostSurfacePixels() const override { return SurfacePixels; }
 
 		uint64 DecodesStarted() const override { return Started; }
-		void WaitForDecodes() override { bRead = bReadsInTime; }
+		void WaitForSpriteFrames() override { bRead = bReadsInTime; }
 		void CollectDecodes() override {}
 
 		uint64 PacksGeneration = 1;

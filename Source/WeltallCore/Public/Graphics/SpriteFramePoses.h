@@ -54,7 +54,7 @@ namespace Weltall
 		};
 
 		/** The frame these parts are, laid where they lie now: of several, the one they lie most alike. None where no frame has these parts. */
-		WELTALLCORE_API std::optional<FFound> Find(const FVram& Vram, std::span<const FSpriteQuad* const> Quads) const;
+		WELTALLCORE_API std::optional<FFound> Find(const FVram& Vram, std::span<const FSpriteQuad* const> Quads, EVramUnits Whose = EVramUnits::Shown) const;
 
 	private:
 		std::unordered_map<uint64, std::vector<FSpriteFramePose>> Poses;

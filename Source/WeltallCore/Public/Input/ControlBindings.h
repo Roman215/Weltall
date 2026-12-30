@@ -41,16 +41,28 @@ namespace Weltall
 		PreviousStateSlot,
 		/** The message log opened over the game, or closed (MessageLogScreen.h). */
 		MessageLog,
+		/** The party's Deathblows opened over a battle, or closed (DeathblowListScreen.h). */
+		DeathblowList,
 	};
 
-	inline constexpr int32 ControlActionCount = 23;
-	/** The port's own keys, which the game's controller has no button for, from SaveState on: the save states' and the message log's. */
-	inline constexpr int32 PortActionCount = 5;
+	inline constexpr int32 ControlActionCount = 24;
+	/** The port's own keys, which the game's controller has no button for, from SaveState on: the save states', the message log's and the Deathblow list's. */
+	inline constexpr int32 PortActionCount = 6;
 
 	/** Whether an action is one of the port's own keys (PortActionCount), acted on once as it is pressed. */
 	inline constexpr bool IsPortAction(EControlAction Action)
 	{
-		return Action >= EControlAction::SaveState && Action <= EControlAction::MessageLog;
+		return Action >= EControlAction::SaveState && Action <= EControlAction::DeathblowList;
+	}
+
+	/**
+	 * Whether two actions may be on the same key, for they never answer at the same time: the view goes back to the game's
+	 * framing on the field and the world map, the Deathblow list opens in a battle.
+	 */
+	inline constexpr bool CanShareKey(EControlAction First, EControlAction Second)
+	{
+		return (First == EControlAction::ViewReset && Second == EControlAction::DeathblowList)
+			|| (First == EControlAction::DeathblowList && Second == EControlAction::ViewReset);
 	}
 
 	/**
@@ -171,7 +183,7 @@ namespace Weltall
 
 	/**
 	 * The keys bound to each action, by the engine's names for them (with a leading '-', an axis's
-	 * other direction). A key does one thing: binding it to an action takes it off any other.
+	 * other direction). A key does one thing: binding it to an action takes it off any other (CanShareKey's apart).
 	 *
 	 * The player's own name the face buttons' actions by what they do on the USA release: Cross confirms, Circle cancels,
 	 * Square opens the menu, Triangle jumps. A game whose kernel reads those buttons otherwise plays through ForGame's.
@@ -207,7 +219,7 @@ namespace Weltall
 		 */
 		WELTALLCORE_API void Rebind(EControlAction Action, int32 Slot, std::string_view Binding);
 
-		/** Takes a key off whatever action it is bound to. */
+		/** Takes a key off whatever actions it is bound to. */
 		WELTALLCORE_API void Unbind(std::string_view Key);
 
 		/** Takes the Slot-th key of a family off Action; nothing when it has fewer. */
@@ -247,7 +259,7 @@ namespace Weltall
 		/** How many keys of a family are bound to Action. */
 		WELTALLCORE_API int32 Count(EControlAction Action, EInputFamily Family) const;
 
-		/** Where a key (by its name, in either direction) is bound; none when it is free. */
+		/** Where a key (by its name, in either direction) is bound, the first of two actions sharing it; none when it is free. */
 		WELTALLCORE_API std::optional<FBoundPlace> Find(std::string_view Key) const;
 
 		/** The party runs on the field unless the run button is held, which then walks. Off: it runs while the button is held, as the original. */
@@ -284,6 +296,9 @@ namespace Weltall
 	private:
 		/** The Slot-th key of a family bound to Action, null when it has fewer. */
 		std::string* KeyIn(EControlAction Action, EInputFamily Family, int32 Slot);
+
+		/** The action's own binding of a key, in either direction; null when it has none. */
+		std::string* BindingOf(EControlAction Action, std::string_view Key);
 
 		std::array<std::vector<std::string>, ControlActionCount> Bound;
 	};

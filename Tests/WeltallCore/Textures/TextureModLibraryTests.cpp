@@ -199,7 +199,7 @@ TEST_CASE("A texture sheet is read once for all its pictures, each cut at its ed
 	CHECK(Library.Find(0x5200, 4, 4, MostPixels).bPending);
 	CHECK(Library.Find(0x5100, 4, 2, MostPixels).bPending);
 	CHECK(Library.DecodesStarted() - Started == 1);
-	CHECK(Library.FinishDecodes());
+	Library.FinishDecodes();
 	const auto OnSheet = Library.Find(0x5200, 4, 4, MostPixels).Image;
 	REQUIRE(OnSheet);
 	CHECK(OnSheet->Width == 8);
@@ -260,7 +260,7 @@ TEST_CASE("Texture budgets keep the images renderers hold and defer decoding", "
 	{
 		Library.Find(0x3000 + Number, 256, 256, 4096 * 4096);
 	}
-	CHECK(Library.FinishDecodes());
+	Library.FinishDecodes();
 	for (uint64 Number = 0; Number < 4; ++Number)
 	{
 		CHECK(Library.Find(0x3000 + Number, 256, 256, 4096 * 4096).Image);
@@ -311,7 +311,7 @@ TEST_CASE("A Beetle pack's pictures of the kinds the player hides are not read",
 
 	Mods.Configure(true, false);
 	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).bPending);
-	CHECK(Mods.Library.FinishDecodes());
+	Mods.Library.FinishDecodes();
 	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).Image);
 
 	// The folder, which may hold hundreds of thousands of pictures, is not gone through again for another kind.
@@ -322,7 +322,7 @@ TEST_CASE("A Beetle pack's pictures of the kinds the player hides are not read",
 	CHECK(Mods.Library.FindPacked(Vram, Region, Key, MostPixels).Image == nullptr);
 	Mods.Refresh();
 	CHECK(Mods.Library.Find(Late, 4, 2, MostPixels).bPending);
-	CHECK(Mods.Library.FinishDecodes());
+	Mods.Library.FinishDecodes();
 }
 
 TEST_CASE("Zipped texture packs are read in place", "[textures]")
@@ -493,7 +493,7 @@ TEST_CASE("A sprite's frame has the pictures it is drawn among read ahead, and o
 	// The first is waited for; the others come by themselves, and nothing waits for them.
 	CHECK(Find(0).bPending);
 	CHECK(Library.DecodesStarted() == 1);
-	CHECK(Library.FinishDecodes());
+	Library.FinishDecodes();
 	const FSpriteFrameLookup First = Find(0);
 	REQUIRE(First.Image);
 	CHECK((First.Width == 4 && First.Height == 4 && First.Cuts.empty()));
@@ -503,7 +503,7 @@ TEST_CASE("A sprite's frame has the pictures it is drawn among read ahead, and o
 	if (Find(1).bPending)
 	{
 		CHECK(Library.DecodesStarted() == 2);
-		CHECK(Library.FinishDecodes());
+		Library.FinishDecodes();
 	}
 	CHECK(Find(1).Image);
 	const uint64 Started = Library.DecodesStarted();
@@ -518,10 +518,138 @@ TEST_CASE("A sprite's frame has the pictures it is drawn among read ahead, and o
 	// Drawn semi-transparent, its texels blend, and so does a picture of its own.
 	Frames[0].ColorCode |= 1u << 25;
 	CHECK(Find(0).bPending);
-	CHECK(Library.FinishDecodes());
+	Library.FinishDecodes();
 	const FSpriteFrameLookup Blending = Find(0);
 	REQUIRE(Blending.Image);
 	CHECK(Blending.View != First.View);
 	CHECK(Blending.Image->Rgba[3] == TexelKindAlpha::SemiTransparent);
+	CHECK(Mods.Warnings.empty());
+}
+
+TEST_CASE("A picture the port shows in other colours is a pack's of the game's colours, painted in them", "[textures]")
+{
+	// Two frames of a part each, 4 x 4 texels of a 4-bit page: the left half her hair's colour, the right half her skin's.
+	constexpr uint16 Orange = 31 | 18 << 5 | 5 << 10;
+	constexpr uint16 Purple = 10 | 5 << 5 | 20 << 10;
+	constexpr uint16 Skin = 31 | 26 << 5 | 21 << 10;
+	std::vector<uint16> Own(16);
+	Own[1] = Orange;
+	Own[2] = Skin;
+	FVramImage Clut{{0, 480, 16, 1}, Own};
+	Clut.Units[1] = Purple;
+	// What paints the pack's pictures so: whatever is as orange as her hair in the purple as far from it.
+	const auto Paint = [](FImageRgba8& Image)
+	{
+		for (std::size_t At = 0; At < Image.Pixels.size(); At += 4)
+		{
+			if (Image.Pixels[At + 2] < 100)
+			{
+				std::swap(Image.Pixels[At], Image.Pixels[At + 2]);
+			}
+		}
+	};
+	Clut.Own = std::make_shared<const FVramOwn>(FVramOwn{Own, Paint});
+	FVramImage Cells{{320, 0, 2, 4}, {}};
+	for (int32 Unit = 0; Unit < 2 * 4; ++Unit)
+	{
+		Cells.Units.push_back(Unit == 7 ? 0x2212 : 0x2211);
+	}
+	FVram Vram;
+	Vram.Upload(Cells);
+	Vram.Upload(Clut);
+
+	// The pack's: painted a little lighter than the game's orange, and near its skin.
+	constexpr FColor Hair{255, 156, 48, 255};
+	constexpr FColor Face{250, 212, 176, 255};
+	const auto Painted = [&](int32 Width, int32 Height)
+	{
+		std::vector<uint8> Rgba;
+		for (int32 Pixel = 0; Pixel < Width * Height; ++Pixel)
+		{
+			const FColor& Color = Pixel % Width < Width / 2 ? Hair : Face;
+			Rgba.insert(Rgba.end(), Color.begin(), Color.end());
+		}
+		return TextOf(WritePng(Rgba, Width, Height));
+	};
+	const auto IsRepainted = [&](const FTextureModImage& Image)
+	{
+		constexpr FColor Repainted{48, 156, 255, 255};
+		return std::equal(Repainted.begin(), Repainted.end(), Image.Rgba.begin()) && std::equal(Face.begin(), Face.end(), Image.Rgba.begin() + (Image.Width - 1) * 4);
+	};
+
+	std::array<FSpriteQuad, 2> Frames;
+	std::string Index;
+	FLibrary Mods("WeltallRecolouredPictures");
+	for (std::size_t Frame = 0; Frame < Frames.size(); ++Frame)
+	{
+		FSpriteQuad& Quad = Frames[Frame];
+		Quad.Matrix = FGteMatrix::Identity();
+		Quad.Corners = {{{-16, -32, 0}, {16, -32, 0}, {-16, 0, 0}, {16, 0, 0}}};
+		Quad.U0 = static_cast<int16>(4 * Frame);
+		Quad.U1 = static_cast<int16>(4 * Frame + 4);
+		Quad.V1 = Quad.CellV1 = 4;
+		Quad.TexturePage = 5;
+		Quad.Clut = 480 << 6;
+		const std::array<const FSpriteQuad*, 1> Parts{&Quad};
+		const auto Name = SpriteFrameNameOf(Vram, Parts, EVramUnits::Own);
+		REQUIRE(Name);
+		CHECK(Name->Shown != SpriteFrameNameOf(Vram, Parts)->Shown);
+		char Line[96];
+		std::snprintf(Line, sizeof(Line), "%016llx p/%zu.png -2 -4 2 0 0 0 hero\n", static_cast<unsigned long long>(Name->Shown), Frame);
+		Index += Line;
+		Mods.Folder.Put("xhd_frames/p/" + std::to_string(Frame) + ".png", Painted(16, 16));
+	}
+	Mods.Folder.Put("xhd_frames/index.txt", Index);
+	Mods.Folder.Put("Xenogears-texture-replacements/" + PackName(Cells.Units, Own) + ".png", Painted(16, 16));
+	Mods.Configure(true, false);
+	FTextureModLibrary& Library = Mods.Library;
+
+	// A sprite's whole frame, and the others of its group read ahead in the same colours.
+	const auto Find = [&](std::size_t Frame)
+	{
+		const std::array<const FSpriteQuad*, 1> Parts{&Frames[Frame]};
+		return Library.FindSpriteFrame(Vram, Parts, MostPixels);
+	};
+	CHECK(Find(0).bPending);
+	Library.FinishDecodes();
+	const FSpriteFrameLookup Whole = Find(0);
+	REQUIRE(Whole.Image);
+	CHECK(IsRepainted(*Whole.Image));
+	for (int32 Tries = 0; Tries < 500 && Library.DecodesStarted() == 1; ++Tries)
+	{
+		Library.CollectDecodes();
+		std::this_thread::sleep_for(std::chrono::milliseconds(2));
+		if (Tries == 100)
+		{
+			CHECK(Find(1).Image);
+			break;
+		}
+	}
+	CHECK(Library.DecodesStarted() == 1);
+
+	// An upload's picture, laid over the region it is drawn from.
+	const FTextureRegion Region{PackTextureView({320, 0, ETextureDepth::Indexed4}, {0, 480}), 0, 0, 8, 4};
+	const uint64 Key = TextureRegionKey(Vram, Region);
+	CHECK(Library.FindPacked(Vram, Region, Key, MostPixels).bPending);
+	Library.FinishDecodes();
+	const FTextureModLookup Packed = Library.FindPacked(Vram, Region, Key, MostPixels);
+	REQUIRE(Packed.Image);
+	CHECK(IsRepainted(*Packed.Image));
+	std::vector<FTextureRegion> Parts;
+	Library.AddPackedPartRegions(Vram, WholeTextureView(Region.View), Parts);
+	CHECK(Parts == std::vector<FTextureRegion>{Region});
+
+	// In the game's colours, or in colours nobody told the game's of, nothing is moved or found.
+	Clut.Own.reset();
+	Vram.Upload(Clut);
+	CHECK_FALSE((Find(0).Image || Library.FindPacked(Vram, Region, Key, MostPixels).Image));
+	Clut.Units = Own;
+	Vram.Upload(Clut);
+	CHECK(Find(0).bPending);
+	Library.FinishDecodes();
+	const FSpriteFrameLookup Plain = Find(0);
+	REQUIRE(Plain.Image);
+	CHECK(Plain.View != Whole.View);
+	CHECK(std::equal(Hair.begin(), Hair.end(), Plain.Image->Rgba.begin()));
 	CHECK(Mods.Warnings.empty());
 }

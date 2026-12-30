@@ -1,5 +1,8 @@
 
+#include "Battle/BattleIdsForm.h"
+#include "Battle/BattleResult.h"
 #include "Battle/BattleRuntime.h"
+#include "Battle/BattleTables.h"
 #include "Battle/Show/BattlePresentation.h"
 #include "Foundation/LittleEndian.h"
 #include "Formats/Tim.h"
@@ -9,6 +12,10 @@
 #include "Game/GameLoop.h"
 #include "Game/GameState.h"
 #include "Game/IdsPictures.h"
+#include "Game/PsxRandom.h"
+#include "Media/GameFileIndex.h"
+#include "Media/PsxExecutable.h"
+#include "Mods/GameMods.h"
 #include "Support/GameDiscs.h"
 #include "Support/PlayedGame.h"
 #include "Timing/PsxTiming.h"
@@ -17,10 +24,13 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace Weltall;
@@ -63,6 +73,8 @@ namespace
 	constexpr uint8 FadingAttackModeState = 100;
 	constexpr uint8 BoardState = 10;
 	constexpr uint8 GearAttackState = 0x10;
+	constexpr uint8 GearAttackModeState = 0x19;
+	constexpr uint8 FadingGearAttackModeState = 101;
 	constexpr uint8 ChargeState = 0x12;
 	constexpr uint8 SpecialState = 0x18;
 	constexpr uint8 EtherList = 1;
@@ -113,6 +125,8 @@ namespace
 		FBattleIdsStats Stats{};
 		uint16 Ep = 0;
 		uint8 AttackLevel = 0;
+		/** The attack level this turn of his gear has. */
+		uint8 TurnsLevel = 0;
 		const FSpriteFile* Sprite = nullptr;
 		std::vector<uint16> Palettes;
 		/** The parts drawn from the model his gear wears, and from its own. */
@@ -134,7 +148,7 @@ namespace
 		case EAct::Ether:
 			return EtherState;
 		case EAct::Strike:
-			return AttackState;
+			return bInGear ? GearAttackState : AttackState;
 		case EAct::Board:
 			return BoardState;
 		case EAct::SystemId:
@@ -210,6 +224,7 @@ namespace
 		Seen.Stats = {Fei.Attack, Fei.Defense, Fei.Agility, Fei.Ether, Fei.EtherDefense, Fei.Hit, Fei.Evade};
 		Seen.Ep = Fei.Ep;
 		Seen.AttackLevel = Fei.AttackLevel;
+		Seen.TurnsLevel = Battle.GearTurn.Level;
 		if (const FSprite* Sprite = Show.Battle.SlotSprites[FeisSlot])
 		{
 			Seen.Sprite = Sprite->PrimaryFile;
@@ -367,7 +382,8 @@ namespace
 				}
 				if (!Fight.Strikes.empty())
 				{
-					// The enemies last whatever he does.
+					// He never misses, and the enemies last whatever he does.
+					const_cast<FBattleContext&>(Battle).Combatants[FeisSlot].Hit = 0xFF;
 					for (std::size_t Slot = FirstEnemy; Slot < FBattleContext::SlotCount; ++Slot)
 					{
 						FBattleCombatant& Enemy = const_cast<FBattleContext&>(Battle).Combatants[Slot];
@@ -385,7 +401,10 @@ namespace
 			const std::size_t Turn = Seen.empty() ? 0 : Seen.size() - 1;
 			const bool bPlanned = bFeisTurn && Turn >= Fight.PlanFrom && Turn - Fight.PlanFrom < Plan.size();
 			const EAct Act = bPlanned ? Plan[Turn - Fight.PlanFrom] : EAct::Guard;
-			const bool bAttackMode = Party.MenuState == AttackModeState || Party.MenuState == FadingAttackModeState;
+			const bool bAttackMode = bInGear ? Party.MenuState == GearAttackModeState || Party.MenuState == FadingGearAttackModeState
+											 : Party.MenuState == AttackModeState || Party.MenuState == FadingAttackModeState;
+			// Infinity opens its attacks by itself, which counts as a press.
+			const std::size_t OwnPresses = bInGear ? 1 : 0;
 			if (bStriking && bFeisTurn && Party.bComboClosed && Battle.Performances[Battle.PerformanceIndex].Code == TurnEnd)
 			{
 				for (std::size_t Record = 0; Record < Battle.PerformanceIndex; ++Record)
@@ -411,9 +430,9 @@ namespace
 					Held.Buttons = FPadState::Bit(Party.List.Cell + 2 * Party.List.TopRow < Wanted ? EPadButton::Right : EPadButton::Cross);
 				}
 				else if (Top == EBattlePartyRoutine::Turn && bAttackMode && Act == EAct::Strike && Struck < Fight.Strikes.size()
-					&& Party.ButtonCount < Fight.Strikes[Struck].size())
+					&& Party.ButtonCount >= OwnPresses && Party.ButtonCount - OwnPresses < Fight.Strikes[Struck].size())
 				{
-					const char Button = Fight.Strikes[Struck][Party.ButtonCount];
+					const char Button = Fight.Strikes[Struck][Party.ButtonCount - OwnPresses];
 					Held.Buttons = FPadState::Bit(Button == 'S' ? EPadButton::Square : Button == 'T' ? EPadButton::Triangle : EPadButton::Cross);
 					bStriking = true;
 				}
@@ -471,24 +490,23 @@ TEST_CASE("Id who boards rides Fei's gear drawn as Id's, in Infinity, until it e
 {
 	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
 	constexpr std::array Plan{EAct::Change, EAct::Board};
-	const std::vector<FTurnSeen> Seen = Play(*Disc, {OpenGround}, Plan, 5, true);
-	REQUIRE(Seen.size() == 5);
+	const std::vector<FTurnSeen> Seen = Play(*Disc, {OpenGround}, Plan, 6, true);
+	REQUIRE(Seen.size() == 6);
 	CHECK(Seen[1].Form.bOnFoot);
-	// Infinity counts the turn he boards on, as it counts a Special's own.
-	for (std::size_t Turn = 2; Turn <= 3; ++Turn)
+	for (std::size_t Turn = 2; Turn <= 4; ++Turn)
 	{
 		INFO("turn " << Turn);
 		CHECK_FALSE(Seen[Turn].Form.bOnFoot);
 		CHECK(Seen[Turn].Form.bInGear);
-		CHECK(Seen[Turn].AttackLevel == InfinityLevel);
+		CHECK(Seen[Turn].TurnsLevel == InfinityLevel);
 		CHECK(Seen[Turn].Stats == Seen[0].Stats);
 		CHECK(Seen[Turn].WornParts > 10);
 		CHECK(Seen[Turn].OwnParts == 0);
 	}
-	CHECK_FALSE(Seen[4].Form.bInGear);
-	CHECK(Seen[4].AttackLevel == 0);
-	CHECK(Seen[4].WornParts == 0);
-	CHECK(Seen[4].OwnParts > 10);
+	CHECK_FALSE(Seen[5].Form.bInGear);
+	CHECK(Seen[5].TurnsLevel == 0);
+	CHECK(Seen[5].WornParts == 0);
+	CHECK(Seen[5].OwnParts > 10);
 }
 
 TEST_CASE("System Id draws the gear of Fei's that used it as Id's until its Infinity ends, with the change on alone", "[Battle][Content]")
@@ -498,21 +516,21 @@ TEST_CASE("System Id draws the gear of Fei's that used it as Id's until its Infi
 	const uint8 Gear = GENERATE(FCharacterLooks::Weltall, FCharacterLooks::Weltall2);
 	INFO("gear " << static_cast<int32>(Gear));
 	const FFight Fight{.Place = Forest, .Gear = Gear};
-	const std::vector<FTurnSeen> Seen = Play(*Disc, Fight, Plan, 4, true);
-	REQUIRE(Seen.size() == 4);
+	const std::vector<FTurnSeen> Seen = Play(*Disc, Fight, Plan, 5, true);
+	REQUIRE(Seen.size() == 5);
 	CHECK(Seen[0].WornParts == 0);
 	// The battle opens with its arrival from above; the change does not make it arrive again.
 	CHECK(Seen[0].GearsRise > Seen[1].GearsRise + 400);
-	CHECK(std::abs(Seen[1].GearsRise - Seen[3].GearsRise) < 50);
-	for (std::size_t Turn = 1; Turn <= 2; ++Turn)
+	CHECK(std::abs(Seen[1].GearsRise - Seen[4].GearsRise) < 50);
+	for (std::size_t Turn = 1; Turn <= 3; ++Turn)
 	{
 		INFO("turn " << Turn);
-		CHECK(Seen[Turn].AttackLevel == InfinityLevel);
+		CHECK(Seen[Turn].TurnsLevel == InfinityLevel);
 		CHECK(Seen[Turn].WornParts > 10);
 		CHECK(Seen[Turn].OwnParts == 0);
 	}
-	CHECK(Seen[3].WornParts == 0);
-	CHECK(Seen[3].OwnParts > 10);
+	CHECK(Seen[4].WornParts == 0);
+	CHECK(Seen[4].OwnParts > 10);
 	const std::vector<FTurnSeen> Off = Play(*Disc, Fight, Plan, 2, false);
 	REQUIRE(Off.size() == 2);
 	CHECK(Off[1].AttackLevel == InfinityLevel);
@@ -563,17 +581,17 @@ TEST_CASE("On the System ID mod's own discs System Id's own moves end and the ge
 	constexpr std::array Plan{EAct::SystemId};
 	const auto Check = [&Plan](const FIso9660& Disc, uint8 Gear)
 	{
-		const std::vector<FTurnSeen> Seen = Play(Disc, {.Place = Forest, .Gear = Gear, .Entry = ModsEntry}, Plan, 4, false);
-		REQUIRE(Seen.size() == 4);
-		for (std::size_t Turn = 1; Turn <= 2; ++Turn)
+		const std::vector<FTurnSeen> Seen = Play(Disc, {.Place = Forest, .Gear = Gear, .Entry = ModsEntry}, Plan, 5, false);
+		REQUIRE(Seen.size() == 5);
+		for (std::size_t Turn = 1; Turn <= 3; ++Turn)
 		{
 			INFO("turn " << Turn);
-			CHECK(Seen[Turn].AttackLevel == InfinityLevel);
+			CHECK(Seen[Turn].TurnsLevel == InfinityLevel);
 			CHECK(Seen[Turn].WornParts > 10);
 			CHECK(Seen[Turn].OwnParts == 0);
 		}
-		CHECK(Seen[3].WornParts == 0);
-		CHECK(Seen[3].OwnParts > 10);
+		CHECK(Seen[4].WornParts == 0);
+		CHECK(Seen[4].OwnParts > 10);
 	};
 	SECTION("Weltall on the first")
 	{
@@ -584,6 +602,36 @@ TEST_CASE("On the System ID mod's own discs System Id's own moves end and the ge
 	{
 		REQUIRE_SYSTEM_ID_DISC(Disc, EDiscRelease::UsaDisc2);
 		Check(*Disc, FCharacterLooks::Weltall2);
+	}
+}
+
+TEST_CASE("Fei strikes with every Infinity attack in the gear System Id made Id's, at a level that knows none", "[Battle][Content]")
+{
+	constexpr std::array Plan{EAct::SystemId, EAct::Strike, EAct::Strike, EAct::Strike};
+	constexpr std::array<std::string_view, 3> Buttons{"X", "T", "S"};
+	constexpr std::array<uint8, 3> Codes{46, 44, 45};
+	const auto Check = [&](const FIso9660& Disc, uint8 Entry, bool bChanges)
+	{
+		const std::vector<FTurnSeen> Seen = Play(Disc, {.Place = Forest, .Gear = FCharacterLooks::Weltall, .Entry = Entry, .Strikes = Buttons}, Plan, 5, bChanges);
+		REQUIRE(Seen.size() == 5);
+		for (std::size_t Strike = 0; Strike < Buttons.size(); ++Strike)
+		{
+			INFO("button " << Buttons[Strike]);
+			CHECK(Seen[Strike + 1].WornParts > 10);
+			CHECK(static_cast<int32>(Seen[Strike + 2].LastHit) == static_cast<int32>(Codes[Strike]));
+			CHECK(Seen[Strike + 2].Damage > 0);
+		}
+		CHECK(Seen[4].WornParts == 0);
+	};
+	SECTION("on the USA disc")
+	{
+		REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+		Check(*Disc, IdsEntry, true);
+	}
+	SECTION("on the System ID mod's")
+	{
+		REQUIRE_SYSTEM_ID_DISC(Disc, EDiscRelease::UsaDisc1);
+		Check(*Disc, ModsEntry, false);
 	}
 }
 
@@ -624,6 +672,109 @@ TEST_CASE("On the System ID mod's own discs Id strikes with its attacks and Deat
 	CHECK_FALSE(Seen[4].Form.bOnFoot);
 	CHECK(Seen[4].Sprite == Seen[0].Sprite);
 	CHECK(Seen[5].Damage > 0);
+}
+
+TEST_CASE("On the System ID mod's own discs Id keeps his Deathblows with Perfect Works Build's script and its rebalanced party", "[Battle][Content]")
+{
+	const FFoundMods Mods = FindMods(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods");
+	if (!Mods.PerfectWorks)
+	{
+		WARN("Perfect Works Build not found in Mods/");
+		return;
+	}
+	const auto [Release, BlackHole] = GENERATE(std::pair<EDiscRelease, uint8>{EDiscRelease::UsaDisc1, uint8{0x13}}, std::pair<EDiscRelease, uint8>{EDiscRelease::UsaDisc2, uint8{0x30}});
+	REQUIRE_SYSTEM_ID_DISC(Disc, Release);
+	FPerfectWorksOptions Options;
+	Options.bEnabled = true;
+	Options.bScript = GENERATE(true, false);
+	Options.bRebalancedParty = GENERATE(true, false);
+	INFO("script " << Options.bScript << ", rebalanced party " << Options.bRebalancedParty);
+	struct FModsGiven
+	{
+		FModsGiven(const FFoundMods& Mods, const FPerfectWorksOptions& Options) : Error(ApplyMods(*SystemIdLibrary(), Mods, Options)) {}
+		~FModsGiven() { static_cast<void>(ApplyMods(*SystemIdLibrary(), {}, {})); }
+		std::optional<FError> Error;
+	};
+	const FModsGiven Given(Mods, Options);
+	REQUIRE_FALSE(Given.Error);
+	constexpr std::array Plan{EAct::Change, EAct::Strike, EAct::Strike, EAct::Strike};
+	constexpr std::array<std::string_view, 3> Buttons{"TX", "TTX", "TTTTX"};
+	const std::array<uint8, 3> Codes{7, 8, BlackHole};
+	// The rebalance keeps Big Bang, and the change stands after Fei's own abilities.
+	const uint8 Entry = Disc->Image().ModChanges().bPerfectWorksRebalance ? IdsEntry : ModsEntry;
+	const std::vector<FTurnSeen> Seen = Play(*Disc, {.Place = Forest, .Entry = Entry, .Strikes = Buttons}, Plan, 5, false);
+	REQUIRE(Seen.size() == 5);
+	for (std::size_t Strike = 0; Strike < Buttons.size(); ++Strike)
+	{
+		INFO("buttons " << Buttons[Strike]);
+		CHECK(Seen[Strike + 1].Form.bOnFoot);
+		CHECK(static_cast<int32>(Seen[Strike + 2].LastHit) == static_cast<int32>(Codes[Strike]));
+		CHECK(Seen[Strike + 2].Damage > 0);
+	}
+}
+
+TEST_CASE("The change is offered from the battle after the one that teaches Fei Big Bang, on every disc", "[Battle][Content]")
+{
+	constexpr std::size_t FeisLevel = FeisRecord + 0x62;
+	constexpr std::size_t FeisExpToNext = FeisRecord + 0x44;
+	constexpr std::size_t FeisAbilities = FeisSkills + 0x02;
+	constexpr uint8 BigBangsLevel = 72;
+	constexpr uint16 AllButBigBang = 0xFE00;
+	const FFoundMods Mods = FindMods(std::filesystem::path(WELTALL_GAMES_DIR).parent_path() / "Mods");
+	const auto OfferedAfter = [](const FIso9660& Disc, bool bOption, uint8 Level)
+	{
+		const auto Executable = ReadBootExecutable(Disc);
+		REQUIRE(Executable);
+		const auto Index = FGameFileIndex::Read(*Executable);
+		REQUIRE(Index);
+		const auto Growth = FBattleGrowthTable::Load(Disc.Image(), *Index);
+		const auto Tables = FBattleTables::Load(Disc.Image(), *Index);
+		REQUIRE((Growth && Tables));
+		FGameState State;
+		State.Block()[FeisLevel] = Level;
+		// With none left to earn, the rewards would raise the level first.
+		LittleEndian::WriteU32(State.Block(), FeisExpToNext, 1000);
+		LittleEndian::WriteU16(State.Block(), FeisAbilities, AllButBigBang);
+		const auto Battle = [&]()
+		{
+			auto Context = std::make_unique<FBattleContext>();
+			Context->GameState = &State;
+			Context->Balance.bIdsForm = bOption;
+			Context->PartyCharacters = {FCharacterLooks::Fei, FBattleContext::NoCharacter, FBattleContext::NoCharacter};
+			Context->InBattle[FeisSlot] = true;
+			Context->IdsFighter = Tables->IdsFighter();
+			BattleIdsForm::Prepare(*Context, FeisSlot, Tables->CharacterCommands(FCharacterLooks::Fei));
+			return Context;
+		};
+		const auto First = Battle();
+		CHECK_FALSE(BattleIdsForm::CanChange(*First, FeisSlot));
+		FPsxRandom Random(1);
+		First->Random = &Random;
+		GiveBattleRewards(*First, *Growth);
+		REQUIRE(First->Fault == EBattleFault::None);
+		const auto Next = Battle();
+		return Next->IdsForm.Entry != FBattleIdsForm::NoEntry && BattleIdsForm::CanChange(*Next, FeisSlot);
+	};
+	for (const EDiscRelease Release : {EDiscRelease::UsaDisc1, EDiscRelease::UsaDisc2})
+	{
+		CAPTURE(DiscNumberOfRelease(Release));
+		REQUIRE_DISC(Plain, Release);
+		CHECK(OfferedAfter(*Plain, true, BigBangsLevel));
+		CHECK_FALSE(OfferedAfter(*Plain, true, BigBangsLevel - 1));
+		CHECK_FALSE(OfferedAfter(*Plain, false, BigBangsLevel));
+		REQUIRE_SYSTEM_ID_DISC(Patched, Release);
+		CHECK(OfferedAfter(*Patched, false, BigBangsLevel));
+		if (Mods.PerfectWorks)
+		{
+			FPerfectWorksOptions Options;
+			Options.bEnabled = true;
+			Options.bRebalancedParty = true;
+			REQUIRE_FALSE(ApplyMods(*SystemIdLibrary(), Mods, Options));
+			CHECK(OfferedAfter(*Patched, false, BigBangsLevel));
+			CHECK_FALSE(OfferedAfter(*Patched, false, BigBangsLevel - 1));
+			REQUIRE_FALSE(ApplyMods(*SystemIdLibrary(), {}, {}));
+		}
+	}
 }
 
 TEST_CASE("On the System ID mod's own discs Id still casts what Fei knows", "[Battle][Content]")

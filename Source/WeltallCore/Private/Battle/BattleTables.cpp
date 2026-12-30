@@ -114,6 +114,25 @@ namespace Weltall
 			return Fighter.Error();
 		}
 		Tables->Id = std::move(*Fighter);
+		if (!Tables->Id && Image.ModChanges().bPerfectWorksRebalance)
+		{
+			// The rebalance's commands and names take the places of the System ID mod's, whose other files the disc still has.
+			FCdImage Disc = Image;
+			Disc.UseDiscAlone();
+			TResult<FBattleTables> Own = Load(Disc, Index);
+			if (!Own)
+			{
+				return Own.Error();
+			}
+			if (Own->Id)
+			{
+				if (std::optional<FError> Error = Own->Id->TakeNames(Disc, Index))
+				{
+					return std::move(*Error);
+				}
+				Tables->Id = std::move(Own->Id);
+			}
+		}
 		return Tables;
 	}
 }

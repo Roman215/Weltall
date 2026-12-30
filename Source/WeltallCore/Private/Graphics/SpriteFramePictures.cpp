@@ -90,7 +90,7 @@ namespace Weltall
 		return Corners;
 	}
 
-	std::optional<FSpriteFrameName> SpriteFrameNameOf(const FVram& Vram, std::span<const FSpriteQuad* const> Quads)
+	std::optional<FSpriteFrameName> SpriteFrameNameOf(const FVram& Vram, std::span<const FSpriteQuad* const> Quads, EVramUnits Whose)
 	{
 		/** How far two parts' units may differ in a frame of one size. */
 		constexpr float Alike = 0.02f;
@@ -122,7 +122,7 @@ namespace Weltall
 			if (!Part.IsLevel())
 			{
 				// By its corners, and its texels as they lie.
-				ReadSpritePart(Vram, Part, false, false, Texels);
+				ReadSpritePart(Vram, Part, false, false, Texels, Whose);
 				const uint64 Lying = HashSpriteTexels(Texels, Part.Width, Part.Height);
 				for (const int32 Facing : {1, -1})
 				{
@@ -150,7 +150,7 @@ namespace Weltall
 			{
 				return std::nullopt;
 			}
-			ReadSpritePart(Vram, Part, RunsAcross(Part), RunsDown(Part), Texels);
+			ReadSpritePart(Vram, Part, RunsAcross(Part), RunsDown(Part), Texels, Whose);
 			const auto& [Left, Top, Right, Bottom] = Place->Rect;
 			Shown.emplace_back(Left, Top, Right, Bottom, HashSpriteTexels(Texels, Part.Width, Part.Height));
 			Turned.emplace_back(-Right, Top, -Left, Bottom, HashSpriteTexels(Texels, Part.Width, Part.Height, true));
@@ -210,7 +210,7 @@ namespace Weltall
 		return Shares;
 	}
 
-	FSpriteFrameColors SpriteFrameColorsUnder(const FVram& Vram, std::span<const FSpriteQuad* const> Parts, const FSpriteFramePicture& Picture)
+	FSpriteFrameColors SpriteFrameColorsUnder(const FVram& Vram, std::span<const FSpriteQuad* const> Parts, const FSpriteFramePicture& Picture, EVramUnits Whose)
 	{
 		FSpriteFrameColors Colors;
 		Colors.Width = std::max(0, Picture.Right - Picture.Left);
@@ -224,7 +224,7 @@ namespace Weltall
 			{
 				continue;
 			}
-			ReadSpritePart(Vram, Part, RunsAcross(Part), RunsDown(Part), Texels);
+			ReadSpritePart(Vram, Part, RunsAcross(Part), RunsDown(Part), Texels, Whose);
 			for (int32 Row = 0; Row < Part.Height; ++Row)
 			{
 				for (int32 Column = 0; Column < Part.Width; ++Column)

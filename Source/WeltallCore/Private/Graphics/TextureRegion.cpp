@@ -304,14 +304,14 @@ namespace Weltall
 		return DecodeTexels(Vram, Region, Palette, false);
 	}
 
-	std::span<const uint16> ReadTextureViewClut(const FVram& Vram, uint32 View, std::array<uint16, 256>& Colors)
+	std::span<const uint16> ReadTextureViewClut(const FVram& Vram, uint32 View, std::array<uint16, 256>& Colors, EVramUnits Whose)
 	{
 		const FTexturePage Page = TextureViewPage(View);
 		const FClutPosition Clut = TextureViewClut(View);
 		const std::size_t Count = Page.Depth == ETextureDepth::Indexed4 ? 16 : Page.Depth == ETextureDepth::Indexed8 ? 256 : 0;
 		for (std::size_t Index = 0; Index < Count; ++Index)
 		{
-			Colors[Index] = Vram.TexelAt(Clut.X + static_cast<int32>(Index), Clut.Y);
+			Colors[Index] = Vram.TexelAt(Clut.X + static_cast<int32>(Index), Clut.Y, Whose);
 		}
 		return std::span<const uint16>(Colors.data(), Count);
 	}

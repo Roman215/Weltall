@@ -54,7 +54,7 @@ namespace Weltall
 			return {Kind, Words.Label, &Words};
 		}
 
-		constexpr std::array<FControlsRow, 42> PageRows{{
+		constexpr std::array<FControlsRow, 43> PageRows{{
 			{ERowKind::Device, Text::Device},
 			{ERowKind::Heading, Text::ButtonsHeading},
 			KeysOf(Text::Up, EControlAction::Up),
@@ -72,6 +72,7 @@ namespace Weltall
 			KeysOf(Text::Pause, EControlAction::Start),
 			KeysOf(Text::Map, EControlAction::Select),
 			KeysOf(Text::MessageLog, EControlAction::MessageLog),
+			KeysOf(Text::DeathblowList, EControlAction::DeathblowList),
 			Setting(ERowKind::AlwaysRun, Text::AlwaysRun),
 			Setting(ERowKind::AnalogMovement, Text::AnalogMovement),
 			Setting(ERowKind::WalkIntoDoors, Text::WalkIntoDoors),

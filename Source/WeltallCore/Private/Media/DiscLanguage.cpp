@@ -31,12 +31,13 @@ namespace Weltall
 		};
 
 		/** Words of plain letters only, each language's own among these: they come up in any help text. */
-		constexpr std::array<FSmallWords, 5> SmallWords{{
+		constexpr std::array<FSmallWords, 6> SmallWords{{
 			{EDiscLanguage::English, " the of to and for with from by all one your in "},
 			{EDiscLanguage::French, " le les des du et pour une au aux avec dans par sur vos tous "},
 			{EDiscLanguage::Italian, " il di gli della dei e per alla tutti nel che "},
 			{EDiscLanguage::Spanish, " el los las y por en su sus "},
 			{EDiscLanguage::Portuguese, " o os do da dos das em com um uma no na ao "},
+			{EDiscLanguage::German, " der die den dem ein eine einen einem und mit von auf bei alle "},
 		}};
 
 		/** Counts the words of a text's plain letters that are among each language's small ones. */

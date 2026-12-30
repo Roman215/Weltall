@@ -83,8 +83,16 @@ namespace Weltall
 		/** The two bytes (lead, code) the glyph map gives a glyph index; the map is table 27. */
 		WELTALLCORE_API std::span<const uint8> GlyphMapEntry(int32 Index) const;
 
+		/**
+		 * The same as the kernel writes a number's digits and signs: a character of one byte is read Start entries further
+		 * on, 0 but on the German translation's discs, whose names take the first entries for letters of their own.
+		 */
+		WELTALLCORE_API std::span<const uint8> NumberGlyphEntry(int32 Index) const;
+		void SetNumberGlyphsStart(int32 Start) { NumberGlyphsStart = Start; }
+
 	private:
 		std::vector<uint8> Data;
 		std::vector<uint32> Offsets;
+		int32 NumberGlyphsStart = 0;
 	};
 }

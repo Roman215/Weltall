@@ -4,6 +4,7 @@
 #include "Field/FieldPlayerCamera.h"
 #include "Game/AchievementBanner.h"
 #include "Game/BattlingGameProgram.h"
+#include "Game/DeathblowListScreen.h"
 #include "Game/FieldProgram.h"
 #include "Game/GameLoop.h"
 #include "Game/GamePace.h"
@@ -130,6 +131,7 @@ namespace Weltall
 		{
 			Setup.Settings = Console->Settings();
 		}
+		DeathblowScreen.reset();
 		GameLoop.reset();
 		Console.reset();
 		FGameSoundSession* Sound = Setup.StartSound();
@@ -209,19 +211,15 @@ namespace Weltall
 			}
 		}
 		LastHeld = Held.Buttons;
-		if (LogScreen)
+		if (UpdateHeldScreen(DeltaSeconds, Held))
 		{
-			if (!LogScreen->Update(DeltaSeconds, Held))
-			{
-				LogScreen.reset();
-			}
-			HeldThroughLog = Held.Buttons;
+			HeldThroughScreen = Held.Buttons;
 			return;
 		}
-		// The buttons that closed the log reach the game once let go.
-		HeldThroughLog &= Held.Buttons;
-		Held.Buttons &= static_cast<uint16>(~HeldThroughLog);
-		Held.StickButtons &= static_cast<uint16>(~HeldThroughLog);
+		// The buttons that closed the screen reach the game once let go.
+		HeldThroughScreen &= Held.Buttons;
+		Held.Buttons &= static_cast<uint16>(~HeldThroughScreen);
+		Held.StickButtons &= static_cast<uint16>(~HeldThroughScreen);
 		if (!GameLoop || HasStopped())
 		{
 			return;
@@ -351,7 +349,7 @@ namespace Weltall
 			return;
 		}
 		LogWheel = 0.0f;
-		if (!GameLoop || HasStopped())
+		if (!GameLoop || HasStopped() || HoldsGame())
 		{
 			return;
 		}

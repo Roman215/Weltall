@@ -1,6 +1,7 @@
 #include "Battle/BattleIdsForm.h"
 
 #include "Battle/BattleContext.h"
+#include "Battle/BattleTurn.h"
 #include "Battle/IdsFighter.h"
 #include "Foundation/LittleEndian.h"
 #include "Game/GameState.h"
@@ -90,6 +91,14 @@ TEST_CASE("Fei's change is the first empty entry of his Ether list, on where the
 		CHECK_FALSE(BattleIdsForm::IsAddedEntry(Context, FParty::Slot, ModEntry));
 		CHECK_FALSE(BattleIdsForm::IsEntry(Context, FParty::Slot, AddedEntry));
 	}
+	SECTION("a disc with a fighter of Id's own, its entry taken by a rebalance, has the added one whatever the player's choice")
+	{
+		const FIdsFighter Id;
+		Context.IdsFighter = &Id;
+		Context.Balance.bIdsForm = false;
+		Party.Prepare();
+		CHECK(BattleIdsForm::IsAddedEntry(Context, FParty::Slot, AddedEntry));
+	}
 	SECTION("a special party's Fei has none, nor has anyone else")
 	{
 		BattleIdsForm::Prepare(Context, 0, Party.Own);
@@ -160,14 +169,28 @@ TEST_CASE("Id who boards rides Id's gear in Infinity until it ends, his figures 
 	BattleIdsForm::FinishBoarding(Context, FParty::Slot);
 	CHECK(Party.Fei().AttackLevel == Infinity);
 	CHECK(Party.Fei().Durations[InfinityTurns] == 3);
-	CHECK_FALSE(BattleIdsForm::BeginTurn(Context, FParty::Slot));
-	// As each turn's start counts it down (PrepareGearTurn).
-	Party.Fei().Durations[InfinityTurns] = 2;
-	CHECK_FALSE(BattleIdsForm::BeginTurn(Context, FParty::Slot));
-	Party.Fei().Durations[InfinityTurns] = 1;
+	for (int32 Turn = 0; Turn < 3; ++Turn)
+	{
+		INFO("turn " << Turn);
+		CHECK_FALSE(BattleIdsForm::BeginTurn(Context, FParty::Slot));
+		PrepareGearTurn(Context, FParty::Slot);
+		CHECK(Context.GearTurn.Level == Infinity);
+		CHECK(Context.PartyLooks().WearsIdsGear(FCharacterLooks::Weltall));
+	}
 	CHECK(BattleIdsForm::BeginTurn(Context, FParty::Slot));
 	CHECK_FALSE(Context.PartyLooks().WearsIdsGear(FCharacterLooks::Weltall));
 	CHECK_FALSE(BattleIdsForm::BeginTurn(Context, FParty::Slot));
+}
+
+TEST_CASE("Fei uses every Infinity attack while his gear is Id's, whatever his level has taught him", "[Battle]")
+{
+	FParty Party;
+	FBattleContext& Context = *Party.Context;
+	constexpr uint16 Learned = 0x1C00;
+	CHECK(Context.UsableGearAttacks(FCharacterLooks::Fei, Learned) == Learned);
+	Context.IdsForm.bInGear = true;
+	CHECK(Context.UsableGearAttacks(FCharacterLooks::Fei, Learned) == (Learned | 0x000E));
+	CHECK(Context.UsableGearAttacks(FCharacterLooks::Elly, Learned) == Learned);
 }
 
 TEST_CASE("System Id makes any gear of Fei's Id's, once its turn has played", "[Battle]")

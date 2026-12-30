@@ -1,4 +1,7 @@
+#include "Battle/BattleRuntime.h"
 #include "Field/FieldPlayerCamera.h"
+#include "Game/BattleGameProgram.h"
+#include "Game/DeathblowListScreen.h"
 #include "Game/FieldProgram.h"
 #include "Game/GameLoop.h"
 #include "Game/GameRun.h"
@@ -146,6 +149,48 @@ TEST_CASE("While the message log is open the game stands still, and the buttons 
 	Game.Play(2);
 	Game.Play(30, Down);
 	CHECK(Leader() != Stood);
+}
+
+TEST_CASE("The Deathblow list opens over a battle being fought alone, which stands still under it", "[Game][Content]")
+{
+	REQUIRE_DISC(Disc, EDiscRelease::UsaDisc1);
+	Testing::FPlayedRun Game(*Disc);
+	REQUIRE_FALSE(Game.Run->EnterField(ForestMap));
+	Game.Play(300);
+	REQUIRE(Game.Field().Runtime().Context().bFieldRunning);
+	Game.Run->PressPortKey(EControlAction::DeathblowList);
+	CHECK_FALSE(Game.Run->HoldsGame());
+
+	REQUIRE(RequestBattle(Game.Run->Loop(), 0, 0));
+	const auto IsMembersTurn = [&] {
+		const FBattleGameProgram* const Battle = Game.Run->Loop()->Battle();
+		return Battle != nullptr && Battle->Runtime().Context().Party.Depth > 0;
+	};
+	for (int32 Waited = 0; Waited < 2000 && !IsMembersTurn(); ++Waited)
+	{
+		Game.Play(1);
+	}
+	REQUIRE(IsMembersTurn());
+	Game.Run->PressPortKey(EControlAction::DeathblowList);
+	REQUIRE(Game.Run->OpenDeathblowList() != nullptr);
+	CHECK(Game.Run->OpenDeathblowList()->ShownSlot() == Game.Run->Loop()->Battle()->Runtime().Context().Party.Actor);
+	CHECK(Game.Run->HoldsGame());
+	const int32 Before = Game.Frames;
+	Game.Play(30);
+	CHECK(Game.Frames == Before);
+	// The message log waits while the list is open.
+	Game.Run->PressPortKey(EControlAction::MessageLog);
+	CHECK(Game.Run->OpenMessageLog() == nullptr);
+	Game.Run->PressPortKey(EControlAction::DeathblowList);
+	CHECK_FALSE(Game.Run->HoldsGame());
+	Game.Play(4);
+	CHECK(Game.Frames > Before);
+
+	Game.Run->PressPortKey(EControlAction::DeathblowList);
+	REQUIRE(Game.Run->HoldsGame());
+	Game.Play(1);
+	Game.Play(1, FPadState{FPadState::Bit(EPadButton::Circle)});
+	CHECK_FALSE(Game.Run->HoldsGame());
 }
 
 TEST_CASE("A game run that reaches what the port does not run stops once, reported and told, and keeps still", "[Game][Content]")

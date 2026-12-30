@@ -15,6 +15,8 @@
 
 namespace Weltall
 {
+	struct FImageRgba8;
+
 	/**
 	 * What an uploaded image is when it is one picture, as a TIM describes it: the depth its texels are read at (an
 	 * ETextureDepth) and, for an indexed one, the colours it comes with.
@@ -30,6 +32,17 @@ namespace Weltall
 	{
 		FVramRect Rect;
 		FVramPictureForm Form;
+	};
+
+	/** Gives a picture painted in the game's colours those the port gave the game's own. */
+	using FPictureRecolouring = void (*)(FImageRgba8& Image);
+
+	/** An image the port gave other colours, as the game has it. */
+	struct FVramOwn
+	{
+		std::vector<uint16> Units;
+		/** What does the same to a texture pack's picture of it. */
+		FPictureRecolouring Repaint = nullptr;
 	};
 
 	/**
@@ -51,6 +64,8 @@ namespace Weltall
 		EVramUploadKind Kind = EVramUploadKind::Other;
 		/** The glyphs of a finer font typed into it: VRAM keeps their marks with the units until something is uploaded over them. */
 		FVramGlyphs Glyphs{};
+		/** As many units as the game has them, where the port gave the image other colours: what texture packs know it by. */
+		std::shared_ptr<const FVramOwn> Own{};
 
 		/** Count units of nothing, no glyph typed. */
 		void Blank(std::size_t Count)
@@ -60,6 +75,20 @@ namespace Weltall
 		}
 		/** The units it has, emptied. */
 		void Blank() { Blank(Units.size()); }
+	};
+
+	/** An image VRAM holds in other colours than the game's: where it lies, and its units as the game has them. */
+	struct FVramRecoloured
+	{
+		FVramRect Rect;
+		std::shared_ptr<const FVramOwn> Own;
+	};
+
+	/** Whose units of a recoloured image are read: those VRAM holds, or the game's (FVramImage::Own). */
+	enum class EVramUnits : uint8
+	{
+		Shown,
+		Own,
 	};
 
 	/** Which edges of a separate texture (FVramImage::bSeparateTexture) a unit of VRAM lies on. */
@@ -155,6 +184,16 @@ namespace Weltall
 			}
 			return Y < Rows ? Units[static_cast<std::size_t>(Y * Width + (X & (Width - 1)))] : 0;
 		}
+		uint16 TexelAt(int32 X, int32 Y, EVramUnits Whose) const { return Whose == EVramUnits::Shown || Recoloured.empty() ? TexelAt(X, Y) : OwnTexelAt(X, Y); }
+
+		/** The recoloured image that holds the unit, null where none does. */
+		WELTALLCORE_API const FVramRecoloured* RecolouredAt(int32 X, int32 Y) const;
+		/** What gives a picture painted after that image its colours; null where none holds the unit. */
+		FPictureRecolouring RecolouringAt(int32 X, int32 Y) const
+		{
+			const FVramRecoloured* const Found = RecolouredAt(X, Y);
+			return Found != nullptr ? Found->Own->Repaint : nullptr;
+		}
 
 		/** The VramEdge flags of the separate texture the unit belongs to, 0 for a unit of none. */
 		uint8 EdgesAt(int32 X, int32 Y) const
@@ -215,6 +254,9 @@ namespace Weltall
 
 	private:
 		void WriteUnits(const FVramImage& Image, const FVramGlyphs& Typed);
+		/** Forgets the recoloured images Image was written over, and keeps it if it is one. */
+		void FollowRecoloured(const FVramImage& Image);
+		WELTALLCORE_API uint16 OwnTexelAt(int32 X, int32 Y) const;
 
 		std::vector<uint16> Units;
 		std::vector<uint8> Edges;
@@ -226,6 +268,7 @@ namespace Weltall
 		bool bTrackingWrites = false;
 		std::vector<FVramRect> Writes;
 		std::vector<FVramPicture> PictureList;
+		std::vector<FVramRecoloured> Recoloured;
 		FVramUploadTracker Tracker;
 		EVramUploadKind UploadKind = EVramUploadKind::Other;
 	};

@@ -8,7 +8,7 @@
 /**
  * The letters with accents that the port's own words need and the game's fonts lack, made of the font's plain
  * letters: a small letter's accent stands in the two rows free above it; a capital, which fills the font's height,
- * loses two rows that repeat the one above to make room.
+ * loses two rows that repeat the one above to make room. The German ß, which no plain letter gives, is drawn whole.
  */
 namespace Weltall::MesAccents
 {
@@ -22,6 +22,8 @@ namespace Weltall::MesAccents
 		Cedilla,
 		/** The mark turned upside down: the Spanish ones that open a question and an exclamation. */
 		Turned,
+		/** No mark but a letter of its own, drawn in its strokes: the German ß. */
+		Drawn,
 	};
 
 	struct FAccented
@@ -32,7 +34,7 @@ namespace Weltall::MesAccents
 	};
 
 	/** The added letters, in the order of their codes from FirstCode on. */
-	inline constexpr std::array<FAccented, 54> Letters{{
+	inline constexpr std::array<FAccented, 55> Letters{{
 		{"á", 'a', EMark::Acute}, {"é", 'e', EMark::Acute}, {"í", 'i', EMark::Acute}, {"ó", 'o', EMark::Acute}, {"ú", 'u', EMark::Acute}, {"ý", 'y', EMark::Acute},
 		{"à", 'a', EMark::Grave}, {"è", 'e', EMark::Grave}, {"ì", 'i', EMark::Grave}, {"ò", 'o', EMark::Grave}, {"ù", 'u', EMark::Grave},
 		{"â", 'a', EMark::Circumflex}, {"ê", 'e', EMark::Circumflex}, {"î", 'i', EMark::Circumflex}, {"ô", 'o', EMark::Circumflex}, {"û", 'u', EMark::Circumflex},
@@ -43,7 +45,7 @@ namespace Weltall::MesAccents
 		{"Â", 'A', EMark::Circumflex}, {"Ê", 'E', EMark::Circumflex}, {"Î", 'I', EMark::Circumflex}, {"Ô", 'O', EMark::Circumflex}, {"Û", 'U', EMark::Circumflex},
 		{"Ä", 'A', EMark::Diaeresis}, {"Ë", 'E', EMark::Diaeresis}, {"Ï", 'I', EMark::Diaeresis}, {"Ö", 'O', EMark::Diaeresis}, {"Ü", 'U', EMark::Diaeresis},
 		{"Ã", 'A', EMark::Tilde}, {"Õ", 'O', EMark::Tilde}, {"Ñ", 'N', EMark::Tilde}, {"Ç", 'C', EMark::Cedilla},
-		{"¿", '?', EMark::Turned}, {"¡", '!', EMark::Turned}, {"Ÿ", 'Y', EMark::Diaeresis},
+		{"¿", '?', EMark::Turned}, {"¡", '!', EMark::Turned}, {"Ÿ", 'Y', EMark::Diaeresis}, {"ß", 's', EMark::Drawn},
 	}};
 
 	/** The lead byte no font has a page for, and the first letter's second byte on it, past the control codes'. */

@@ -26,6 +26,9 @@ namespace Weltall
 		constexpr int32 NameTablesFile = 7;
 		constexpr uint32 BoxGlyphAddress = 0x800501D0;
 		constexpr uint32 TextClutAddress = 0x80050190;
+		/** The kernel's load of a number's one-byte character from the glyph map, by its offset past the entry of the digit or sign. */
+		constexpr uint32 NumberGlyphAddress = 0x80033B10;
+		constexpr uint32 NumberGlyphLoad = 0x90420000;
 		/**
 		 * The French translation's message code, from its glyph widths' routine to the end of their table (one byte of
 		 * pixels per code from the font's first), and its SHA-1 in all four of its executables.
@@ -114,6 +117,27 @@ namespace Weltall
 		}
 	}
 
+	namespace
+	{
+		/** Where in the glyph map a number's one-byte characters start (FMesNameTables::NumberGlyphEntry); 0 for another release's kernel. */
+		int32 NumberGlyphsStart(const FPsxExecutable& Executable)
+		{
+			const std::span<const uint8> Load = Executable.Read(NumberGlyphAddress, 4);
+			const uint32 Instruction = Load.size() == 4 ? LittleEndian::ReadU32(Load, 0) : 0;
+			return (Instruction & 0xFFFF0000) == NumberGlyphLoad ? static_cast<int32>(Instruction & 0xFFFF) / 2 : 0;
+		}
+	}
+
+	TResult<FMesNameTables> LoadNameTables(const FCdImage& Image, const FGameFileIndex& Index)
+	{
+		TResult<std::vector<uint8>> Names = ReadPacked(Image, Index, NameTablesFile);
+		if (!Names)
+		{
+			return Names.Error();
+		}
+		return FMesNameTables::Parse(std::move(*Names));
+	}
+
 	TResult<FMesResident> LoadMesResident(const FCdImage& Image, const FGameFileIndex& Index, const FPsxExecutable& Executable)
 	{
 		const FCdImage Alone = Image;
@@ -162,6 +186,7 @@ namespace Weltall
 		{
 			return ParsedNames.Error();
 		}
+		ParsedNames->SetNumberGlyphsStart(NumberGlyphsStart(Executable));
 		const std::span<const uint8> Clut = Executable.Read(TextClutAddress, 64);
 		if (Clut.size() != 64)
 		{

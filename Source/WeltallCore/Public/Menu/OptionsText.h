@@ -539,8 +539,9 @@ namespace Weltall::OptionsText
 		inline constexpr FRow GearRight{"Gear R", "With Gear L: enter/exit Gear."};
 		inline constexpr FRow Pause{"Pause", "Pause the game."};
 		inline constexpr FRow Map{"Map", "Show the map."};
-		/** The port's own key, beside the buttons. */
+		/** The port's own keys, beside the buttons. */
 		inline constexpr FRow MessageLog{"Message log", "Read recent dialogue again."};
+		inline constexpr FRow DeathblowList{"Deathblow list", "See Deathblows and progress in battle."};
 		/** The free camera's rows. */
 		inline constexpr FRow Rotate{"Rotate", "Turn the camera."};
 		inline constexpr FRow Tilt{{"Tilt", "Tilt the camera"}, "Tilt the camera up or down."};
@@ -900,6 +901,12 @@ namespace Weltall::OptionsText
 	namespace MessageLog
 	{
 		inline constexpr FWords Empty = "No dialogue yet.";
+	}
+
+	/** The Deathblow list's own words. */
+	namespace DeathblowList
+	{
+		inline constexpr FWords Empty = "No Deathblows yet.";
 	}
 
 	/** Words on the computer's or the device's own windows: the folder dialog's title, and the button that closes the game on a device. */

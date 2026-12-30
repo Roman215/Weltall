@@ -108,6 +108,8 @@ namespace Weltall::SoundPage
 				return Own(EMenuLanguage::Portuguese);
 			case EDiscLanguage::Russian:
 				return ShowsMenuLanguage(EMenuLanguage::Russian, TextLanguage(Sources)) ? Own(EMenuLanguage::Russian) : std::string(Text::RussianDiscs);
+			case EDiscLanguage::German:
+				return Own(EMenuLanguage::German);
 			case EDiscLanguage::Automatic:
 			case EDiscLanguage::Other:
 				break;

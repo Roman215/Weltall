@@ -2,6 +2,8 @@
 
 #include "Achievements/Achievements.h"
 #include "Game/AchievementBanner.h"
+#include "Game/BattleGameProgram.h"
+#include "Game/DeathblowListScreen.h"
 #include "Game/GameLoop.h"
 #include "Game/GameSession.h"
 #include "Game/KernelState.h"
@@ -20,6 +22,11 @@ namespace Weltall
 		if (Action == EControlAction::MessageLog)
 		{
 			ToggleMessageLog();
+			return;
+		}
+		if (Action == EControlAction::DeathblowList)
+		{
+			ToggleDeathblowList();
 			return;
 		}
 		if (StateSlots == nullptr || !Console || !GameLoop || HoldsGame())
@@ -151,15 +158,51 @@ namespace Weltall
 		if (LogScreen)
 		{
 			LogScreen.reset();
-			HeldThroughLog = LastHeld;
+			HeldThroughScreen = LastHeld;
 			return;
 		}
-		if (!Console || !GameLoop || HasStopped())
+		if (!Console || !GameLoop || HasStopped() || HoldsGame())
 		{
 			return;
 		}
 		const FMesResident& Text = Console->Text();
 		LogScreen = std::make_unique<FMessageLogScreen>(*MessageLog, Text.Font, Text.TextClut, Console->Kernel().WindowColour);
 		LogWheel = 0.0f;
+	}
+
+	void FGameRun::ToggleDeathblowList()
+	{
+		if (DeathblowScreen)
+		{
+			DeathblowScreen.reset();
+			HeldThroughScreen = LastHeld;
+			return;
+		}
+		const FBattleGameProgram* const Battle = Console && GameLoop && !HasStopped() && !HoldsGame() ? Loop()->Battle() : nullptr;
+		if (Battle != nullptr)
+		{
+			DeathblowScreen = Battle->OpenDeathblowList();
+		}
+	}
+
+	bool FGameRun::UpdateHeldScreen(double DeltaSeconds, FPadState Held)
+	{
+		if (LogScreen)
+		{
+			if (!LogScreen->Update(DeltaSeconds, Held))
+			{
+				LogScreen.reset();
+			}
+			return true;
+		}
+		if (DeathblowScreen)
+		{
+			if (!DeathblowScreen->Update(Held))
+			{
+				DeathblowScreen.reset();
+			}
+			return true;
+		}
+		return false;
 	}
 }

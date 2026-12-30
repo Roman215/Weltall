@@ -28,9 +28,6 @@ namespace Weltall
 		constexpr int32 OddClutX = 16;
 		/** The reserve's pointer places follow the party's three. */
 		constexpr int32 ReservePointers = 3;
-		/** The panels' label that begins the EP's: the sheet's M (of "MP") in the original, its E with the fix. */
-		constexpr std::size_t EpInitial = 6;
-		constexpr int32 LetterE = 0x0E;
 	}
 
 	TMenuTask<> FMenuMember::BuildPanels(int32 Top)
@@ -75,11 +72,12 @@ namespace Weltall
 	{
 		const FMenuMemberTables& Tables = Resources.Member();
 		const FMenuSpriteSheet& Sheet = Resources.Sheet();
+		const std::array<int32, 9> LabelFrames = Resources.MemberPanelLabels(Services.Options.bMemberChangeSaysEp);
 		const int32 Down = Step * Row;
 		Panel.Labels.clear();
 		for (std::size_t Label = 0; Label < FMenuPanelPlaces::Labels; ++Label)
 		{
-			const int32 Frame = Label == EpInitial && Services.Options.bMemberChangeSaysEp ? LetterE : Tables.PanelLabels[Label];
+			const int32 Frame = LabelFrames[Label];
 			if (Frame != NoLabel)
 			{
 				Sheet.Draw(Frame, Places.X[Label], Places.Y[Label] + Down, FullScale, Panel.Labels);

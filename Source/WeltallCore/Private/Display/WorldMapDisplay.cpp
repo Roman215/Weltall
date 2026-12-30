@@ -189,11 +189,17 @@ namespace Weltall
 			BuildDraw(Program, Options);
 			*Draw = BuiltDraw;
 		}
-		Vram->FollowPictures(Program.Drawing().Vram(), {nullptr, {Draw.get()}, {&Latest->Minimap, &Latest->Windows, &Latest->Screen}, Latest->TextureSeeds, {}});
+		const auto Follow = [&]()
+		{
+			Vram->FollowPictures(Program.Drawing().Vram(), {nullptr, {Draw.get()}, {&Latest->Minimap, &Latest->Windows, &Latest->Screen}, Latest->TextureSeeds, {}});
+		};
+		Follow();
 		if (TexelKinds.IsOutdated())
 		{
 			BuildDraw(Program, Options);
 			*Draw = BuiltDraw;
+			// It draws pictures that have arrived since, too.
+			Follow();
 		}
 		Frame.Screen = WorldMapScreenSize;
 		Frame.Layers.emplace_back(FDisplayScene{WorldMapScreenSize, false, NoMesh, Vram, Draw});

@@ -28,8 +28,8 @@ namespace Weltall
 
 		/**
 		 * Gives Fei in party slot Slot the change where the player has it on or his command table (Own) already holds it,
-		 * as a disc patched with the System ID mod does: there its entry is the mod's; on any other disc it is the list's
-		 * first empty one, whose command is filled in Slot's table. Not for a special party, whose Fei never boards or lists.
+		 * as a disc patched with the System ID mod does: there its entry is the mod's; on any other disc, and where a rebalance
+		 * has taken the mod's entry (Context.IdsFighter), it is the list's first empty one, whose command is filled in Slot's table. Not for a special party, whose Fei never boards or lists.
 		 */
 		WELTALLCORE_API void Prepare(FBattleContext& Context, int32 Slot, std::span<const FBattleCommand> Own);
 

@@ -132,8 +132,8 @@ namespace Weltall
 				Context.Combatants[static_cast<std::size_t>(Slot)] = FBattleCombatant::FromRecord(Record);
 				const FBattleTables::FCharacterCommands& Own = Tables.CharacterCommands(Character);
 				std::copy(Own.begin(), Own.end(), Context.Commands.begin() + FBattleContext::PartyCommandIndex(Slot, 0));
-				BattleIdsForm::Prepare(Context, Slot, Own);
 				Context.IdsFighter = Tables.IdsFighter();
+				BattleIdsForm::Prepare(Context, Slot, Own);
 				const uint8 Drawn = Context.PartyLooks().Drawn(Character);
 				Context.DrawnCodes[static_cast<std::size_t>(Slot)] =
 					Drawn != Character ? std::optional(DrawnCodes(Own, Tables.CharacterCommands(Drawn))) : std::nullopt;

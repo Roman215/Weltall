@@ -507,7 +507,12 @@ namespace Weltall
 				return 0;
 			}
 			const uint16 Learned = BattleGameState::Word(*Context.GameState, Offset);
-			return Field == GameStateLayout::Skills::Deathblows ? Context.UsableDeathblows(Character, Learned) : Learned;
+			switch (Field)
+			{
+			case GameStateLayout::Skills::Deathblows: return Context.UsableDeathblows(Character, Learned);
+			case GameStateLayout::Skills::GearDeathblows: return Context.UsableGearAttacks(Character, Learned);
+			default: return Learned;
+			}
 		}
 	}
 

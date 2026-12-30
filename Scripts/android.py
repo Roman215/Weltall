@@ -34,8 +34,9 @@ STAGING = "/data/local/tmp"
 
 
 def version_code(version):
-    """Android's version code for a version, which grows with every release: 0.8.5 is 805, 1.0.0 is 10000."""
-    major, minor, patch = (int(part) for part in version.split("."))
+    """Android's version code for a version, which grows with every release: 0.8.5 is 805, 1.0.0 is 10000. A test build has
+    its release's, which then installs over it."""
+    major, minor, patch = (int(part) for part in version.partition("-test")[0].split("."))
     if minor > 99 or patch > 99:
         raise ValueError(f"{version} has no version code: its second and third numbers must stay below 100")
     return major * 10000 + minor * 100 + patch

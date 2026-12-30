@@ -696,17 +696,17 @@ TEST_CASE("The Sound page steps through the menus' languages, and the game's whe
 	// The USA discs: Japanese passed over, whose characters their font lacks; no choice of the game's language.
 	FSettingsContext Usa{{}, {true, false, false, false}};
 	Usa.Sound.Languages = {{EDiscLanguage::English}, EDiscLanguage::English};
-	CHECK(Values(SoundRow::MenuLanguage, Usa, 6) == std::vector<std::string>{"Auto", "English", "Français", "Italiano", "Español", "Português"});
+	CHECK(Values(SoundRow::MenuLanguage, Usa, 7) == std::vector<std::string>{"Auto", "English", "Français", "Italiano", "Español", "Português", "Deutsch"});
 	CHECK(Settings.MenuLanguage == EMenuLanguageChoice::Automatic);
 	CHECK(FSettingsPages::Row(ESettingsPage::Sound, SoundRow::MenuLanguage + 1, Settings, false, Usa).Label == Text::Sound::Voices.Label);
 	// Chosen in a Japanese game, Japanese reads as Auto in another's.
 	Settings.MenuLanguage = EMenuLanguageChoice::Japanese;
 	CHECK(FSettingsPages::Row(ESettingsPage::Sound, SoundRow::MenuLanguage, Settings, false, Usa).Value == "Auto");
 	Settings.MenuLanguage = EMenuLanguageChoice::Automatic;
-	// The Russian translation, whose font alone has Russian: after the others in its game, passed over elsewhere.
+	// The Russian translation, whose font alone has Russian: offered in its game, passed over elsewhere.
 	FSettingsContext Russian = Usa;
 	Russian.Sound.Languages = {{EDiscLanguage::Russian}, EDiscLanguage::Russian};
-	CHECK(Values(SoundRow::MenuLanguage, Russian, 7) == std::vector<std::string>{"Auto", "English", "Français", "Italiano", "Español", "Português", "Русский"});
+	CHECK(Values(SoundRow::MenuLanguage, Russian, 8) == std::vector<std::string>{"Auto", "English", "Français", "Italiano", "Español", "Português", "Русский", "Deutsch"});
 	CHECK(Settings.MenuLanguage == EMenuLanguageChoice::Automatic);
 
 	// Discs of three languages, the Japanese release playing.
@@ -714,7 +714,7 @@ TEST_CASE("The Sound page steps through the menus' languages, and the game's whe
 	FSettingsContext Several{{}, {true, false, false, false}};
 	Several.Sound.bJapaneseRelease = true;
 	Several.Sound.Languages = {{EDiscLanguage::English, EDiscLanguage::Japanese, EDiscLanguage::Italian}, EDiscLanguage::Japanese};
-	CHECK(Values(SoundRow::MenuLanguage, Several, 7).back() == "日本語");
+	CHECK(Values(SoundRow::MenuLanguage, Several, 8)[6] == "日本語");
 	CHECK(FSettingsPages::Row(ESettingsPage::Sound, GameLanguage, Settings, false, Several).Label == Text::Sound::GameLanguage.Label);
 	CHECK(Values(GameLanguage, Several, 3) == std::vector<std::string>{"日本語", "Italiano", "English"});
 	CHECK(Settings.GameLanguage == EDiscLanguage::Japanese);

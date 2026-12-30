@@ -13,6 +13,8 @@ namespace Weltall
 	{
 		constexpr int32 DeathblowCount = 13;
 		constexpr int32 FirstUpperTier = 7;
+		/** The basic attacks whose use a character counts toward them. */
+		constexpr std::size_t AttackCounters = 7;
 		/** A character's record in the growth table: the thresholds first, 7 words a Deathblow. */
 		constexpr std::size_t GrowthRecordSize = 0x110;
 		constexpr std::size_t DeathblowLevels = 0x100;
@@ -31,4 +33,11 @@ namespace Weltall
 	 * of FFFFh counting as 0; 0 for the upper tier until the story opens it (the story flags' bit 14).
 	 */
 	WELTALLCORE_API uint32 DeathblowPercent(const FGameState& State, int32 Character, int32 Deathblow, std::span<const uint8> GrowthTable);
+
+	/** The same with the character's counters as they stand elsewhere: a battle counts its practice apart from the state until it ends. */
+	WELTALLCORE_API uint32 DeathblowPercent(std::span<const uint16, CharacterSkills::AttackCounters> Counters, bool bUpperTierOpen, int32 Character,
+		int32 Deathblow, std::span<const uint8> GrowthTable);
+
+	/** Whether the story has opened the upper tier's Deathblows. */
+	WELTALLCORE_API bool IsUpperDeathblowTierOpen(const FGameState& State);
 }

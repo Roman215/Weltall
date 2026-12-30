@@ -35,7 +35,7 @@ namespace Weltall
 	std::optional<std::vector<FSpriteFramePart>> SpriteFramePartsOf(std::span<const FSpriteQuad* const> Quads);
 
 	/** A part's 15-bit colours row by row as they lie in VRAM, a hole 0; turned across or down where asked. */
-	void ReadSpritePart(const FVram& Vram, const FSpriteFramePart& Part, bool bAcross, bool bDown, std::vector<uint16>& Texels);
+	void ReadSpritePart(const FVram& Vram, const FSpriteFramePart& Part, bool bAcross, bool bDown, std::vector<uint16>& Texels, EVramUnits Whose = EVramUnits::Shown);
 
 	/** An 8-bit channel as the packs' tools take it from a 5-bit one. */
 	int32 PackChannel(uint32 Colour, uint32 Channel);

@@ -32,6 +32,12 @@ namespace Weltall
 		return Growth.empty() ? Learned : Learned & LearnableDeathblowMask(Character, Growth);
 	}
 
+	uint16 FBattleContext::UsableGearAttacks(uint8 Character, uint16 Learned) const
+	{
+		constexpr uint16 InfinityAttacks = 0x000E;
+		return Character == FCharacterLooks::Fei && IdsForm.bInGear ? static_cast<uint16>(Learned | InfinityAttacks) : Learned;
+	}
+
 	FCharacterLooks FBattleContext::PartyLooks() const
 	{
 		FCharacterLooks Looks = ChosenLooks();

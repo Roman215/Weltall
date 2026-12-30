@@ -49,6 +49,7 @@ Almost everything here can be changed or turned off in Options, on the title scr
 
 - 2x and 4x battle speed, faster text and auto-advancing text.
 - A message log for rereading recent dialogue.
+- A Deathblow list you can open in battle, to check button combinations and progress.
 - Your own party order, so any character can lead.
 - Loading from the menu anywhere, save states, and memory card import and export.
 - Sorting on the Items, Equip and Gear parts screens with □.
@@ -58,7 +59,7 @@ Almost everything here can be changed or turned off in Options, on the title scr
   battles in one hit.
 - Separate volumes for music, sound effects, battle voices and movies.
 - Fixes for many of the original game's bugs. You can pick which ones to use.
-- Menus in English, French, Italian, Spanish and Portuguese, and in Japanese or Russian if your discs are.
+- Menus in English, French, German, Italian, Spanish and Portuguese, and in Japanese or Russian if your discs are.
 
 **Mods**
 
@@ -148,6 +149,7 @@ as in the original. It has its own saves, in the `Japan` folder inside `Saves`. 
 - Spanish, by Romhack Hispano
 - Brazilian Portuguese, by TransXeno
 - Russian, by RGR and Timber Maniacs
+- German, by Helsionium (version 1.03)
 
 Others should work too if they only change text, pictures and movies.
 
@@ -173,6 +175,7 @@ Weltall's own menus follow the game's language. To choose another, use **Options
 | L2, R2 | 1, 4 | LT, RT |
 | Start, Select | P, Backspace | Menu, View |
 | Message log | L | Left stick click |
+| Deathblow list, in battle | C | Right stick click |
 | Turn the camera | Mouse | Right stick |
 | Zoom | Mouse wheel | Right stick up and down |
 | Reset the camera | Middle mouse button | Right stick click |
@@ -417,9 +420,10 @@ running, or on the virtual device named in `ANDROID_AVD`, with the disc image in
 `python Scripts/package_sdl.py` builds its Windows and Linux packages. The macOS app is built on GitHub by
 `.github/workflows/apple.yml`.
 
-`python Scripts/release.py 1.1.2` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
+`python Scripts/release.py 1.1.3` builds all Shipping packages from a pushed commit whose `ProjectVersion` matches, adds the
 macOS app GitHub built from the same commit, and creates a draft release on GitHub with the downloads and the release notes.
-It uses the GitHub CLI.
+It uses the GitHub CLI. `python Scripts/release.py 1.1.3-test1 --archives-only` builds a version for testers instead and
+only writes its files to `out/releases`.
 
 ## Credits
 

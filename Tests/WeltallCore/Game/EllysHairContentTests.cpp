@@ -4,6 +4,7 @@
 #include "Foundation/LittleEndian.h"
 #include "Game/EllysHair.h"
 #include "Graphics/SpriteFile.h"
+#include "Graphics/Texture.h"
 #include "Media/GameFileIndex.h"
 #include "Media/PsxExecutable.h"
 #include "Support/GameDiscs.h"
@@ -11,6 +12,7 @@
 #include <catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <span>
 #include <vector>
@@ -123,6 +125,54 @@ TEST_CASE("Elly's orange turns to the purple of Merkava's Elly; her skin, the re
 	CHECK(EllysHair::Purple(0x0000) == 0x0000);
 	CHECK(EllysHair::Purple(0x8000) == 0x8000);
 	CHECK((EllysHair::Purple(0x8914) & 0x8000) != 0);
+}
+
+TEST_CASE("A picture painted after Elly gets purple hair with its shine; her skin's shading and her shoulders' reds keep their colours", "[Game]")
+{
+	using FPixel = std::array<uint8, 4>;
+	// A patch of one colour amid another: the patch's middle afterwards.
+	const auto Repainted = [](FPixel Patch, FPixel Around)
+	{
+		constexpr int32 Size = 9;
+		FImageRgba8 Image{Size, Size, {}};
+		for (int32 Pixel = 0; Pixel < Size * Size; ++Pixel)
+		{
+			const bool bPatch = std::abs(Pixel % Size - Size / 2) <= 1 && std::abs(Pixel / Size - Size / 2) <= 1;
+			Image.Pixels.insert(Image.Pixels.end(), (bPatch ? Patch : Around).begin(), (bPatch ? Patch : Around).end());
+		}
+		EllysHair::RecolourPainted(Image);
+		const auto Middle = Image.Pixels.begin() + Size * Size / 2 * 4;
+		return FPixel{Middle[0], Middle[1], Middle[2], Middle[3]};
+	};
+	// As Xenogears HD paints her.
+	constexpr FPixel Hair{207, 93, 39, 255};
+	constexpr FPixel Skin{243, 213, 183, 255};
+	constexpr FPixel Grey{57, 51, 57, 255};
+	// Her hair, its shine in a portrait and on her sprites, its shades, its reddish and its pink edges, her trousers.
+	for (const FPixel Orange : {Hair, FPixel{237, 163, 99, 255}, FPixel{250, 140, 75, 128}, FPixel{141, 51, 15, 255}, FPixel{135, 51, 27, 255}, FPixel{120, 25, 8, 255},
+			 FPixel{150, 55, 50, 255}, FPixel{230, 70, 80, 255}, FPixel{101, 49, 28, 255}, FPixel{60, 26, 20, 255}})
+	{
+		CAPTURE(int32{Orange[0]}, int32{Orange[1]}, int32{Orange[2]});
+		const FPixel Purple = Repainted(Orange, Hair);
+		CHECK(Purple[1] < Purple[0]);
+		CHECK(Purple[0] < Purple[2]);
+		CHECK(std::abs(Purple[2] - Orange[0] * 0.62) <= 6.0);
+		CHECK(Purple[3] == Orange[3]);
+	}
+	// Her skin, its shading and lips.
+	for (const FPixel Kept : {Skin, FPixel{231, 159, 111, 255}, FPixel{225, 165, 129, 255}, FPixel{207, 123, 69, 255}, FPixel{170, 75, 65, 255}})
+	{
+		CAPTURE(int32{Kept[0]}, int32{Kept[1]}, int32{Kept[2]});
+		CHECK(Repainted(Kept, Skin) == Kept);
+	}
+	// Her shoulders' reds, on her sprites beside her hair too, with their shade and their shine; her white, her grey, her eyes; nothing.
+	CHECK(Repainted({200, 30, 20, 255}, Hair) == FPixel{200, 30, 20, 255});
+	for (const FPixel Kept : {FPixel{201, 51, 15, 255}, FPixel{110, 15, 12, 255}, FPixel{240, 90, 70, 255}, FPixel{243, 225, 207, 255}, Grey, FPixel{60, 90, 190, 255},
+			 FPixel{207, 93, 39, 0}})
+	{
+		CAPTURE(int32{Kept[0]}, int32{Kept[1]}, int32{Kept[2]});
+		CHECK(Repainted(Kept, Grey) == Kept);
+	}
 }
 
 TEST_CASE("Elly's field, battle and attack sprites keep no orange in any palette, nor her trousers' red-brown shading, every other colour as it was", "[Game][Content]")

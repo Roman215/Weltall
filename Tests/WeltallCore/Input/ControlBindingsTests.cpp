@@ -76,9 +76,10 @@ TEST_CASE("The default bindings put a key on one action and every button on both
 		{
 			continue;
 		}
-		// A controller's every button already has its part in the game: the save states are the keyboard's alone, and the
-		// message log takes the left stick's press, which has none.
-		CHECK(Bindings.FirstKey(Each, EInputFamily::Gamepad).empty() == (IsPortAction(Each) && Each != EControlAction::MessageLog));
+		// A controller's every button already has its part in the game: the save states are the keyboard's alone, the message
+		// log takes the left stick's press, which has none, and the Deathblow list the right one's, which has none in a battle.
+		CHECK(Bindings.FirstKey(Each, EInputFamily::Gamepad).empty()
+			== (IsPortAction(Each) && Each != EControlAction::MessageLog && Each != EControlAction::DeathblowList));
 		CHECK_FALSE(Bindings.FirstKey(Each, EInputFamily::KeyboardAndMouse).empty());
 		for (const std::string& Key : Bindings.Keys(Each))
 		{
@@ -86,7 +87,7 @@ TEST_CASE("The default bindings put a key on one action and every button on both
 			{
 				for (const std::string& OtherKey : Bindings.Keys(static_cast<EControlAction>(Other)))
 				{
-					CHECK(BoundKeyName(Key) != BoundKeyName(OtherKey));
+					CHECK((BoundKeyName(Key) != BoundKeyName(OtherKey) || CanShareKey(Each, static_cast<EControlAction>(Other))));
 				}
 			}
 		}
@@ -105,10 +106,12 @@ TEST_CASE("The default bindings put a key on one action and every button on both
 	CHECK(Bindings.Keys(EControlAction::NextStateSlot) == std::vector<std::string>{"F7"});
 	CHECK(Bindings.Keys(EControlAction::PreviousStateSlot) == std::vector<std::string>{"F6"});
 	CHECK(Bindings.Keys(EControlAction::MessageLog) == std::vector<std::string>{"L", "Gamepad_LeftThumbstick"});
+	CHECK(Bindings.Keys(EControlAction::DeathblowList) == std::vector<std::string>{"C", "Gamepad_RightThumbstick"});
 	CHECK_FALSE(PadButtonOf(EControlAction::SaveState).has_value());
 	CHECK_FALSE(PadButtonOf(EControlAction::MessageLog).has_value());
 	CHECK(IsPortAction(EControlAction::SaveState));
 	CHECK(IsPortAction(EControlAction::MessageLog));
+	CHECK(IsPortAction(EControlAction::DeathblowList));
 	CHECK_FALSE(IsPortAction(EControlAction::ViewReset));
 	CHECK_FALSE(IsViewAxis(EControlAction::LoadState));
 }
@@ -169,6 +172,28 @@ TEST_CASE("Rebinding a key gives the action it leaves the key it replaced, or ta
 	CHECK_FALSE(Bindings.Find("P").has_value());
 	Bindings.Rebind(EControlAction::Start, 0, "");
 	CHECK(Bindings.Keys(EControlAction::Start) == Keys{"O", "Gamepad_Special_Right"});
+}
+
+TEST_CASE("The view's reset and the Deathblow list may be on one key, which any other action takes off both", "[Input]")
+{
+	using Keys = std::vector<std::string>;
+	const std::string Stick = "Gamepad_RightThumbstick";
+	FControlBindings Bindings = FControlBindings::Defaults();
+	CHECK(Bindings.Keys(EControlAction::ViewReset) == Keys{"MiddleMouseButton", Stick});
+	CHECK(Bindings.Keys(EControlAction::DeathblowList) == Keys{"C", Stick});
+	Bindings.Rebind(EControlAction::DeathblowList, 0, "MiddleMouseButton");
+	CHECK(Bindings.Keys(EControlAction::ViewReset) == Keys{"MiddleMouseButton", Stick});
+	CHECK(Bindings.Keys(EControlAction::DeathblowList) == Keys{"MiddleMouseButton", Stick});
+	// Settings written before the list had a key name the reset's alone.
+	Bindings.SetKeys(EControlAction::ViewReset, {"MiddleMouseButton", Stick});
+	CHECK(Bindings.Keys(EControlAction::DeathblowList) == Keys{"MiddleMouseButton", Stick});
+
+	Bindings.Rebind(EControlAction::Cross, 0, Stick);
+	CHECK(Bindings.Keys(EControlAction::ViewReset) == Keys{"MiddleMouseButton", "Gamepad_FaceButton_Bottom"});
+	CHECK(Bindings.Keys(EControlAction::DeathblowList) == Keys{"MiddleMouseButton", "Gamepad_FaceButton_Bottom"});
+	Bindings.Bind(EControlAction::Start, 0, "MiddleMouseButton");
+	CHECK(Bindings.Keys(EControlAction::ViewReset) == Keys{"Gamepad_FaceButton_Bottom"});
+	CHECK(Bindings.Keys(EControlAction::DeathblowList) == Keys{"Gamepad_FaceButton_Bottom"});
 }
 
 TEST_CASE("A binding's slots are counted within its family, and a family is put back alone", "[Input]")

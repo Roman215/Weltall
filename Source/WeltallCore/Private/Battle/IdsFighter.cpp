@@ -3,7 +3,9 @@
 #include "Battle/BattleIdsForm.h"
 #include "Battle/BattleTables.h"
 #include "Foundation/LittleEndian.h"
+#include "Game/CharacterLooks.h"
 #include "Media/GameFileIndex.h"
+#include "Text/MesResident.h"
 
 #include <algorithm>
 #include <utility>
@@ -101,5 +103,24 @@ namespace Weltall
 			return Program.Error();
 		}
 		return Parse(*Program, FeisTable);
+	}
+
+	std::optional<FError> FIdsFighter::TakeNames(const FCdImage& Image, const FGameFileIndex& Index)
+	{
+		const TResult<FMesNameTables> Tables = LoadNameTables(Image, Index);
+		if (!Tables)
+		{
+			return Tables.Error();
+		}
+		for (std::size_t Name = 0; Name < Names.size(); ++Name)
+		{
+			if (Names[Name].empty())
+			{
+				const std::span<const uint8> Own = Tables->String(FCharacterLooks::GrownEmeralda, static_cast<int32>(Name));
+				Names[Name].assign(Own.begin(), std::find(Own.begin(), Own.end(), uint8{0}));
+				Names[Name].push_back(0);
+			}
+		}
+		return std::nullopt;
 	}
 }

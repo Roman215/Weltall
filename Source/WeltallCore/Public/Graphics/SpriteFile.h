@@ -2,7 +2,9 @@
 
 #include "Foundation/Result.h"
 #include "Foundation/Types.h"
+#include "Graphics/Vram.h"
 
+#include <memory>
 #include <span>
 #include <vector>
 
@@ -62,6 +64,14 @@ namespace Weltall
 				Bytes[Offset] = Value;
 			}
 		}
+		/** Keeps the file as it is now for OwnUnits, before the port gives its palettes other colours, as InRepaint gives them to a painted picture. */
+		void KeepOwn(FPictureRecolouring InRepaint)
+		{
+			Kept = std::make_shared<const std::vector<uint8>>(Bytes);
+			Repaint = InRepaint;
+		}
+		/** Count units from Offset on as they were kept, where the file has others there now; else null. */
+		WELTALLCORE_API std::shared_ptr<const FVramOwn> OwnUnits(uint32 Offset, std::size_t Count) const;
 		/** The file's bytes from Offset on, for uploads of its texels and palettes. */
 		std::span<const uint8> From(uint32 Offset) const { return Offset < Bytes.size() ? std::span<const uint8>(Bytes).subspan(Offset) : std::span<const uint8>(); }
 
@@ -87,6 +97,8 @@ namespace Weltall
 		static TResult<FSpriteFile> ParseTables(std::span<const uint8> Bytes);
 
 		std::vector<uint8> Bytes;
+		std::shared_ptr<const std::vector<uint8>> Kept;
+		FPictureRecolouring Repaint = nullptr;
 		FSpriteTables Own;
 	};
 }

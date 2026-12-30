@@ -576,6 +576,8 @@ namespace Weltall
 		/** The same as the player and the battle's staging have it alone, without Fei's change in the battle. */
 		WELTALLCORE_API FCharacterLooks ChosenLooks() const;
 		uint16 UsableDeathblows(uint8 Character, uint16 Learned) const;
+		/** The learned word of a gear's attacks with those the gear may use now: Fei's as Id's has every Infinity attack at any level. */
+		uint16 UsableGearAttacks(uint8 Character, uint16 Learned) const;
 
 		/**
 		 * Whether Slot's gear Special Special is True Id: Fei whom the player has drawn as Id keeps Xenogears' second

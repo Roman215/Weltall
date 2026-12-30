@@ -362,14 +362,16 @@ namespace Weltall
 
 	bool FBattleHud::GearAttackLearned(uint8 Slot, uint32 Attack)
 	{
-		const std::size_t Offset = BattleGameState::SkillsOffset(Battle->PartyCharacters[Slot], GameStateLayout::Skills::GearDeathblows);
+		const uint8 Character = Battle->PartyCharacters[Slot];
+		const std::size_t Offset = BattleGameState::SkillsOffset(Character, GameStateLayout::Skills::GearDeathblows);
 		if (Battle->GameState == nullptr || Offset + 2 > FGameState::BlockSize || Attack >= FBattleProgramTables::GearAttackCount)
 		{
 			FaultState = EBattleHudFault::IndexOutsideHud;
 			return false;
 		}
 		const uint8 Bit = Battle->Program->GearAttacks[Attack];
-		return Bit < 16 && (BattleGameState::Word(*Battle->GameState, Offset) & (0x8000u >> Bit)) != 0;
+		const uint16 Usable = Battle->UsableGearAttacks(Character, BattleGameState::Word(*Battle->GameState, Offset));
+		return Bit < 16 && (Usable & (0x8000u >> Bit)) != 0;
 	}
 
 	void FBattleHud::DrawGearHints(uint8 Slot, uint8 Button)

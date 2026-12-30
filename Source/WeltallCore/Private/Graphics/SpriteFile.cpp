@@ -68,6 +68,23 @@ namespace Weltall
 		}
 	}
 
+	std::shared_ptr<const FVramOwn> FSpriteFile::OwnUnits(uint32 Offset, std::size_t Count) const
+	{
+		if (!Kept || Offset + 2 * Count > Kept->size())
+		{
+			return nullptr;
+		}
+		std::vector<uint16> Units(Count);
+		bool bOthers = false;
+		for (std::size_t Unit = 0; Unit < Count; ++Unit)
+		{
+			const uint32 At = Offset + 2 * static_cast<uint32>(Unit);
+			Units[Unit] = ReadU16(*Kept, At);
+			bOthers = bOthers || Units[Unit] != Word(At);
+		}
+		return bOthers ? std::make_shared<const FVramOwn>(FVramOwn{std::move(Units), Repaint}) : nullptr;
+	}
+
 	TResult<FSpriteFile> FSpriteFile::Parse(std::span<const uint8> Bytes)
 	{
 		if (Bytes.size() < HeaderBytes || ReadU32(Bytes, 0) != SectionCount)

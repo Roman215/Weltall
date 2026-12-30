@@ -8,6 +8,7 @@
 #include "Display/DisplayDevice.h"
 #include "Field/FieldScene.h"
 #include "Game/BattleGameProgram.h"
+#include "Game/DeathblowListScreen.h"
 #include "Input/ButtonGlyphs.h"
 
 #include <utility>
@@ -57,7 +58,7 @@ namespace Weltall
 
 	FBattleDisplay::FBattleDisplay(IDisplayDevice& InDevice)
 		: Device(InDevice), Vram(InDevice.MakeVram()), NoMesh(InDevice.MakeSceneMesh(FFieldSceneMesh(FFieldScene{}))),
-		  IconVram(InDevice.MakeVram())
+		  IconVram(InDevice.MakeVram()), ListVram(InDevice.MakeVram())
 	{
 		HudBuilder.BlendReach = HudBlendReach;
 	}
@@ -180,15 +181,47 @@ namespace Weltall
 		}
 		if (Now.Vram != nullptr)
 		{
-			Vram->FollowPictures(*Now.Vram, {nullptr, {&Draw->Scene, &Draw->OverFade, &Draw->OverHud}, {&Draw->Fade, &Draw->Hud},
-				Now.Objects != nullptr ? std::span<const FTexturePictureSeed>(Now.Objects->TextureSeeds) : std::span<const FTexturePictureSeed>(),
-				Program.HudTextureRegions()});
+			const auto Follow = [&]()
+			{
+				Vram->FollowPictures(*Now.Vram, {nullptr, {&Draw->Scene, &Draw->OverFade, &Draw->OverHud}, {&Draw->Fade, &Draw->Hud},
+					Now.Objects != nullptr ? std::span<const FTexturePictureSeed>(Now.Objects->TextureSeeds) : std::span<const FTexturePictureSeed>(),
+					Program.HudTextureRegions()});
+			};
+			Follow();
 			if (TexelKinds.IsOutdated())
 			{
 				Build();
+				// It draws pictures that have arrived since, too.
+				Follow();
 			}
 		}
 
 		AddBattleLayers(Draw, NoMesh, Vram, IconVram, Lists, Frame);
+	}
+
+	void FBattleDisplay::AddDeathblowList(const FDeathblowListScreen& List, const FBattleGameProgram& Program, const IButtonGlyphs* Glyphs, FDisplayFrame& Frame)
+	{
+		const std::shared_ptr<FDisplayList> Words = Lists.Take();
+		const std::shared_ptr<FDisplayList> Buttons = Lists.Take();
+		for (const std::shared_ptr<FDisplayList>& Part : {Words, Buttons})
+		{
+			Part->Screen = PlayScreen;
+			Part->Place = EDisplayPlace::Middle;
+			Part->IconVram = IconVram;
+		}
+		List.Build(Words->Latest, ListCells);
+		Words->Vram = ListVram;
+		ListVram->Follow(List.Pictures());
+		ListButtons.Primitives.assign(List.Buttons().begin(), List.Buttons().end());
+		ListBuilder.Build(ListButtons, nullptr, 1.0f, Buttons->Latest);
+		Buttons->Vram = Vram;
+		if (Glyphs != nullptr)
+		{
+			Icons.ApplyToText(Words->Latest, ListCells, *Glyphs);
+			Icons.Apply(Buttons->Latest, ListBuilder.Icons, *Glyphs, Program.HudSheet(), BattleHudButtonPicturesOf(bJapaneseCommands));
+			IconVram->Follow(Icons.Pictures());
+		}
+		Frame.Layers.emplace_back(FDisplayListPart(Words));
+		Frame.Layers.emplace_back(FDisplayListPart(Buttons));
 	}
 }

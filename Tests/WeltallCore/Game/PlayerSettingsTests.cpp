@@ -208,6 +208,9 @@ TEST_CASE("The settings' text lists every setting and reads back the same", "[Se
 	CHECK(ValueOf(Defaults, "camera.world_map_zoom") == "1");
 	CHECK(ValueOf(Defaults, "controls.view_zoom") == "MouseWheelAxis -Gamepad_RightY");
 	CHECK(ValueOf(Defaults, "controls.message_log") == "L Gamepad_LeftThumbstick");
+	CHECK(ValueOf(Defaults, "controls.deathblow_list") == "C Gamepad_RightThumbstick");
+	CHECK(ReadPlayerSettings("controls.view_reset = MiddleMouseButton Gamepad_RightThumbstick\ncontrols.start = C\n").Controls.Keys(EControlAction::DeathblowList)
+		== std::vector<std::string>{"Gamepad_RightThumbstick"});
 	CHECK(ReadPlayerSettings("controls.message_log = H\n").Controls.Keys(EControlAction::MessageLog) == std::vector<std::string>{"H"});
 	CHECK(ValueOf(Defaults, "camera.steady_follow") == "true");
 	CHECK(ValueOf(Defaults, "controls.always_run") == "true");

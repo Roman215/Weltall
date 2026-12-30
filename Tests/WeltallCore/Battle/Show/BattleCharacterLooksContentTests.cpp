@@ -66,6 +66,8 @@ namespace
 	{
 		/** VRAM as Citan's first command ring finds it. */
 		std::vector<uint16> FirstVram;
+		/** The same with the game's units where the port recoloured them. */
+		std::vector<uint16> FirstOwnVram;
 		/** The enemies' HP once Citan's strike has played and a command ring is up again. */
 		std::vector<uint32> EnemyHp;
 		bool bStruck = false;
@@ -189,6 +191,10 @@ namespace
 				const FBattleShow& Show = Loop.Battle()->Presentation().Show;
 				const std::span<const uint16> Units = Show.Vram.ConsoleUnits();
 				Fought.FirstVram.assign(Units.begin(), Units.end());
+				for (std::size_t At = 0; At < Units.size(); ++At)
+				{
+					Fought.FirstOwnVram.push_back(Show.Vram.TexelAt(static_cast<int32>(At % FVram::Width), static_cast<int32>(At / FVram::Width), EVramUnits::Own));
+				}
 				const FBattleObject& Ridden = Show.Objects.Slots[CitansSlot].Object;
 				Fought.bDressed = Ridden.Dress != nullptr;
 				const FBattleObject& Ellys = Show.Objects.Slots[EllysSlot].Object;
@@ -569,6 +575,8 @@ TEST_CASE("With purple hair Elly's battle sprite and portrait are drawn without 
 	CHECK(StillOrange == 0);
 	// A portrait's pixels moved to another entry beside its recoloured ones are indices, not colours.
 	CHECK(WasNotOrange * 4 < Changed);
+	// Texture packs find her pictures by the game's units, all of which VRAM still knows.
+	CHECK(Purple.FirstOwnVram == Plain.FirstVram);
 }
 
 TEST_CASE("As Id, Fei's battle portrait is Id's small face and his sprite Id's, nothing else changed", "[Battle][Content]")

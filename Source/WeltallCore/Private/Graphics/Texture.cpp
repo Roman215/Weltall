@@ -37,23 +37,23 @@ namespace Weltall
 		return {(Attribute & 0x3F) * 16, Attribute >> 6 & 0x3FF};
 	}
 
-	uint16 FetchTexel(const FVram& Vram, const FTexturePage& Page, const FClutPosition& Clut, uint8 U, uint8 V)
+	uint16 FetchTexel(const FVram& Vram, const FTexturePage& Page, const FClutPosition& Clut, uint8 U, uint8 V, EVramUnits Whose)
 	{
 		const int32 Y = Page.Y + V;
 		switch (Page.Depth)
 		{
 		case ETextureDepth::Indexed4:
 		{
-			const uint16 Unit = Vram.TexelAt(Page.X + U / 4, Y);
-			return Vram.TexelAt(Clut.X + ((Unit >> (U % 4 * 4)) & 0x0F), Clut.Y);
+			const uint16 Unit = Vram.TexelAt(Page.X + U / 4, Y, Whose);
+			return Vram.TexelAt(Clut.X + ((Unit >> (U % 4 * 4)) & 0x0F), Clut.Y, Whose);
 		}
 		case ETextureDepth::Indexed8:
 		{
-			const uint16 Unit = Vram.TexelAt(Page.X + U / 2, Y);
-			return Vram.TexelAt(Clut.X + ((Unit >> (U % 2 * 8)) & 0xFF), Clut.Y);
+			const uint16 Unit = Vram.TexelAt(Page.X + U / 2, Y, Whose);
+			return Vram.TexelAt(Clut.X + ((Unit >> (U % 2 * 8)) & 0xFF), Clut.Y, Whose);
 		}
 		case ETextureDepth::Direct15:
-			return Vram.TexelAt(Page.X + U, Y);
+			return Vram.TexelAt(Page.X + U, Y, Whose);
 		}
 		return 0;
 	}

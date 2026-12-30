@@ -21,6 +21,9 @@ namespace Weltall
 		std::array<uint16, 32> TextClut{};
 	};
 
+	/** The kernel's name tables alone, as they are in Image's files. */
+	WELTALLCORE_API TResult<FMesNameTables> LoadNameTables(const FCdImage& Image, const FGameFileIndex& Index);
+
 	/** Loads them as the game does at boot, the box glyph from the executable. */
 	WELTALLCORE_API TResult<FMesResident> LoadMesResident(const FCdImage& Image, const FGameFileIndex& Index, const FPsxExecutable& Executable);
 }

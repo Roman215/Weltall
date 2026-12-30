@@ -84,7 +84,7 @@ namespace Weltall
 		return FBeetleTextureName{*Upload, *Palette};
 	}
 
-	std::vector<FBeetleTexturePart> BeetleTextureParts(const FVram& Vram, const FTextureRegion& Region)
+	std::vector<FBeetleTexturePart> BeetleTextureParts(const FVram& Vram, const FTextureRegion& Region, EVramUnits Whose)
 	{
 		std::vector<FBeetleTexturePart> Parts;
 		const FTexturePage Page = TextureViewPage(Region.View);
@@ -98,7 +98,7 @@ namespace Weltall
 		const int32 Right = Left + Region.PictureTexelsWide();
 		const int32 Bottom = Top + Region.PictureTexelsHigh();
 		std::array<uint16, 256> Colors{};
-		const std::span<const uint16> Clut = ReadTextureViewClut(Vram, Region.View, Colors);
+		const std::span<const uint16> Clut = ReadTextureViewClut(Vram, Region.View, Colors, Whose);
 		const uint32 Palette = Clut.empty() ? 0 : Crc32OfUnits(Clut);
 		for (const FVramUploadPart& Part : Vram.UploadParts())
 		{
@@ -133,7 +133,7 @@ namespace Weltall
 		return Parts;
 	}
 
-	std::optional<FBeetleTexturePart> BeetleDrawnPart(const FVram& Vram, const FTextureRegion& Region)
+	std::optional<FBeetleTexturePart> BeetleDrawnPart(const FVram& Vram, const FTextureRegion& Region, EVramUnits Whose)
 	{
 		constexpr int32 Per = 4;
 		const FTexturePage Page = TextureViewPage(Region.View);
@@ -156,7 +156,7 @@ namespace Weltall
 		std::array<uint16, 256> Colors{};
 		FBeetleTexturePart Part;
 		Part.Upload = Crc32OfUnits(Drawn);
-		Part.Palette = Crc32OfUnits(ReadTextureViewClut(Vram, Region.View, Colors));
+		Part.Palette = Crc32OfUnits(ReadTextureViewClut(Vram, Region.View, Colors, Whose));
 		Part.ReducedPalette = Part.Palette;
 		Part.UploadUnitsWide = Units;
 		Part.UploadUnitsHigh = Rows;

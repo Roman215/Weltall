@@ -22,6 +22,7 @@ namespace Weltall
 		Spanish,
 		Portuguese,
 		Russian,
+		German,
 		/** Another a translation is in. */
 		Other,
 	};

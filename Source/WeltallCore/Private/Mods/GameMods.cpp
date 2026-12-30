@@ -1,5 +1,6 @@
 #include "Mods/GameMods.h"
 
+#include "Battle/BattleTables.h"
 #include "Foundation/FolderNames.h"
 #include "Media/DiscIdentification.h"
 #include "Media/GameFileIndex.h"
@@ -8,6 +9,7 @@
 #include "Media/PsxExecutable.h"
 
 #include <algorithm>
+#include <array>
 
 namespace Weltall
 {
@@ -23,6 +25,16 @@ namespace Weltall
 				Sectors.second = std::max(Sectors.second, Movie->FirstLba + Movie->SectorCount);
 			}
 			return Sectors;
+		}
+
+		/** The names and the battle's commands (1/7 and 12/3), by the first disc's records. */
+		constexpr std::array IdsRecords = {29, 2614};
+
+		/** Whether the disc's own Fei becomes the System ID mod's Id, whose names and commands are in IdsRecords' files. */
+		bool HasIdsFighter(const FCdImage& Image, const FGameFileIndex& Index)
+		{
+			const TResult<FBattleTables> Tables = FBattleTables::Load(Image, Index);
+			return Tables && Tables->IdsFighter() != nullptr;
 		}
 
 		/**
@@ -118,7 +130,12 @@ namespace Weltall
 			{
 				return Index.Error();
 			}
-			const std::vector<FModFile> Files = Mods.PerfectWorks->Files(Options, Number);
+			std::vector<FModFile> Files = Mods.PerfectWorks->Files(Options, Number);
+			// The rebalanced party's rules need its own commands; FBattleTables::Load finds Id beneath them.
+			if (!Mods.PerfectWorks->UsesRebalancedParty(Options) && HasIdsFighter(Disc->Image(), *Index))
+			{
+				std::erase_if(Files, [](const FModFile& File) { return std::ranges::find(IdsRecords, File.Record) != IdsRecords.end(); });
+			}
 			Disc->Image().SetModFiles(FDiscModFiles::Make(*Index, Number, Files, Mods.PerfectWorks->Changes(Options, Files)));
 		}
 		return std::nullopt;

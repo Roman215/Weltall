@@ -45,17 +45,19 @@ namespace Weltall::Sdl
 
 		bool UploadPicture(SDL_GPUDevice* Device, SDL_GPUCopyPass* Copy, SDL_GPUTexture* Atlas, const FTextureModImage& Image, uint32 FirstTile, int32 Columns)
 		{
-			const bool bBlocks = !Image.Blocks.empty();
-			const SdlKit::FGpuTransferBuffer Transfer = SdlKit::MakeFilledTransfer(Device, std::as_bytes(std::span(bBlocks ? Image.Blocks : Image.Rgba)));
+			std::vector<FReplacementTileCopy> Copies = ReplacementTileCopies(Image, FirstTile, Columns);
+			const std::size_t Size = (Image.Blocks.empty() ? Image.Rgba : Image.Blocks).size();
+			const SdlKit::FGpuTransferBuffer Transfer = SdlKit::MakeFilledTransfer(Device, Size, [&Image, &Copies](std::span<std::byte> Into)
+			{
+				PackReplacementTiles(Image, Copies, Into);
+			});
 			if (!Transfer)
 			{
 				return false;
 			}
-			// Blocks are 16 bytes of 4 texels each way.
-			const int32 RowTexels = ReplacementRowBytes(Image) / 4;
-			for (const FReplacementTileCopy& Tiles : ReplacementTileCopies(Image, FirstTile, Columns))
+			for (const FReplacementTileCopy& Tiles : Copies)
 			{
-				SdlKit::CopyToTexture(Copy, Transfer.Get(), Atlas, {Tiles.X, Tiles.Y, Tiles.Width, Tiles.Height, static_cast<uint32>(Tiles.Offset), RowTexels});
+				SdlKit::CopyToTexture(Copy, Transfer.Get(), Atlas, {Tiles.X, Tiles.Y, Tiles.Width, Tiles.Height, static_cast<uint32>(Tiles.Offset)});
 			}
 			return true;
 		}
@@ -94,7 +96,7 @@ namespace Weltall::Sdl
 				if (bRoom)
 				{
 					SdlKit::CopyToTexture(Copy, Transfer.Get(), RegionMaps.Get(),
-						{Slot % MapsAcross * MapTexels, Slot / MapsAcross * MapTexels, MapTexels, MapTexels, 0, MapTexels});
+						{Slot % MapsAcross * MapTexels, Slot / MapsAcross * MapTexels, MapTexels, MapTexels, 0});
 				}
 			}
 			if (!Changed.Regions.empty())

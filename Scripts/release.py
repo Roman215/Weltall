@@ -3,6 +3,7 @@
     python Scripts/release.py 0.8.0                      # every platform's package, their files, a draft release
     python Scripts/release.py 0.8.0 --archives-only      # the files alone, to look at before drafting
     python Scripts/release.py 0.8.0 --platforms Windows  # one platform
+    python Scripts/release.py 0.8.0-test1 --archives-only  # a build for testers, before 0.8.0
 
 The release is built from HEAD, which must be clean, already pushed to GitHub (the draft points at it) and carry the
 version in Config/DefaultGame.ini's ProjectVersion. Each platform's Shipping package is built, run and archived by
@@ -16,6 +17,9 @@ The SDL version's files, Weltall-<version>-Windows-SDL.zip and Weltall-<version>
 names leave out the processor, so that a launcher takes the other version's file first. Weltall-<version>-macOS-SDL.zip is
 the app GitHub's Macs built from the same commit: start that with "gh workflow run apple.yml" once the commit is pushed, and
 run this when it has finished.
+
+A test build's files are named by its version and come without notes; it is never drafted. It tells its players of the
+release it was made for once that is out.
 
 Without --archives-only a draft release is made with the GitHub CLI (gh, logged in), the players' files attached and
 the notes as its text, and the commit is tagged v<version> here. Nothing is published: the draft waits on the
@@ -42,7 +46,7 @@ RELEASE_NAME = {"Windows": "Windows-x64", "Linux": "Linux-x64"}
 APPLE_WORKFLOW = "apple.yml"
 APPLE_ARTIFACT = "weltall-sdl-apple"
 MACOS_FILE = "WeltallSdl-macOS.zip"
-VERSION = re.compile(r"\d+\.\d+\.\d+")
+VERSION = re.compile(r"\d+\.\d+\.\d+(-test\d+)?")
 PROJECT_VERSION = re.compile(r"^ProjectVersion=(.*)$", re.MULTILINE)
 
 NOTES = """\
@@ -51,46 +55,38 @@ of the game: the USA version, the original Japanese version or a supported Engli
 
 ## What's new
 
-### Speed
-
-- 3D scenes take much less work to draw. A PC's graphics card is done with them in about half the time, and a phone draws the
-  world map about three times faster.
-
-### Android
-
-- You can now sign in to RetroAchievements. The box to type in used to close after a few seconds.
-- There are two new settings under **Options → Display**. **Resolution** goes up to your screen's own, and now starts at 1080
-  lines instead of 720 on faster devices. **Frame rate** can hold the game back to save battery and keep your device cooler.
-- Xenogears HD: the world map's ground no longer flickers between the pack's pictures and the game's. The pack's ground,
-  floors and walls were missing on Android and show now. If your device's graphics chip can't read them as they are, you see
-  them at half size. [Issue #93](https://github.com/Roman215/Weltall/issues/93)
-
 ### Xenogears HD
 
-- With version 2.0 of the pack, characters no longer flicker between its old and new pictures as they move.
-  [Issue #94](https://github.com/Roman215/Weltall/issues/94)
-- The poses version 2.0 added show up now, such as the ones for Deathblows and throws.
-- See-through characters, and ones standing in water, use the pack's new pictures too.
+- On a Mac, the pack's characters, portraits and shadows no longer have stripes across them.
+  [Issue #98](https://github.com/Roman215/Weltall/issues/98)
+- Characters no longer flash back to their old pictures as a battle starts.
+  [Issue #96](https://github.com/Roman215/Weltall/issues/96)
+- Characters you've switched to another look on the party order screen use the pack's pictures too.
 
-### Party changes
+### Deathblow list
 
-- Fixed getting stuck in place after swapping the lead character with **Options → Modding → Party changes**.
-  [Issue #91](https://github.com/Roman215/Weltall/issues/91)
-- You can't swap anyone until the story first lets you choose your party, or while fewer than three are in it. Some scenes
-  waited for a character who wasn't there anymore, and the game froze. If you already swapped Fei out early on, you can still
-  bring him back.
+- Press C, or click the right stick, during a battle to see your Deathblows: the buttons for each, and how far along you are
+  with the ones you haven't learned. [Issue #95](https://github.com/Roman215/Weltall/issues/95)
+
+### World map
+
+- Fixed the Yggdrasil not moving once you board it, after changing the party's order, gears or looks on the world map.
+  [Issue #97](https://github.com/Roman215/Weltall/issues/97)
 
 ### System ID
 
-- Fixed a freeze when Fei used System Id in Weltall. [Issue #92](https://github.com/Roman215/Weltall/issues/92)
-- On discs patched with the mod, Id now fights with the mod's own Deathblows, including Black Hole.
-- Choosing an empty Ether or Special in a gear no longer freezes the battle. The Debug Skill item can add those.
+- In his gear, Id can now use all three Infinity attacks, whatever Fei has learned, and stays Id through all three turns of
+  Infinity. [Issue #92](https://github.com/Roman215/Weltall/issues/92)
+- Id keeps his own Deathblows on the mod's discs when you also use Perfect Works Build, with its rebalance too.
 
-### Options
+### Translations
 
-- **Options → Fixes → Bug fixes**: you can press Confirm on **Port Enhancements** or **Original** to open the list and turn
-  single fixes on or off. The setting changes to **Custom** by itself.
-- **Custom** now comes right after **Port Enhancements**, so it starts with every fix on instead of off.
+- The German translation by Helsionium (version 1.03) works now, and Weltall's own menus are in German too.
+- French: Member Change shows the label for EP correctly again.
+
+### Controllers
+
+- If you put a controller down while it's vibrating and pick up another, the first one stops.
 
 ## Playing
 
@@ -219,7 +215,9 @@ def main():
     parser.add_argument("--archives-only", action="store_true", help="write the players' files and the notes, but tag and draft nothing")
     args = parser.parse_args()
     if not VERSION.fullmatch(args.version):
-        parser.error(f"a version is three numbers, as 0.8.0: not {args.version}")
+        parser.error(f"a version is three numbers, as 0.8.0, and -test1 after them for a test build: not {args.version}")
+    if "-test" in args.version and not args.archives_only:
+        parser.error("a test build is not drafted on GitHub: add --archives-only")
 
     check_source(args.version)
     commit = git("rev-parse", "HEAD")
@@ -235,6 +233,8 @@ def main():
             symbols.replace(RELEASES / f"Weltall-{args.version}-{release_name(platform)}-symbols.zip")
         players.append(named)
         print(f"release: {named.relative_to(REPO)}")
+    if "-test" in args.version:
+        return 0
     notes = RELEASES / f"Weltall-{args.version}-notes.md"
     notes.write_text(unwrapped(NOTES.format(version=args.version)), encoding="utf-8")
     print(f"release: {notes.relative_to(REPO)}")

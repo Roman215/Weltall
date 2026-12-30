@@ -86,8 +86,8 @@ namespace
 		return Count;
 	}
 
-	constexpr std::array<EMenuLanguage, 6> Translated{EMenuLanguage::French, EMenuLanguage::Italian, EMenuLanguage::Spanish, EMenuLanguage::Portuguese,
-		EMenuLanguage::Japanese, EMenuLanguage::Russian};
+	constexpr std::array<EMenuLanguage, 7> Translated{EMenuLanguage::French, EMenuLanguage::Italian, EMenuLanguage::Spanish, EMenuLanguage::Portuguese,
+		EMenuLanguage::Japanese, EMenuLanguage::Russian, EMenuLanguage::German};
 
 	/** Text itself, or each of its forms where it counts something in a language with several (OptionsText::Counted). */
 	std::vector<std::string_view> FormsOf(std::string_view Text)
@@ -304,6 +304,7 @@ TEST_CASE("The menus are in the language chosen, or the game's own where the por
 	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Spanish) == EMenuLanguage::Spanish);
 	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Portuguese) == EMenuLanguage::Portuguese);
 	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::Russian) == EMenuLanguage::Russian);
+	CHECK(ShownMenuLanguage(Automatic, EDiscLanguage::German) == EMenuLanguage::German);
 	CHECK(ShownMenuLanguage(English, EDiscLanguage::Japanese) == EMenuLanguage::English);
 	CHECK(ShownMenuLanguage(French, EDiscLanguage::Japanese) == EMenuLanguage::French);
 	// Only the Japanese release's font has Japanese: chosen before the game was changed, it gives way to the game's own.

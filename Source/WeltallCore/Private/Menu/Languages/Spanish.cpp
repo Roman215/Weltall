@@ -716,6 +716,8 @@ namespace Weltall::MenuTexts
 			{"Show the map.", "Mostrar el mapa."},
 			{"Message log", "Diálogos recientes"},
 			{"Read recent dialogue again.", "Volver a leer los diálogos."},
+			{"Deathblow list", "Lista de Artes"},
+			{"See Deathblows and progress in battle.", "Ver las Artes y el progreso en batalla."},
 			{"Rotate", "Girar"},
 			{"Turn the camera.", "Girar la cámara."},
 			{"Tilt the camera", "Inclinar"},
@@ -1022,6 +1024,7 @@ namespace Weltall::MenuTexts
 			{"Slot {} needs other discs or mods.", "Ranura {}: usa otros discos o mods."},
 			{"Chapter {}: {}", "Capítulo {}: {}"},
 			{"No dialogue yet.", "Aún no hay diálogos."},
+			{"No Deathblows yet.", "Aún no hay Artes."},
 			{"Choose the folder with your Xenogears disc images", "Elige la carpeta con tus imágenes de disco de Xenogears"},
 			{"Exit", "Salir"},
 		};

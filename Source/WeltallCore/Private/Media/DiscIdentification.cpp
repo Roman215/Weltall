@@ -49,23 +49,23 @@ namespace Weltall
 		 */
 		constexpr std::array PatchableDiscs = {
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (USA, patched) Disc 1", true, false, true},
-				"SLUS_006.64", "d41f41c27cbf81fd765047114d389bde3738cb61"},
+				"SLUS_006.64", "2b73d06d77d070fdab8551673fef2fa6df1ab02b"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (USA, patched) Disc 2", true, false, true},
-				"SLUS_006.69", "d4c24da3bfbd98ed9686b8337ff5374f99b7212a"},
+				"SLUS_006.69", "c064945d20841ed1aae956cad4eb44d0a5b925e2"},
 			// With the Japanese commands (the Italian translation's, and other patches'): the USA's code but for the face buttons' swap.
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (USA, patched, Japanese commands) Disc 1", true, true, true},
-				"SLUS_006.64", "570915f4815cd635715123bdb9f885e70bce6bb8"},
+				"SLUS_006.64", "ed2332cf23f671baa8dc60f993ee99e2e557ac9f"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (USA, patched, Japanese commands) Disc 2", true, true, true},
-				"SLUS_006.69", "e7b35cd5a410bbfc1e7d2e7473e6ce21cfce55a1"},
+				"SLUS_006.69", "36e368d547c92f8f9a19a9afe45f2ba83ee06521"},
 			// The Russian translation: the USA's code but for its narrow letters, its field's windows and the speed they type at.
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (Russian translation) Disc 1", true},
-				"XENOGEAR.EXE", "c88e4af2da68306a7c9de0950637021b01851ee6"},
+				"XENOGEAR.EXE", "04f534eae7e682b1cb52af61d904154e783b4b88"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (Russian translation) Disc 2", true},
-				"XENOGEAR.EXE", "237611e77309dca257c39bdf54640737478a359d"},
+				"XENOGEAR.EXE", "826bc8b31b99391215e659b7e3ed0e71dd018b48"},
 			FKnownDisc{{EDiscRelease::UsaDisc1, 1, "Xenogears (System ID mod) Disc 1", true},
-				"SLUS_006.64", "a76aaef857838e88c27acea7c3d6193bd298cb15"},
+				"SLUS_006.64", "cb013f5e1cea848656e7220cd2eb3d9eab5d121c"},
 			FKnownDisc{{EDiscRelease::UsaDisc2, 2, "Xenogears (System ID mod) Disc 2", true},
-				"SLUS_006.69", "ca870ffe4f196cf245dca744f7b24e52ed82262f"},
+				"SLUS_006.69", "6fcec535001ddc0852cb943200e97da258fa863f"},
 		};
 
 		/** Whether a disc of the game boots a program of that name, whatever its release. */
@@ -85,14 +85,16 @@ namespace Weltall
 
 		/**
 		 * The code patches write that Weltall does not run, its own doing the same: the undub's two calls of its movie
-		 * subtitles (their code lies in the file index's spare slots), and the speed the kernel types a message at.
+		 * subtitles (their code lies in the file index's spare slots), the speed the kernel types a message at, and where in the
+		 * glyph map a number's characters start (NumberGlyphsStart reads it).
 		 */
 		struct FCodeSpan
 		{
 			uint32 From = 0;
 			uint32 End = 0;
 		};
-		constexpr std::array PatchedCode = {FCodeSpan{0x800289DC, 0x800289E4}, FCodeSpan{0x80046208, 0x8004620C}, FCodeSpan{0x80034964, 0x80034968}};
+		constexpr std::array PatchedCode = {FCodeSpan{0x800289DC, 0x800289E4}, FCodeSpan{0x80046208, 0x8004620C}, FCodeSpan{0x80034964, 0x80034968},
+			FCodeSpan{0x80033B10, 0x80033B11}};
 
 		/** The executable with those parts zeroed, hashed: empty where it is not a program of the game's shape. */
 		std::string CodeSha1(std::span<const uint8> Executable)

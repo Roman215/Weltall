@@ -29,7 +29,7 @@ namespace Weltall
 		static constexpr uint16 Learned = 0xFFC0;
 
 		std::array<FBattleCommand, AttackCount> Attacks{};
-		/** His Deathblows' names in the game's codes; empty where the name tables have them. */
+		/** His Deathblows' names in the game's codes; empty where the name tables in use have them. */
 		std::array<std::vector<uint8>, DeathblowCount> Names;
 
 		/** Whether one of his attacks plays Code by its own animation, which counts from his own effects. */
@@ -42,5 +42,7 @@ namespace Weltall
 		WELTALLCORE_API static std::optional<FIdsFighter> Parse(std::span<const uint8> Program, std::span<const uint8> FeisTable);
 		/** The disc's; none on one whose Fei does not become Id by a command of his own table. */
 		WELTALLCORE_API static TResult<std::optional<FIdsFighter>> Load(const FCdImage& Image, const FGameFileIndex& Index, std::span<const uint8> FeisTable);
+		/** Names still empty taken from Image's own name tables, for a battle whose tables in use are another mod's. */
+		WELTALLCORE_API std::optional<FError> TakeNames(const FCdImage& Image, const FGameFileIndex& Index);
 	};
 }

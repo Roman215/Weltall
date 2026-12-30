@@ -80,7 +80,7 @@ namespace Weltall
 		}
 		if (Packs->DecodesStarted() != Started)
 		{
-			Packs->WaitForDecodes();
+			Packs->WaitForSpriteFrames();
 			for (const FSpriteParts* Sprite : Waiting) Place(*Sprite);
 		}
 		// The cells of the parts no longer drawn from VRAM, marked as their pictures were placed.

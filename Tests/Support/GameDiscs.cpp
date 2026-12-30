@@ -92,10 +92,16 @@ namespace Weltall::Testing
 		return Library ? Library->Find(Release) : nullptr;
 	}
 
-	const FIso9660* FindSystemIdDisc(EDiscRelease Release)
+	const FGameLibrary* SystemIdLibrary()
 	{
 		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_SYSTEM_ID_GAMES");
-		return Library ? Library->Find(Release) : nullptr;
+		return Library ? &*Library : nullptr;
+	}
+
+	const FIso9660* FindSystemIdDisc(EDiscRelease Release)
+	{
+		const FGameLibrary* const Library = SystemIdLibrary();
+		return Library != nullptr ? Library->Find(Release) : nullptr;
 	}
 
 	const FIso9660* FindBrazilianDisc(EDiscRelease Release)
@@ -107,6 +113,12 @@ namespace Weltall::Testing
 	const FIso9660* FindRussianDisc(EDiscRelease Release)
 	{
 		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_RUSSIAN_GAMES");
+		return Library ? Library->Find(Release) : nullptr;
+	}
+
+	const FIso9660* FindGermanDisc(EDiscRelease Release)
+	{
+		static const std::optional<FGameLibrary> Library = LibraryNamedBy("WELTALL_GERMAN_GAMES");
 		return Library ? Library->Find(Release) : nullptr;
 	}
 }

@@ -3,8 +3,8 @@
 //
 //   WeltallSdlRender -Games=<folder> [-Japanese] -Seconds=S -Size=WxH -Out=<file.png> [-Every=S [-From=S]] [-Setting=key=value;...]
 //     [-Map=N [-FieldStory=N] [-FieldEntrance=K] [-Variables=<address>:<value>,...]] [-Pad=<buttons>,... [-PadStep=S]]
-//     [-State=Full] [-Mighty] [-PartyAp=N] [-Party=a,b,c] [-Ride=a,b,c] [-GearOf=character,gear]
-//     [-Menu=Mode,Parameter [-MenuAt=S]] [-Battle=Formation,Kind [-BattleAt=S]]
+//     [-State=Full] [-Mighty] [-PartyAp=N] [-Party=a,b,c] [-Ride=a,b,c] [-GearOf=character,gear] [-Looks=character]
+//     [-Menu=Mode,Parameter [-MenuAt=S]] [-Battle=Formation,Kind [-BattleAt=S] [-DeathblowsAt=S]]
 //     [-Arena=a,b,c,d,e,f [-ArenaAt=S]] [-WorldMap=Place,Entrance,Yaw,Scene [-WorldMapAt=S]]
 //     [-Costs] [-Textures=<folder> [-WithoutBc7]] [-Assets=<folder>] [-Saves=<folder>] [-Touch=None|x,y;x,y] [-Update=Unasked|Asking|Current|Failed|<version>]
 //     [-Achievements=<folder> [-Unlock=N [-UnlockAt=S]]]
@@ -13,6 +13,7 @@
 // -Every saves a shot every S seconds of play besides the last (the first at -From), beside it as <file>-<seconds>.png.
 // -Mighty makes everyone far stronger than any battle asks for, everything learned (MakeMightyParty).
 // -PartyAp gives everyone N AP a turn, 3 to 7.
+// -DeathblowsAt opens the Deathblow list S seconds into play.
 // -Achievements plays for the RetroAchievements account that Weltall keeps in that folder, at the service itself: what is
 // unlocked is reported there. -Unlock shows the message of the N-th of the list, from 0, as if it was unlocked.
 // -WithoutBc7 shows the packs as a GPU that reads no BC7 blocks does. -Costs tells what the frames from -From on took the processor to
@@ -110,6 +111,7 @@ namespace
 		FStagedParty Party;
 		std::optional<FStaged> Menu;
 		std::optional<FStaged> Battle;
+		double DeathblowsAt = 0.0;
 		std::optional<FStaged> Arena;
 		std::optional<FStaged> WorldMap;
 		/** The touch controls over the picture. */
@@ -359,8 +361,13 @@ namespace
 		{
 			Options.Party.Gears.emplace_back(static_cast<uint8>(GearOf->front()), static_cast<uint8>(GearOf->back()));
 		}
+		if (const auto Other = Reader.Number("-Looks"))
+		{
+			Options.Party.Looks.push_back(static_cast<uint8>(*Other));
+		}
 		Options.Menu = Reader.Staged("-Menu", 2);
 		Options.Battle = Reader.Staged("-Battle", 2);
+		Options.DeathblowsAt = Reader.Number("-DeathblowsAt", 0.0);
 		Options.Arena = Reader.Staged("-Arena", 6);
 		Options.WorldMap = Reader.Staged("-WorldMap", 4);
 		Options.Touch = ReadTouch(Reader, Options);
@@ -620,6 +627,10 @@ namespace
 		for (double Elapsed = 0.0; Elapsed + DisplaySeconds / 2 < Options.Seconds; Elapsed += DisplaySeconds)
 		{
 			Stage(Host.Run(), Achievements.get(), Options, Elapsed);
+			if (Options.DeathblowsAt > 0.0 && Elapsed < Options.DeathblowsAt && Elapsed + DisplaySeconds >= Options.DeathblowsAt)
+			{
+				Host.Run().PressPortKey(EControlAction::DeathblowList);
+			}
 			const std::size_t Step = static_cast<std::size_t>(Elapsed / Options.PadStep);
 			const auto Play = [&]() { Host.Run().Update(DisplaySeconds, Step < Options.Pad.size() ? Options.Pad[Step] : FPadState{}); };
 			// As a display takes a frame every tick: some of what is shown is made of the frame shown before it.

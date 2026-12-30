@@ -9,8 +9,11 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -88,6 +91,46 @@ TEST_CASE("A picture's tiles are copied a row at a time, split where the atlas's
 	REQUIRE(InBlocks.size() == 1);
 	CHECK(Is(InBlocks[0], 0, 0, 68, 8, 0));
 	CHECK(ReplacementRowBytes(*Blocks(66, 5)) == 17 * 16);
+}
+
+TEST_CASE("A picture's tiles pack their rows end to end, a copy narrower than the picture too", "[textures]")
+{
+	// Every block of 4 bytes tells its place in the picture, so that a row read from the wrong place shows.
+	const auto Numbered = [](std::vector<uint8>& Data)
+	{
+		for (std::size_t At = 0; At < Data.size(); ++At) Data[At] = static_cast<uint8>(At / 4 >> 8 * (At % 4));
+	};
+	const auto Check = [](const FTextureModImage& Picture, const std::vector<uint8>& Data, int32 Side, int32 Bytes, int32 Columns, uint32 FirstTile)
+	{
+		const std::vector<FReplacementTileCopy> Copies = ReplacementTileCopies(Picture, FirstTile, Columns);
+		std::vector<FReplacementTileCopy> Packed = Copies;
+		std::vector<uint8> Into(Data.size());
+		PackReplacementTiles(Picture, Packed, std::as_writable_bytes(std::span(Into)));
+		const std::size_t Pitch = static_cast<std::size_t>(ReplacementRowBytes(Picture));
+		std::size_t End = 0;
+		for (std::size_t Which = 0; Which < Copies.size(); ++Which)
+		{
+			INFO("copy " << Which);
+			CHECK(Packed[Which].X == Copies[Which].X);
+			CHECK(Packed[Which].Offset == End);
+			const std::size_t Row = static_cast<std::size_t>(Copies[Which].Width / Side * Bytes);
+			const std::size_t Rows = static_cast<std::size_t>(Copies[Which].Height / Side);
+			for (std::size_t Y = 0; Y < Rows; ++Y)
+			{
+				const auto From = Data.begin() + static_cast<std::ptrdiff_t>(Copies[Which].Offset + Y * Pitch);
+				CHECK(std::equal(From, From + static_cast<std::ptrdiff_t>(Row), Into.begin() + static_cast<std::ptrdiff_t>(Packed[Which].Offset + Y * Row)));
+			}
+			End += Row * Rows;
+		}
+		CHECK(End == Data.size());
+		return Copies.size();
+	};
+	FTextureModImage Pixels = *Image(130, 70);
+	Numbered(Pixels.Rgba);
+	CHECK(Check(Pixels, Pixels.Rgba, 1, 4, 128, 126) == 3);
+	FTextureModImage InBlocks = *Blocks(198, 70);
+	Numbered(InBlocks.Blocks);
+	CHECK(Check(InBlocks, InBlocks.Blocks, 4, 16, 256, 254) == 3);
 }
 
 TEST_CASE("A picture's kinds are its pixels' alpha's, or the original's where they are not", "[textures]")
