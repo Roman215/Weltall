@@ -5,6 +5,7 @@
 #include "Foundation/WrittenText.h"
 #include "Graphics/PictureFile.h"
 #include "Graphics/Png.h"
+#include "Textures/TexturePackChoices.h"
 #include "Textures/TexturePictureReading.h"
 
 #include <algorithm>
@@ -223,7 +224,7 @@ namespace Weltall
 		return Repeated;
 	}
 
-	void FTextureModFiles::Find(const std::filesystem::path& Folder, const std::filesystem::path& InRoot)
+	void FTextureModFiles::Find(const std::filesystem::path& Folder, const std::filesystem::path& InRoot, std::span<const std::string> Off)
 	{
 		Empty();
 		Root = InRoot;
@@ -231,9 +232,15 @@ namespace Weltall
 		int32 PackRepeated = 0;
 		int32 Unread = 0;
 		int32 Pages = 0;
+		int32 Left = 0;
 		std::vector<FFoundTextureFile> Layouts;
 		FindTextureFiles(Folder, Root, OpenLinked, Report, [&](FFoundTextureFile&& Found)
 		{
+			if (!Off.empty() && HasPackName(Off, TexturePackOf(Found.Within)))
+			{
+				++Left;
+				return;
+			}
 			const FNameParts Parts = PartsOf(Found.Within);
 			if (Parts.Extension == "tsv")
 			{
@@ -283,6 +290,10 @@ namespace Weltall
 		Repeated += AddSheets(Layouts);
 		Report(EReport::Note, "Texture replacements found in " + PathText(Folder) + ": " + std::to_string(Pngs.size()) + ", and " + std::to_string(Cells.size()) + " on " +
 			std::to_string(Sheets.size()) + " sheets");
+		if (Left > 0)
+		{
+			Report(EReport::Note, std::to_string(Left) + " files of the packs turned off left out");
+		}
 		if (Repeated > 0)
 		{
 			Report(EReport::Warning, std::to_string(Repeated) + " texture replacements repeat another's key; the first by path is used");

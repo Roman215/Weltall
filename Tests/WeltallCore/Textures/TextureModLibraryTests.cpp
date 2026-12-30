@@ -76,7 +76,10 @@ namespace
 	{
 		explicit FLibrary(const char* Name) : Folder(Name) {}
 
-		void Configure(bool bReplacements, bool bCapture, uint8 Kinds = 0xFF) { Library.Configure({Folder.Path, bReplacements, bCapture, Kinds}); }
+		void Configure(bool bReplacements, bool bCapture, uint8 Kinds = 0xFF, std::vector<std::string> Off = {})
+		{
+			Library.Configure({Folder.Path, bReplacements, bCapture, Kinds, std::move(Off)});
+		}
 		/** Finds the folder's pictures again. */
 		void Refresh()
 		{
@@ -323,6 +326,41 @@ TEST_CASE("A Beetle pack's pictures of the kinds the player hides are not read",
 	Mods.Refresh();
 	CHECK(Mods.Library.Find(Late, 4, 2, MostPixels).bPending);
 	Mods.Library.FinishDecodes();
+}
+
+TEST_CASE("A texture pack the player turned off is not read, the others and the loose pictures still are", "[textures]")
+{
+	FLibrary Mods("WeltallPacksOff");
+	constexpr uint64 Shared = 0x1111222233334444ull;
+	constexpr uint64 OwnOfSecond = Shared + 1;
+	constexpr uint64 Loose = Shared + 2;
+	// Two packs picture the same texture: the first by path wins while both are on.
+	Mods.Folder.Put("A pack/" + PngName(Shared), TextOf(SolidPng(4, 2, {255, 0, 0, 255})));
+	Mods.Folder.Put("B pack/" + PngName(Shared), TextOf(SolidPng(4, 2, {0, 0, 255, 255})));
+	Mods.Folder.Put("B pack/more/" + PngName(OwnOfSecond), TextOf(SolidPng(4, 2)));
+	Mods.Folder.Put(PngName(Loose), TextOf(SolidPng(4, 2)));
+
+	Mods.Configure(true, false);
+	const FTextureModLookup BothOn = Mods.Read(Shared, 4, 2);
+	REQUIRE(BothOn.Image);
+	CHECK(BothOn.Image->Rgba[0] == 255);
+
+	// Turning the first off shows the second's picture, without moving any file; the name's case does not matter.
+	Mods.Configure(true, false, 0xFF, {"a PACK"});
+	const FTextureModLookup FirstOff = Mods.Read(Shared, 4, 2);
+	REQUIRE(FirstOff.Image);
+	CHECK(FirstOff.Image->Rgba[2] == 255);
+	CHECK(Mods.Read(Loose, 4, 2).Image);
+
+	// Both off: their pictures are gone, the loose one at the top stays.
+	Mods.Configure(true, false, 0xFF, {"A pack", "B pack"});
+	CHECK(Mods.Read(Shared, 4, 2).Image == nullptr);
+	CHECK(Mods.Read(OwnOfSecond, 4, 2).Image == nullptr);
+	CHECK(Mods.Read(Loose, 4, 2).Image);
+
+	// Back on: as before.
+	Mods.Configure(true, false);
+	CHECK(Mods.Read(OwnOfSecond, 4, 2).Image);
 }
 
 TEST_CASE("Zipped texture packs are read in place", "[textures]")
