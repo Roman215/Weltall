@@ -438,6 +438,8 @@ namespace Weltall::MenuTexts
 			{"Uses your texture pack's maps and backgrounds.", "Usa los mapas y fondos de tu pack de texturas."},
 			{"Pack models/FX", "Pack: modelos/efectos"},
 			{"Uses your texture pack's Gears, 3D models and effects.", "Usa los Gears, modelos 3D y efectos de tu pack."},
+			{"Texture packs", "Packs de texturas"},
+			{"{}\nUses this pack's pictures. Off keeps the pack without using it.", "{}\nUsa las imágenes de este pack. No lo conserva sin usarlo."},
 			{"Export textures", "Exportar texturas"},
 			{"Saves every texture as a PNG file you can edit. Existing files are kept.",
 				"Guarda cada textura como PNG para editarla. Respeta los archivos que ya hay."},

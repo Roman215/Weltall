@@ -1,12 +1,21 @@
 #include "Menu/MenuAssetPages.h"
 
+#include "Menu/MenuFileBrowser.h"
 #include "Menu/OptionsText.h"
+#include "Textures/TexturePackChoices.h"
 
 #include <algorithm>
 #include <array>
 
 namespace Weltall
 {
+	namespace
+	{
+		/** The letters a pack's name takes on its row beside its value, and on its help's first line. */
+		constexpr int32 PackLetters = 30;
+		constexpr int32 HelpLetters = 30;
+	}
+
 	bool* AssetRowPackKind(FTexturePackKinds& Kinds, int32 Row)
 	{
 		const std::array<bool*, AssetRow::PackKinds> InOrder{
@@ -27,7 +36,17 @@ namespace Weltall
 		}
 	}
 
-	std::vector<FSettingsRow> AssetSettingsRows(const FPlayerSettings& Settings, FMenuAssetProgress Progress)
+	std::optional<std::string> AssetRowPack(std::span<const std::string> Packs, int32 Row)
+	{
+		const int32 Pack = Row - AssetRow::FirstPack;
+		if (Pack < 0 || Pack >= static_cast<int32>(Packs.size()))
+		{
+			return std::nullopt;
+		}
+		return Packs[static_cast<std::size_t>(Pack)];
+	}
+
+	std::vector<FSettingsRow> AssetSettingsRows(const FPlayerSettings& Settings, FMenuAssetProgress Progress, std::span<const std::string> Packs)
 	{
 		namespace Text = OptionsText::Assets;
 		const bool bRunning = Progress.State == EAssetExportState::Running;
@@ -66,6 +85,19 @@ namespace Weltall
 		if (Progress.State == EAssetExportState::Failed)
 		{
 			Rows[AssetRow::Status].Help = OptionsText::Fill(Text::Failed);
+		}
+		if (!Packs.empty())
+		{
+			FSettingsRow Heading{std::string(Text::Packs)};
+			Heading.bHeading = true;
+			Rows.push_back(std::move(Heading));
+			const std::vector<std::string> Off = ReadPackNames(Settings.PacksOff);
+			for (const std::string& Pack : Packs)
+			{
+				// Shown in the font's characters, cut short where the row has no room; the help names it whole, as far as a line goes.
+				Rows.push_back({FFileBrowser::ShortDisplayName(Pack, PackLetters), std::string(HasPackName(Off, Pack) ? OptionsText::Off : OptionsText::On),
+					OptionsText::Fill(Text::Pack, {FFileBrowser::ShortDisplayName(Pack, HelpLetters)})});
+			}
 		}
 		return Rows;
 	}

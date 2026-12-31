@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -29,6 +30,8 @@ namespace Weltall
 		bool bCapture = false;
 		/** The kinds of upload whose texture packs' pictures show (bit k for EVramUploadKind k). */
 		uint8 ShownPackKinds = 0xFF;
+		/** The packs left out, by name (TexturePackOf): none of their files are found. */
+		std::vector<std::string> PacksOff;
 
 		bool operator==(const FTextureModSettings&) const = default;
 	};

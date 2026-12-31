@@ -95,6 +95,11 @@ namespace Weltall
 		/** Save original texture pages as PNG files when they are first drawn. */
 		bool bCaptureTextures = false;
 		FTexturePackKinds PackKinds;
+		/**
+		 * The texture packs the player turned off, by their names in the list of mods (FModItem::Name), as one line
+		 * (ReadPackNames): none of their pictures show. Empty for every pack on.
+		 */
+		std::string PacksOff;
 		FFieldCameraOffsets Camera = FFieldCameraOffsets::Defaults();
 		/** The player's framing of the world map. */
 		FWorldMapCameraOffsets WorldMapCamera;

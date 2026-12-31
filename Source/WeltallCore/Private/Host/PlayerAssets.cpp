@@ -15,6 +15,7 @@
 #include "Story/ShareableExpansion.h"
 #include "Textures/TextureExport.h"
 #include "Textures/TextureModLibrary.h"
+#include "Textures/TexturePackChoices.h"
 
 #include <chrono>
 #include <utility>
@@ -104,6 +105,11 @@ namespace Weltall
 		FollowSettings();
 	}
 
+	std::vector<std::string> FPlayerAssets::TexturePacks() const
+	{
+		return TexturePacksIn(TexturesFolder());
+	}
+
 	void FPlayerAssets::ReloadReplacements()
 	{
 		const FPlayerSettings& Now = Settings.Settings();
@@ -111,7 +117,7 @@ namespace Weltall
 		{
 			return;
 		}
-		Textures.Configure({TexturesFolder(), false, Now.bCaptureTextures, Now.PackKinds.Shown()});
+		Textures.Configure({TexturesFolder(), false, Now.bCaptureTextures, Now.PackKinds.Shown(), ReadPackNames(Now.PacksOff)});
 		bFound = false;
 		FollowSettings();
 	}
@@ -119,7 +125,7 @@ namespace Weltall
 	void FPlayerAssets::FollowSettings()
 	{
 		const FPlayerSettings& Now = Settings.Settings();
-		Textures.Configure({TexturesFolder(), Now.bExternalAssets, Now.bCaptureTextures, Now.PackKinds.Shown()});
+		Textures.Configure({TexturesFolder(), Now.bExternalAssets, Now.bCaptureTextures, Now.PackKinds.Shown(), ReadPackNames(Now.PacksOff)});
 		// The recordings and messages are found again each time the replacements are switched on.
 		if (Now.bExternalAssets && !bFound)
 		{

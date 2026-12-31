@@ -4,6 +4,8 @@
 #include "Menu/MenuSettingsPages.h"
 
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -14,6 +16,8 @@ namespace Weltall
 		inline constexpr int32 External = 0, Capture = 1, Textures = 8, Text = 9, Dump = 10, Music = 11, Status = 12;
 		/** The texture packs' kinds of picture, each shown or not: FTexturePackKinds in its order. */
 		inline constexpr int32 FirstPackKind = 2, PackKinds = 6;
+		/** Under a heading after the status, a row for each texture pack, switched on or off. */
+		inline constexpr int32 PacksHeading = 13, FirstPack = 14;
 	}
 
 	enum class EAssetExportState : uint8 { Idle, Running, Complete, Cancelled, Failed, Unavailable };
@@ -52,6 +56,8 @@ namespace Weltall
 		 */
 		virtual EShareableStart StartShareable(std::string_view Folder, bool bReplace) = 0;
 		virtual void CancelExport() = 0;
+		/** The texture packs in the Assets folder, by name (TexturePacksIn): none where the host has no folder of its own. */
+		virtual std::vector<std::string> TexturePacks() const { return {}; }
 	};
 
 	/** The texture packs' kind of picture a row shows or hides, null for another row. */
@@ -60,5 +66,7 @@ namespace Weltall
 	/** The export an action row starts, none for another row. */
 	WELTALLCORE_API std::optional<EAssetExportKind> AssetRowExport(int32 Row);
 
-	WELTALLCORE_API std::vector<FSettingsRow> AssetSettingsRows(const FPlayerSettings& Settings, FMenuAssetProgress Progress);
+	/** The texture pack a row switches, of Packs in the order they were shown; none for another row. */
+	WELTALLCORE_API std::optional<std::string> AssetRowPack(std::span<const std::string> Packs, int32 Row);
+	WELTALLCORE_API std::vector<FSettingsRow> AssetSettingsRows(const FPlayerSettings& Settings, FMenuAssetProgress Progress, std::span<const std::string> Packs = {});
 }
